@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v2.4 — Observation-First Calendar",
+  "milestone": "v2.5 — Main Sync & Consolidation",
   "phases": [
     {
       "number": "1",
@@ -202,12 +202,42 @@
       "number": "37.1",
       "name": "Close gap: ALLOC-06 — exact-identity system links on ingest (INSERTED)",
       "status": "complete"
+    },
+    {
+      "number": "38",
+      "name": "Sync with main",
+      "status": "complete"
+    },
+    {
+      "number": "39",
+      "name": "Calendar Write Access",
+      "status": "complete"
+    },
+    {
+      "number": "39.1",
+      "name": "Test-Suite Speed-Up (INSERTED)",
+      "status": "complete"
+    },
+    {
+      "number": "40",
+      "name": "Notebook Isolation & Attribution Page",
+      "status": "complete"
+    },
+    {
+      "number": "41",
+      "name": "Todo Triage & Seed Notes",
+      "status": "pending"
+    },
+    {
+      "number": "42",
+      "name": "Re-verify the v2.4 Phases",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd:progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd:progress --next",
+    "label": "Advance to the next step (plan phase 41)",
+    "reason": "Phase 41 of 6 — needs a plan"
   },
-  "updated_at": "2026-10-07T04:07:04.963Z"
+  "updated_at": "2026-10-12T20:57:22.081Z"
 }
