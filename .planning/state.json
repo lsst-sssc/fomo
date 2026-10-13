@@ -229,6 +229,11 @@
       "status": "in_progress"
     },
     {
+      "number": "41.1",
+      "name": "Triage Fixes (INSERTED)",
+      "status": "pending"
+    },
+    {
       "number": "42",
       "name": "Re-verify the v2.4 Phases",
       "status": "pending"
@@ -237,7 +242,7 @@
   "next": {
     "command": "/gsd:progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 41 of 6 · 98% · executing"
+    "reason": "Phase 41 of 7 · 100% · executing"
   },
-  "updated_at": "2026-10-13T04:27:40.994Z"
+  "updated_at": "2026-10-13T04:29:21.789Z"
 }

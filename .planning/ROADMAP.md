@@ -403,7 +403,7 @@ Plans:
   2. Each fix-now item has its own REQ-ID in `REQUIREMENTS.md`, mapped to a gap-closure phase inserted after Phase 41, so it is planned and verified rather than done ad hoc; if nothing is marked fix-now, the note says so and no phase is inserted
   3. `SEED-261007-5pe` records who is driving TOM Toolkit's multi-proposal support, what model or API is proposed, and when it is expected to ship, with no code changed
 
-**Plans**: 4/5 plans executed
+**Plans**: 5/5 plans executed
 
 Plans:
 
@@ -418,7 +418,7 @@ Plans:
 - [x] 41-04-PLAN.md — Approval recorded in the debug note, then `.planning/TRIAGE-v2.5.md` with all 22 items (tracer: V1, V9, V11 cross-check); the two D-08 todo files get their approved disposition (TRIAGE-01, TRIAGE-02)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 41-05-PLAN.md — FIX requirements and a once-only `phase insert` of 41.1 finished by hand (tracer: V4, V5s); roadmap bullet, progress row, execution order, coverage, backlog 999.1, STATE.md; `41-check.sh all` green (TRIAGE-02, TRIAGE-01)
+- [x] 41-05-PLAN.md — FIX requirements and a once-only `phase insert` of 41.1 finished by hand (tracer: V4, V5s); roadmap bullet, progress row, execution order, coverage, backlog 999.1, STATE.md; `41-check.sh all` green (TRIAGE-02, TRIAGE-01)
 
 ### Phase 41.1: Triage Fixes (INSERTED)
 
@@ -432,11 +432,13 @@ Plans:
 - FIX-11 starts with the portal filter check and may end parked inside 41.1, with that outcome recorded on its requirement.
 - Each fix-now todo moves to `.planning/todos/completed/` with a dated Closed section naming its FIX id when its fix lands (D-12).
 - Backlog Phase 999.1 (the part-observed marker) moved here from the Backlog section as FIX-15; the marker is `[o]` (D-09).
+
 **Success Criteria** (what must be TRUE):
   1. Each FIX requirement's stated behavior holds at HEAD, with the regression test its line names.
   2. Every notebook or runbook section a FIX line names is updated in the same plan as its fix, with notebooks under `docs/notebooks/pre_executed/` re-executed and committed with output.
   3. Each fix-now todo file is in `.planning/todos/completed/` with a Closed section naming its FIX id.
   4. The `django-test` hook's unit-suite command passes.
+
 **Plans**: TBD
 
 **UI hint**: yes
@@ -512,7 +514,7 @@ Plans:
 | 39. Calendar Write Access | v2.5 | 6/6 | Complete    | 2026-10-08 |
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
-| 41. Todo Triage & Seed Notes | v2.5 | 4/5 | In Progress | - |
+| 41. Todo Triage & Seed Notes | v2.5 | 5/5 | In Progress | - |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
