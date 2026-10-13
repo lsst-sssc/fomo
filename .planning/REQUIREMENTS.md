@@ -52,7 +52,7 @@ Source: pending todo `2026-10-08-cache-telescope-runs-sun-event-and-speed-up-the
 
 - [ ] **TRIAGE-01**: Every file under `.planning/todos/pending/` (19 at milestone start) and backlog Phase 999.1 has a written disposition — *fix now*, *drop* or *park* — with a one-line reason, recorded in a single triage note under `.planning/`; dropped todos are closed, parked ones stay pending with the reason added to the file.
 - [ ] **TRIAGE-02**: Each *fix now* item is turned into a requirement with its own REQ-ID and inserted as a gap-closure phase (`/gsd-phase --insert`) after the triage phase, so the fixes are planned and verified like any other work rather than done ad hoc.
-- [ ] **TRIAGE-03**: `SEED-261007-5pe` records (done early, 2026-10-06, commit be11549 — the triage phase confirms the entry reads correctly) the gist of the TOM Toolkit Slack "multi proposal support" thread (who is driving it, what model or API is proposed, expected release) so the Proposal-record design in a later milestone starts from it. No code change.
+- [x] **TRIAGE-03**: `SEED-261007-5pe` records (done early, 2026-10-06, commit be11549 — the triage phase confirms the entry reads correctly) the gist of the TOM Toolkit Slack "multi proposal support" thread (who is driving it, what model or API is proposed, expected release) so the Proposal-record design in a later milestone starts from it. No code change.
 
 ## v2 Requirements
 
@@ -111,7 +111,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SPEED-04 | Phase 39.1 | Complete |
 | TRIAGE-01 | Phase 41 | Pending |
 | TRIAGE-02 | Phase 41 | Pending |
-| TRIAGE-03 | Phase 41 | Pending |
+| TRIAGE-03 | Phase 41 | Complete |
 | REVERIFY-01 | Phase 42 | Pending |
 | REVERIFY-02 | Phase 42 | Pending |
 | REVERIFY-03 | Phase 42 | Pending |

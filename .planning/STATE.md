@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 41
 current_phase_name: Todo Triage & Seed Notes
 status: executing
-stopped_at: Phase 41 context gathered
-last_updated: "2026-10-13T03:57:59.719Z"
+stopped_at: Completed 41-01-PLAN.md
+last_updated: "2026-10-13T04:09:53.710Z"
 last_activity: 2026-10-12
-last_activity_desc: Phase 40 complete, transitioned to Phase 41
-state_head: 7f2b8783b15c4a232cbf1926788f37d232bdbc61
+last_activity_desc: Phase 41 execution started
+state_head: 649ea4d954b9fb130d948fb26e69fb1324927ca0
 progress:
   total_phases: 6
   completed_phases: 43
   total_plans: 40
-  completed_plans: 35
-  percent: 88
+  completed_plans: 36
+  percent: 90
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-10-12 — Phase 40 complete)
 
 ## Current Position
 
-Phase: 41 (Todo Triage & Seed Notes) — READY TO EXECUTE
-Plan: Not started
+Phase: 41 (Todo Triage & Seed Notes) — EXECUTING
+Plan: 1 of 5 complete (41-01 done; next 41-02)
 Status: Ready to execute
-Last activity: 2026-10-12 — Phase 40 complete, transitioned to Phase 41
+Last activity: 2026-10-12 — Completed 41-01-PLAN.md
 
-Progress: [████████████████████] 17/17 plans ([█████████░] 88%)
+Progress: [██░░░░░░░░░░░░░░░░░░] 1/5 plans in Phase 41 ([█████████░] 90% overall)
 
 ## Performance Metrics
 
@@ -76,6 +76,7 @@ Progress: [████████████████████] 17/17 p
 | Phase 40 P16 | 35min | 3 tasks | 4 files |
 | Phase 40 P17 | 12 min | 3 tasks | 1 files |
 | Phase 40 P18 | 12 min | 3 tasks | 4 files |
+| Phase 41 P01 | 9 min | 3 tasks | 8 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -140,6 +141,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 40]: 40-16: guard docstring, README and WARN-02 override reason recorded as developer-approved (approve, 2026-10-11T03:35:54Z); WARN-02/WARN-05 left for the verifier
 - [Phase 40]: 40-17: IPython shell names join R12; is_django_backed, R3 and R4 read code inside strings; write_bytes keyed per cell (first text kept); every SHUTIL_MODULE_NAMES import followed (D-G16, WR-01, IN-01)
 - [Phase 40]: 40-18: developer approved the guard docstring, comment, README and override-reason wording as drafted (approved_at 2026-10-11T13:37:50Z); residual is one class, any route through a name or form the lists do not contain
+- [Phase 41]: 41-01: check script V2 reports one problem per todo file; todos closed with git mv plus a Closed section citing the introducing commit (0e0985d, 55e51e8, fe70d1a); the two parked todos carry a Triage section; seed gains the D-15 lines
 
 ### Pending Todos
 
@@ -216,9 +218,9 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-13T02:58:29.298Z
-**Stopped at:** Phase 41 context gathered
-**Resume file:** .planning/phases/41-todo-triage-seed-notes/41-CONTEXT.md
+**Last session:** 2026-10-13T04:09:53.486Z
+**Stopped at:** Completed 41-01-PLAN.md
+**Resume file:** None
 
 ## Operator Next Steps
 

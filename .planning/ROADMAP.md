@@ -402,12 +402,12 @@ Plans:
   2. Each fix-now item has its own REQ-ID in `REQUIREMENTS.md`, mapped to a gap-closure phase inserted after Phase 41, so it is planned and verified rather than done ad hoc; if nothing is marked fix-now, the note says so and no phase is inserted
   3. `SEED-261007-5pe` records who is driving TOM Toolkit's multi-proposal support, what model or API is proposed, and when it is expected to ship, with no code changed
 
-**Plans**: 5 plans
+**Plans**: 1/5 plans executed
 
 Plans:
 
 **Wave 1**
-- [ ] 41-01-PLAN.md — Check script and locked triage (tracer: `41-check.sh` V1-V11 pinned to the plan commit and the dev-database hash, proven by closing the sun-event cache todo through it); close the other three already-fixed todos, park two, add the D-15 expected-release and who-is-driving lines to SEED-261007-5pe (TRIAGE-01, TRIAGE-03)
+- [x] 41-01-PLAN.md — Check script and locked triage (tracer: `41-check.sh` V1-V11 pinned to the plan commit and the dev-database hash, proven by closing the sun-event cache todo through it); close the other three already-fixed todos, park two, add the D-15 expected-release and who-is-driving lines to SEED-261007-5pe (TRIAGE-01, TRIAGE-03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 41-02-PLAN.md — D-08 investigation (tracer: record 104 through the read-only database, the listing and one bounded portal GET into the debug note); four populations, five portal look-ups, three proposed dispositions, the D-07 cancelled-cadence todo; blocking developer checkpoint on the dispositions (TRIAGE-01)
@@ -490,7 +490,7 @@ Plans:
 | 39. Calendar Write Access | v2.5 | 6/6 | Complete    | 2026-10-08 |
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
-| 41. Todo Triage & Seed Notes | v2.5 | 0/TBD | Not started | - |
+| 41. Todo Triage & Seed Notes | v2.5 | 1/5 | In Progress | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
