@@ -698,20 +698,27 @@ Not applicable (no library or framework choice). One relevant standing fact: TOM
 | A5 | `sqlite3 -readonly` CLI form works as written; I tested only the Python `mode=ro` form. | C4 | Low. Use the Python form. |
 | A6 | The `git mv` route and the `todo complete` route are interchangeable for `list-todos` counting. I ran `list-todos` only before any move. | B4 | Low. Both remove the file from `pending/`. |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All five were settled at planning (2026-10-12), Q1 and Q2 by the developer's decisions of that date; each resolution names the plan and task that implements it.
 
 1. **May the D-08 investigation make a few read-only portal GETs?**
    - Known: block states and `time_completed` exist only on the portal; the database and both JSON files lack them; `FomoLCOFacility` builds the headers from `LCO_API_KEY`, and the cost is about 1.3 s per call.
    - Unclear: whether "read-only queries" covers this, and whether a Django-free way to send the request is wanted (a plain `requests.get` with the token from the environment avoids importing the app).
    - Recommendation: ask in the plan as a developer checkpoint; bound it to the five records Q4/Q6 name (records 48, 51, 54, 104, 189) and record only block states and whether `time_completed` is above zero, never the response body or the token.
+   **RESOLVED -- allowed, bounded (developer decision 2026-10-12).** Read-only GETs of `/api/requests/{id}/observations/` and `/api/requests/{id}` only, for the request ids of records 48, 51, 54, 104 and 189, at most 10 in total; the token is never printed, logged, passed in argv or an environment variable, or written to any file. Settled before execution, so no separate checkpoint asks it. Implemented by **41-02 Task 1** (tracer, record 104) and **Task 2** (the other four records) through the Django-free scratch script `portal_blocks.py` (one `urlopen(` call site with `method='GET'`, `ALLOWED_RECORDS = (48, 51, 54, 104, 189)`, token read from `src/fomo/local_settings.py` with `ast`, since it is not in the environment; 41-02's "How the LCO API token is obtained" section); the debug note's `portal_gets:` line plus V7/V8 enforce the bound. This also settles assumption A3.
 2. **Does the developer approve the D-08 dispositions before they enter the triage note?**
    - Known: D-01..D-05 are the developer's; D-08 says the debug session produces a disposition and reason per item; it is not stated who confirms.
    - Recommendation: one `checkpoint:human-verify` task between the investigation and the triage note.
+   **RESOLVED -- yes, a blocking checkpoint (developer decision 2026-10-12).** **41-02 Task 3** is a `checkpoint:decision` with `gate="blocking-human"` (a decision rather than human-verify, because the developer chooses approve or amend), placed after the debug note and the D-07 todo are committed and before anything cites the dispositions; 41-02 is `autonomous: false`. **41-04** (wave 3, its precondition requires the saved reply) records the approved values; 41-05 inserts 41.1 only after the approval.
 3. **Protect the evidence JSON files from accidental staging?**
    - Known: they are not ignored. `.gitignore` is outside `.planning/`.
    - Recommendation: do nothing in the repo; the plans stage named paths, and V7 catches a slip. Mention `.git/info/exclude` as an optional local step.
+   **RESOLVED -- recommendation adopted; no repo change.** `.gitignore` stays untouched (41-01's must-not list forbids changing it or anything outside `.planning/`). Every commit in every plan stages named paths only, and V7 (written by **41-01 Task 1** in `41-check.sh`, run after every task) fails if either JSON file is tracked or in any commit (threat T-41-01). `.git/info/exclude` remains an optional local step for the developer; no plan performs it.
 4. **Which severity for the D-07 todo?** The workflow normally asks. Recommend the debug note's conclusion decides it, and the todo is written after the investigation (or amended).
+   **RESOLVED -- the debug note decides.** **41-02 Task 2** writes the D-07 todo after the investigation, with `severity:` (cosmetic, minor or major) set from the debug note's conclusion; its `<verify>` accepts only those three values.
 5. **If D-08 marks 999.1 fix now, which marker?** D-09 prefers `[o]`; the legend, `LABEL`, ring buckets and runbook marker table all change in 41.1. That is 41.1's discuss/plan, not this phase's.
+   **RESOLVED -- `[o]`, locked by D-09; the code and doc changes belong to 41.1.** Phase 41 only records the preference: **41-02 Task 3** shows it to the developer when 999.1 is fix now, and **41-05 Task 1** and **Task 2** carry it into the 41.1 scope note and 999.1's FIX line when the Backlog entry moves into 41.1. The legend, `LABEL`, ring buckets and runbook marker table are left to 41.1's own discuss and plan. (The related naming question, assumption A2, is also settled: 41-05 names the inserted phase "Triage Fixes".)
 
 ## Environment Availability
 

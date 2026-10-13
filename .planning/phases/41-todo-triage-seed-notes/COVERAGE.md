@@ -1,0 +1,1 @@
+No external API integration: Phase 41 edits planning files only; its D-08 investigation makes at most ten read-only evidence GETs to the LCO portal for five named records and builds nothing on the API.
