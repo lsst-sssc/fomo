@@ -403,7 +403,7 @@ Plans:
   2. Each fix-now item has its own REQ-ID in `REQUIREMENTS.md`, mapped to a gap-closure phase inserted after Phase 41, so it is planned and verified rather than done ad hoc; if nothing is marked fix-now, the note says so and no phase is inserted
   3. `SEED-261007-5pe` records who is driving TOM Toolkit's multi-proposal support, what model or API is proposed, and when it is expected to ship, with no code changed
 
-**Plans**: 6/6 plans executed (41-06 closes UAT gap G-41-2)
+**Plans**: 6/7 plans executed (41-06 closed UAT gap G-41-2; 41-07 closes UAT gap G-41-5)
 
 Plans:
 
@@ -422,6 +422,9 @@ Plans:
 
 **Wave 5** *(gap closure, blocked on Wave 4 completion)*
 - [x] 41-06-PLAN.md — Gap closure G-41-2 (tracer: the triage note renamed with git mv to `.planning/v2.5-TRIAGE.md`, every live reference and `41-check.sh` repointed, gate green): the 23 review findings Phases 39, 39.1 and 40 sent to Phase 41's triage become a scope list and success criterion 5 in the 41.1 entry with no REQ-IDs, the triage note's "Not covered" body points at 41.1, the 39, 39.1 and 40 ledger rows are marked `deferred` to 41.1 (two obsolete Phase 40 findings closed after quick task 261012-g4y), and STATE.md's decisions and next steps are repointed (TRIAGE-01, TRIAGE-02)
+
+**Wave 6** *(gap closure, blocked on Wave 5 completion)*
+- [ ] 41-07-PLAN.md — Gap closure G-41-5 (tracer: the four Phase 40 accessibility items join the 41.1 scope list as their own group, success criterion 5 closes a UI item in the 40-UI-SPEC.md F6 row, and that row points at 41.1, gate green): the 41.1 bullet, inserted-phase note and coverage line name the 23 review findings and 4 Phase 40 UI items, the triage note's "Not covered" body gains a G-41-5 paragraph, STATE.md gains a Roadmap Evolution line, and the 40-UI-REVIEW.md btn-sm note points at 41.1; no REQ-ID, nothing outside `.planning/` (TRIAGE-01, TRIAGE-02)
 
 ### Phase 41.1: Triage Fixes (INSERTED)
 
@@ -549,7 +552,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
 | 39. Calendar Write Access | v2.5 | 6/6 | Complete    | 2026-10-08 |
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
-| 41. Todo Triage & Seed Notes | v2.5 | 6/6 | In Progress | - |
+| 41. Todo Triage & Seed Notes | v2.5 | 6/7 | In Progress | - |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
