@@ -52,3 +52,9 @@ not return.
   listing could not resolve.
 - Dry-run/real-run `updated`/`unchanged` agreement (T-ik7-02) holds; paired
   `backfill_lco_observations_demo.ipynb` updated.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-11, Phase 41.1
+Reason: Medium item chosen fix now (D-02): discovery makes one portal call per request, about 114 per tick for KEY2026B-004 alone (D-06); fixed if the portal can list blocks per proposal, otherwise parked inside 41.1 with that finding.
+Decided: 2026-10-12 (Phase 41 triage)

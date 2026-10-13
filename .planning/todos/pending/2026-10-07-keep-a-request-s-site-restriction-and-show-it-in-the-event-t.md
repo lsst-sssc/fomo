@@ -20,3 +20,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, F10 (v2.4 intent review walkthrough, 
 ## Solution
 
 Store `location.site`; the title token is the restricted site when there is one, `LCO-1m0` when there is not, and the observed site once a block is placed. Same width as today's site-prefixed token.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-12, Phase 41.1
+Reason: Misleading titles: discovery drops a request's location, so a site-restricted request shows the coarse class (1m0 11P) until a block is placed, beside placed CPT-1m0 events.
+Decided: 2026-10-12 (Phase 41 triage)

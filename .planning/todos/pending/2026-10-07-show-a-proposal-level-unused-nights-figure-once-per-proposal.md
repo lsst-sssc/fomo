@@ -20,3 +20,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, F4 (v2.4 intent review walkthrough, 2
 ## Solution
 
 Render the estimate once per proposal code, or label the per-row figure as the proposal's ("proposal: 14").
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-10, Phase 41.1
+Reason: Misleading figure seen live (2026-10-06): every KEY2026B-004 run row shows the whole proposal's unused-nights estimate ([U] 14), so it reads as a per-run figure.
+Decided: 2026-10-12 (Phase 41 triage)
