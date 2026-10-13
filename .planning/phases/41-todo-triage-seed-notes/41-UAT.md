@@ -1,14 +1,22 @@
 ---
-status: diagnosed
+status: testing
 phase: 41-todo-triage-seed-notes
 source: [41-VERIFICATION.md]
+reverified: 2026-10-13T18:05:21Z
 started: 2026-10-13T04:41:34Z
-updated: 2026-10-13T17:01:01.667Z
+updated: 2026-10-13T18:05:21Z
 ---
 
 ## Current Test
 
-[testing complete]
+number: 4
+name: Wording of the Phase 41.1 review-findings scope list and the triage note's "Not covered" body
+expected: |
+  Each of the 23 bullets in the ROADMAP Phase 41.1 **Review findings** block, and the body of
+  `.planning/v2.5-TRIAGE.md` "Not covered by this note", reads the way its ledger and review state it;
+  the three Phase 40 findings missed the first time (round-1 WR-03, round-1 IN-04, round-2 IN-03) are present;
+  no finding has a REQ-ID.
+awaiting: user response
 
 ## Tests
 
@@ -26,12 +34,24 @@ severity: major
 expected: .planning/debug/cancelled-cadence-and-expired-record-events.md and the D-07 todo carry counts, ids, request/block states, times, sites, group names and took-data yes/no only — no request bodies, configuration details, observation notes, submitter names or raw portal responses.
 result: pass
 
+### 4. Wording of the Phase 41.1 review-findings scope list and the triage note's "Not covered" body
+expected: Each of the 23 bullets in the ROADMAP Phase 41.1 **Review findings** block, and the `.planning/v2.5-TRIAGE.md` "Not covered by this note" body, reads the way its ledger and review state it; round-1 WR-03, round-1 IN-04 and round-2 IN-03 are present; no finding has a REQ-ID. (Re-verification after 41-06; deferred human-check from 41-06 Task 2. Verifier's non-authoritative read: every bullet matches its review heading.)
+result: [pending]
+
+### 5. Do the Phase 40 accessibility items join Phase 41.1?
+expected: Decide whether 40-UI-SPEC.md F6 ("Candidates for Phase 41 triage": colour-only band cue, unlabelled checkbox, band select that submits on change, small buttons) and 40-UI-REVIEW.md's btn-sm note ("noted for Phase 41") are added to the 41.1 scope list -- or accept them as they are, in which case the 41.1 bullet, the inserted-phase note and the triage note body should say the list covers code-review findings only (so "every review finding Phases 39, 39.1 and 40 sent to Phase 41's triage" is not an overstatement). Still present at HEAD: `src/templates/campaigns/attribution_queue.html:10` `onchange="this.form.submit()"`, no `aria-label`.
+result: [pending]
+
+### 6. 41-06 commits were plain `SKIP=django-test git commit`, not `gsd_run query commit`
+expected: Yes -- 493cd55, 24db0b7 and c39cecc carry exactly the plan's `-m` messages; the executor reported plain `SKIP=django-test git commit` with named paths for every commit, and was instructed never to use the commit helper. No check enforces this prohibition, so it needs your confirmation.
+result: [pending]
+
 ## Summary
 
-total: 3
+total: 6
 passed: 2
 issues: 1
-pending: 0
+pending: 3
 skipped: 0
 blocked: 0
 
