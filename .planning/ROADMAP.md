@@ -419,6 +419,27 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 41-05-PLAN.md — FIX requirements and a once-only `phase insert` of 41.1 finished by hand (tracer: V4, V5s); roadmap bullet, progress row, execution order, coverage, backlog 999.1, STATE.md; `41-check.sh all` green (TRIAGE-02, TRIAGE-01)
 
+### Phase 41.1: Triage Fixes (INSERTED)
+
+**Goal**: Every fix-now item from Phase 41's triage is fixed, tested and documented -- each FIX requirement's behavior holds at HEAD and its paired notebook or runbook section is updated under the CLAUDE.md rule -- so v2.5 reaches Phase 42 with no fix-now debt.
+**Depends on**: Phase 41 (inserted after it by the Phase 41 triage, D-14; lands before Phase 42)
+**Requirements**: FIX-01, FIX-02, FIX-03, FIX-04, FIX-05, FIX-06, FIX-07, FIX-08, FIX-09, FIX-10, FIX-11, FIX-12, FIX-13, FIX-14, FIX-15
+**Source**: `.planning/TRIAGE-v2.5.md` (Phase 41's triage note: one row per FIX id with its source todo and reason); the stage-rule items' evidence is in `.planning/debug/cancelled-cadence-and-expired-record-events.md`.
+**Scope note**:
+- One phase with plans grouped by module, also grouping each paired notebook's re-run; no 41.2 split. It is larger than a short gap-closure phase, and the developer accepted that (D-03).
+- Paired docs are part of each fix, named on its FIX line in `.planning/REQUIREMENTS.md` (CLAUDE.md).
+- FIX-11 starts with the portal filter check and may end parked inside 41.1, with that outcome recorded on its requirement.
+- Each fix-now todo moves to `.planning/todos/completed/` with a dated Closed section naming its FIX id when its fix lands (D-12).
+- Backlog Phase 999.1 (the part-observed marker) moved here from the Backlog section as FIX-15; the marker is `[o]` (D-09).
+**Success Criteria** (what must be TRUE):
+  1. Each FIX requirement's stated behavior holds at HEAD, with the regression test its line names.
+  2. Every notebook or runbook section a FIX line names is updated in the same plan as its fix, with notebooks under `docs/notebooks/pre_executed/` re-executed and committed with output.
+  3. Each fix-now todo file is in `.planning/todos/completed/` with a Closed section naming its FIX id.
+  4. The `django-test` hook's unit-suite command passes.
+**Plans**: TBD
+
+**UI hint**: yes
+
 ### Phase 42: Re-verify the v2.4 Phases
 
 **Goal**: The v2.4 close no longer rests on an override — each of the five stale verification reports has been re-run against the final v2.5 HEAD and says honestly what still holds, and the v2.4 milestone record states the outcome per phase.

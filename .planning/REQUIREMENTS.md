@@ -54,6 +54,26 @@ Source: pending todo `2026-10-08-cache-telescope-runs-sun-event-and-speed-up-the
 - [ ] **TRIAGE-02**: Each *fix now* item is turned into a requirement with its own REQ-ID and inserted as a gap-closure phase (`/gsd-phase --insert`) after the triage phase, so the fixes are planned and verified like any other work rather than done ad hoc.
 - [x] **TRIAGE-03**: `SEED-261007-5pe` records (done early, 2026-10-06, commit be11549 — the triage phase confirms the entry reads correctly) the gist of the TOM Toolkit Slack "multi proposal support" thread (who is driving it, what model or API is proposed, expected release) so the Proposal-record design in a later milestone starts from it. No code change.
 
+### Triage fixes (FIX) — Phase 41.1, inserted 2026-10-12
+
+Source: `.planning/TRIAGE-v2.5.md` (Phase 41), one requirement per fix-now item; each cites its source todo file.
+
+- [ ] **FIX-01**: `AttributionDecisionView._dismiss()` (`solsys_code/campaign_views.py`) checks `campaign_attribution.is_offered_candidate()` before writing, as `_confirm()` does, so a never-offered (event, run) pair or a nonexistent pk is refused and nothing is written; regression tests cover both cases. Paired docs: `campaign_lifecycle_demo.ipynb`. (Source todo: `2026-09-01-guard-attribution-dismiss-action-with-is-offered-candidate.md`.)
+- [ ] **FIX-02**: When a run is re-classified from container back to per-night, the reconciler deletes its own unconfirmed `RUN:{pk}` container (url equal to `run_container_url(run)`) and counts it in `legacy_deleted`; adopted or hand-entered containers keep the detach rule (`_split_stale_owned_events`, `_stale_attributions`, `_detach_stale_family_events` in `solsys_code/campaign_reconciler.py`); a round-trip test covers container, per-night, container. Paired docs: `reconcile_campaign_runs_demo.ipynb`; the runbook's `legacy_deleted` wording. (Source todo: `2026-10-07-delete-the-reconciler-s-own-stale-run-pk-container-on-a-cont.md`.)
+- [ ] **FIX-03**: `CampaignRun.telescope_class` has `help_text` (a no-op AlterField migration) saying what setting it on a site-resolved run does, the runbook says the same beside the run_status edit notes, and saving a run with both `site` and `telescope_class` set shows a non-blocking warning, never a validation error (CR-01). Paired docs: the runbook. (Source todo: `2026-10-07-explain-campaignrun-telescope-class-setting-it-on-a-site-res.md`.)
+- [ ] **FIX-04**: `WatchedProposal.attributed_to` is relabelled (for example "Owner of discovered records") with `help_text` saying it applies only to newly discovered records (a migration), and the runbook's "Adding a proposal" step says the same. Paired docs: the runbook; `backfill_lco_observations_demo.ipynb` if it shows the label. (Source todo: `2026-10-07-say-in-watchedproposal-attributed-to-help-text-and-the-runbo.md`.)
+- [ ] **FIX-05**: Documentation only: `CampaignRun.run_status` `help_text` and one runbook line say `planned` covers "awarded, ongoing"; no new `RunStatus` value is added and `run_status` stays a staff decision (TALLY-03). Paired docs: the runbook. (Source todo: `2026-10-07-decide-whether-campaignrun-run-status-needs-an-awarded-and-i.md`.)
+- [ ] **FIX-06**: `project_observation_calendar --dry-run` reports the site-lookup counts as "not attempted (dry run)" instead of `site_lookups: 0`. Paired docs: `project_observation_calendar_demo.ipynb`. (Source todo: `2026-10-07-mark-site-lookups-as-not-attempted-in-project-observation-ca.md`.)
+- [ ] **FIX-07**: Schedule-file lines starting with `#` are skipped and counted separately (`comments: N`), and a line whose leading token is a bare proposal code raises a `ValueError` telling the operator to bracket it, before the status check runs (`telescope_runs.parse_run_line` / `_resolve_status`). Paired docs: `load_telescope_runs_demo.ipynb`, `telescope_runs_demo.ipynb`, the runbook's schedule-file section. (Source todo: `2026-10-02-load-telescope-runs-skip-comment-lines-and-warn-on-a-bare-pr.md`.)
+- [ ] **FIX-08**: `step_discovery` (`solsys_code/unattended.py`) reports linked, links skipped and links failed counts in its tick summary; whether a link failure sets the step's `failed` flag is decided and documented in 41.1. Paired docs: the runbook's "How do I run everything unattended?" section. (Source todo: `2026-10-07-report-system-link-outcomes-in-the-discovery-step-s-tick-sum.md`.)
+- [ ] **FIX-09**: The campaign gap analysis form (`solsys_code/campaign_forms.py`) has a start-date field defaulting to today beside the optional end date, and `clamp_date_range` (`solsys_code/campaign_gap.py`) no longer forces the start to today, so a past window (Didymos, July 2026, for Phase 42's GAPB-01 check) can be analysed. Paired docs: none mapped. (Source todo: `2026-10-07-give-the-campaign-gap-analysis-a-start-end-date-control.md`.)
+- [ ] **FIX-10**: The proposal-level unused-nights figure is rendered once per proposal code (a grouped row or header) instead of on every run row (`_apply_unused_fields` in `solsys_code/campaign_tally.py`, `solsys_code/campaign_tables.py`). Paired docs: the runbook's "The unused figure says it is not yet known" entry if its wording changes. (Source todo: `2026-10-07-show-a-proposal-level-unused-nights-figure-once-per-proposal.md`.)
+- [ ] **FIX-11**: 41.1 first checks which filters the production portal's `/api/observations/` accepts (proposal, request_id, state, start_after/before, page size); if blocks can be listed per proposal, the per-request block lookups in `_resolve_schedule` / `resolve_placement_block` are replaced by a per-proposal listing with the per-request call kept as the fallback; if they cannot, the item is parked inside 41.1 and this requirement records the portal finding as its outcome. Paired docs: `backfill_lco_observations_demo.ipynb`. (Source todo: `2026-09-30-fetch-lco-observation-blocks-in-bulk-per-proposal.md`.)
+- [ ] **FIX-12**: `_build_parameters()` (`backfill_lco_observations.py`) keeps the request's `location.site`, and the event title token (`telescope_token` in `solsys_code/observation_projector.py`) shows the restricted site when there is one, `LCO-1m0` (class-prefixed) when there is not, and the observed site once a block is placed. Paired docs: `backfill_lco_observations_demo.ipynb`, `project_observation_calendar_demo.ipynb`. (Source todo: `2026-10-07-keep-a-request-s-site-restriction-and-show-it-in-the-event-t.md`.)
+- [ ] **FIX-13**: Each campaign table row's instrument cell links to its run; `telescope_instrument` content and the `unique_campaign_run_resolved_window` constraint are unchanged, with no target column and no data change. Paired docs: none mapped. (Source todo: `2026-10-07-link-each-campaign-table-row-to-its-run-or-give-the-target-i.md`.)
+- [ ] **FIX-14**: In `solsys_code/observation_projector.py`, `stage_for()` gains a stage for a CANCELED record with no stored block (for example `cancelled-unplaced`); `project_record()` / `project_queryset()` mint no event for it and delete the record's existing event and CalendarEventMeta row, counted in a new sweep counter beside `SWEEP_COUNTER_KEYS` (the dry run reports the same count); a CANCELED record that holds a block keeps its `[C]` over the stored block; regression tests cover no event minted, an existing `[C]` event removed on the next sweep, a block-holding CANCELED record unchanged, and dry-run and real counts agreeing; no migration. Paired docs: `project_observation_calendar_demo.ipynb` re-executed; the runbook's `[C]` marker wording and sweep-counter list in `docs/runbooks/telescope_runs_calendar.rst`. (Source todo: `2026-10-12-cancelled-cadences-leave-one-calendar-event-per-request-wind.md`.)
+- [ ] **FIX-15**: A new `DisplayState.PART_OBSERVED` with marker `[o]` and label "Part observed" is added in `solsys_code/status_vocabulary.py` (MARKER, LABEL, LEGEND after "Window expired", `RING_TERMINAL_STATES`) and to `_NIGHT_CLAIMING_STATES` in `solsys_code/campaign_tally.py` with `TALLY_CACHE_KEY_VERSION` bumped; `_failure_marker()` / `title_for()` give `[o]` instead of `[X]` for a WINDOW_EXPIRED record whose `parameters['took_data']` is true, a key written once by extending `resolve_observed_site()` in `project_observation_calendar.py` to WINDOW_EXPIRED records that hold stored times (one portal GET through `calendar_utils.resolve_placement_block`, using the took-data test in `observation_blocks.py`); a missing or false key, or a failed lookup, stays `[X]`; regression tests cover a took-data expired record (`[o]`), a leftover-PENDING one and a never-scheduled one (`[X]`), the legend and ring including `[o]`, `state_for_title('[o] ...')` resolving it and `[O]` still meaning Observed; no migration. Paired docs: `project_observation_calendar_demo.ipynb` re-executed; the runbook's marker table and legend in `docs/runbooks/telescope_runs_calendar.rst`. (Source: backlog Phase 999.1, moved here from the Backlog section; .planning/debug/cancelled-cadence-and-expired-record-events.md.)
+
 ## v2 Requirements
 
 Deferred to a later milestone. Tracked but not in this roadmap.
@@ -112,17 +132,32 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TRIAGE-01 | Phase 41 | Pending |
 | TRIAGE-02 | Phase 41 | Pending |
 | TRIAGE-03 | Phase 41 | Complete |
+| FIX-01 | Phase 41.1 | Pending |
+| FIX-02 | Phase 41.1 | Pending |
+| FIX-03 | Phase 41.1 | Pending |
+| FIX-04 | Phase 41.1 | Pending |
+| FIX-05 | Phase 41.1 | Pending |
+| FIX-06 | Phase 41.1 | Pending |
+| FIX-07 | Phase 41.1 | Pending |
+| FIX-08 | Phase 41.1 | Pending |
+| FIX-09 | Phase 41.1 | Pending |
+| FIX-10 | Phase 41.1 | Pending |
+| FIX-11 | Phase 41.1 | Pending |
+| FIX-12 | Phase 41.1 | Pending |
+| FIX-13 | Phase 41.1 | Pending |
+| FIX-14 | Phase 41.1 | Pending |
+| FIX-15 | Phase 41.1 | Pending |
 | REVERIFY-01 | Phase 42 | Pending |
 | REVERIFY-02 | Phase 42 | Pending |
 | REVERIFY-03 | Phase 42 | Pending |
 
 **Coverage:**
-- v1 requirements: 27 total
-- Mapped to phases: 27 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 42: 3)
+- v1 requirements: 42 total
+- Mapped to phases: 42 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 41.1: 15, Phase 42: 3)
 - Unmapped: 0 ✓
 
-TRIAGE-02 is delivered by Phase 41 (the triage produces the fix-now REQ-IDs and inserts the gap-closure phase, expected 41.1); the fix-now REQ-IDs themselves are added to this file and mapped to that inserted phase when it is created.
+TRIAGE-02 is delivered by Phase 41: its triage note (`.planning/TRIAGE-v2.5.md`) produced FIX-01..FIX-15, mapped above to Phase 41.1, inserted after Phase 41 on 2026-10-12.
 
 ---
 *Requirements defined: 2026-10-06*
-*Last updated: 2026-10-09 — SPEED-01..04 added for inserted Phase 39.1 (Test-Suite Speed-Up)*
+*Last updated: 2026-10-12 — FIX-01..FIX-15 added for inserted Phase 41.1 (Triage Fixes)*
