@@ -37,7 +37,7 @@ created: "2026-10-12"
 
 - **After every task commit:** run the V-checks for the artifacts that task touched (e.g. the seed task runs V6 and V7).
 - **After every plan wave:** run every check that can pass by then --
-  Wave 1 (41-01): V2, V3p, V6, V7 · Wave 2 (41-02 and 41-03): V3f, V7, V8 · Wave 3 (41-04): V1, V2, V3, V8, V9, V10, V11 · Wave 4 (41-05): V4, V5, V5b, then all. · Wave 5 (41-06, gap closure G-41-2): all after every task, plus each task's own checker.
+  Wave 1 (41-01): V2, V3p, V6, V7 · Wave 2 (41-02 and 41-03): V3f, V7, V8 · Wave 3 (41-04): V1, V2, V3, V8, V9, V10, V11 · Wave 4 (41-05): V4, V5, V5b, then all. · Wave 5 (41-06, gap closure G-41-2): all after every task, plus each task's own checker. · Wave 6 (41-07, gap closure G-41-5): all after every task, plus each task's own checker.
 - **Before `/gsd-verify-work`:** `41-check.sh all` fully green.
 - **Max feedback latency:** 5 seconds.
 
@@ -62,6 +62,7 @@ The Tasks column names the plan tasks that run each check (plan-task, for exampl
 | V10 | 41-04-T2, 41-05-T3 | TRIAGE-01 | `list-todos` count equals 20 + 1 − closed − dropped | script | `41-check.sh V10` | ✅ | ✅ green |
 | V11 | 41-04-T1, 41-05-T3 | TRIAGE-01 | Triage note states the D-03 single-phase decision and the four labels | script | `41-check.sh V11` | ✅ | ✅ green |
 | G-41-2 | 41-06-T1, 41-06-T2, 41-06-T3 | TRIAGE-01, TRIAGE-02 | Gap closure (UAT test 2): triage note renamed to `.planning/v2.5-TRIAGE.md` as a pure R100 rename with live references repointed; ROADMAP Phase 41.1 lists the 23 routed review findings with success criterion 5 and no new REQ-ID; the 39, 39.1 and 40 ledger rows are `deferred` to 41.1 (two obsolete Phase 40 findings `skipped` citing 261012-g4y); STATE.md repointed | script | each 41-06 task `<automated>` block (runs `41-check.sh all` plus the plan's inline checker) | ✅ | ✅ green |
+| G-41-5 | 41-07-T1, 41-07-T2 | TRIAGE-01, TRIAGE-02 | Gap closure (UAT test 5): the four Phase 40 UI items (40-UI-SPEC.md F6 and 40-UI-REVIEW.md) join the ROADMAP Phase 41.1 scope list as their own group (27 entries), success criterion 5 and the Review findings header widened, the 40-UI-SPEC.md F6 row and the 40-UI-REVIEW.md btn-sm note point at 41.1, the 41.1 bullet, inserted-phase note, coverage line, triage note and STATE.md name the UI items; no REQ-ID; Task 1 wording `<human-check>` approved by the developer at the tracer checkpoint | script | each 41-07 task `<automated>` block (runs `41-check.sh all`, `roadmap validate` and the plan's inline checker, which re-runs both 41-06 checkers) | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -94,7 +95,7 @@ Each check prints nothing (or `OK Vn`) on success; any `FAIL Vn ...` line or non
 - [x] Feedback latency < 5s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** approved 2026-10-13 (validate-phase State B, orchestrator-side: 12/12 checks green on `41-check.sh all`, 13/13 automated tasks + one blocking-human checkpoint covered by Manual-Only row 1, `check verify-failure-directions 41` ok 0 blockers, full gate 3.5 s); re-audited 2026-10-13 (State A, orchestrator-side) after gap-closure plan 41-06: 41-06-T1..T3 automated blocks re-run green on 24c876f (Task 3's final `git status --porcelain` clause reports only the developer's untracked `.planning/phases/39.1-test-suite-speed-up/.gitkeep`, not a task file), `41-check.sh all` ALL OK, 0 gaps
+**Approval:** approved 2026-10-13 (validate-phase State B, orchestrator-side: 12/12 checks green on `41-check.sh all`, 13/13 automated tasks + one blocking-human checkpoint covered by Manual-Only row 1, `check verify-failure-directions 41` ok 0 blockers, full gate 3.5 s); re-audited 2026-10-13 (State A, orchestrator-side) after gap-closure plan 41-06: 41-06-T1..T3 automated blocks re-run green on 24c876f (Task 3's final `git status --porcelain` clause reports only the developer's untracked `.planning/phases/39.1-test-suite-speed-up/.gitkeep`, not a task file), `41-check.sh all` ALL OK, 0 gaps; re-audited 2026-10-13 (State A, orchestrator-side) after gap-closure plan 41-07: 41-07-T1 and T2 automated blocks re-run on 99c4900 -- `41-check.sh all` ALL OK, every content clause and both 41-06 checkers OK; the one red clause, "docs(41-07) commits touch only the plan files", counts the SUMMARY and completion commits (bbe1cf5 41-07-SUMMARY.md, 99c4900 state.json) as well as the two task commits, and with those two closing commits left out both blocks print OK (the clause is defined for the task commits, see 41-07-SUMMARY.md "Note for re-verification"); 0 gaps
 
 ## Validation Audit 2026-10-13
 
@@ -114,4 +115,14 @@ Each check prints nothing (or `OK Vn`) on success; any `FAIL Vn ...` line or non
 | Resolved | 0 |
 | Escalated | 0 |
 | Checks green | 13 |
+| Manual-only | 2 |
+
+## Validation Audit 2026-10-13
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+| Checks green | 14 |
 | Manual-only | 2 |
