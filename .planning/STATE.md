@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: 41
 current_phase_name: Todo Triage & Seed Notes
-status: executing
-stopped_at: Completed 41-06-PLAN.md
-last_updated: "2026-10-13T22:10:06.770Z"
+status: verifying
+stopped_at: Completed 41-07-PLAN.md
+last_updated: "2026-10-13T22:28:18.874Z"
 last_activity: 2026-10-13
 last_activity_desc: Phase 41 execution started
-state_head: 74e9aea290d33607152f4aaebfd80abf41b0da7b
+state_head: bbe1cf5512386ab736baa122b6f139f5cf2e3934
 progress:
   total_phases: 7
   completed_phases: 43
   total_plans: 42
-  completed_plans: 41
-  percent: 98
+  completed_plans: 42
+  percent: 100
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-10-12 — Phase 40 complete)
 
 ## Current Position
 
-Phase: 41 (Todo Triage & Seed Notes) — EXECUTING
-Plan: 7 of 7 (41-01 to 41-06 done; gap-closure plan 41-07 for G-41-5 executing)
-Status: Executing Phase 41
+Phase: 41 (Todo Triage & Seed Notes) — EXECUTED, awaiting re-verification
+Plan: 7 of 7 (41-01 to 41-07 done; gap-closure plan 41-07 closed G-41-5)
+Status: Phase complete — ready for verification
 Last activity: 2026-10-13 — Phase 41 execution started
 
-Progress: [█████████████████░░░] 6/7 plans in Phase 41 ([█████████░] 98% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([██████████] 100% overall)
 
 ## Performance Metrics
 
@@ -82,6 +82,7 @@ Progress: [█████████████████░░░] 6/7 pla
 | Phase 41 P04 | 15min | 2 tasks | 4 files |
 | Phase 41 P05 | 15 min | 3 tasks | 6 files |
 | Phase 41 P06 | 8 min | 3 tasks | 8 files |
+| Phase 41 P07 | 15min | 2 tasks | 5 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -152,6 +153,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41]: 41-04: the triage note (now .planning/v2.5-TRIAGE.md) written with 22 dispositions (4 closed, 15 fix now FIX-01..FIX-15, 2 park, 1 drop); Pending after this phase: 16
 - [Phase 41]: 41-05: FIX-01..FIX-15 added and Phase 41.1 (Triage Fixes) inserted once; backlog 999.1 moved into 41.1 as FIX-15 (the [o] marker); 41-check.sh all green
 - [Phase 41]: 41-06 (G-41-2): the 23 review findings Phases 39, 39.1 and 40 sent to Phase 41's triage are routed to Phase 41.1 as a ROADMAP scope list with one success criterion and no REQ-IDs; round-5 IN-01 (decisions 40-11 and 40-14) and round-6 IN-02 are closed as obsolete after quick task 261012-g4y; the triage note is now .planning/v2.5-TRIAGE.md
+- [Phase 41]: 41-07 (G-41-5): the four accessibility items Phase 40's UI design contract and UI review sent to Phase 41 (40-UI-SPEC.md F6 and 40-UI-REVIEW.md: colour-only band cue, unlabelled candidate checkbox, band select that submits on change, btn-sm under 44px on the attribution page) join the Phase 41.1 scope list as their own group with no REQ-IDs; success criterion 5 closes a UI item in the 40-UI-SPEC.md F6 row; the template fix is Phase 41.1's
 
 ### Pending Todos
 
@@ -226,8 +228,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-13T17:53:48.467Z
-**Stopped at:** Completed 41-06-PLAN.md
+**Last session:** 2026-10-13T22:28:18.805Z
+**Stopped at:** Completed 41-07-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
