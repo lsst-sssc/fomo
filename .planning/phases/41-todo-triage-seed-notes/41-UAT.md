@@ -1,15 +1,19 @@
 ---
-status: diagnosed
+status: testing
 phase: 41-todo-triage-seed-notes
 source: [41-VERIFICATION.md]
 reverified: 2026-10-13T18:05:21Z
 started: 2026-10-13T04:41:34Z
-updated: 2026-10-13T20:27:33Z
+updated: 2026-10-13T22:35:03Z
 ---
 
 ## Current Test
 
-[testing complete]
+number: 7
+name: Re-test of test 5: the four Phase 40 UI items are in the Phase 41.1 scope list
+expected: |
+  The ROADMAP Phase 41.1 **Review findings** block ends with a "Phase 40 UI design contract and UI review" group of exactly four bullets -- (a) colour-only band cue, (b) unlabelled checkbox, (c) band select submits on change, (d) small `btn-sm` buttons on the attribution page, closable with a reason -- citing 40-UI-SPEC.md F6 and 40-UI-REVIEW.md; success criterion 5 says a UI item is fixed or closed with a reason in the 40-UI-SPEC.md F6 row; the 41.1 bullet, inserted-phase note, coverage line ("23 review findings and 4 Phase 40 UI items"), the triage note's "Not covered" body and STATE.md Roadmap Evolution name the UI items; the 40-UI-SPEC.md F6 row and the 40-UI-REVIEW.md btn-sm note point at Phase 41.1 (gap G-41-5, plan 41-07). The 23 review findings are unchanged; no REQ-ID was added. (The wording of (a)-(d) and the F6 row was already approved at the 41-07 Task 1 checkpoint.)
+awaiting: user response
 
 ## Tests
 
@@ -41,12 +45,20 @@ severity: major
 expected: Yes -- 493cd55, 24db0b7 and c39cecc carry exactly the plan's `-m` messages; the executor reported plain `SKIP=django-test git commit` with named paths for every commit, and was instructed never to use the commit helper. No check enforces this prohibition, so it needs your confirmation.
 result: pass
 
+### 7. Re-test of test 5: the four Phase 40 UI items are in the Phase 41.1 scope list
+expected: The ROADMAP Phase 41.1 **Review findings** block ends with a "Phase 40 UI design contract and UI review" group of exactly four bullets -- (a) colour-only band cue, (b) unlabelled checkbox, (c) band select submits on change, (d) small `btn-sm` buttons on the attribution page, closable with a reason -- citing 40-UI-SPEC.md F6 and 40-UI-REVIEW.md; success criterion 5 says a UI item is fixed or closed with a reason in the 40-UI-SPEC.md F6 row; the 41.1 bullet, inserted-phase note, coverage line ("23 review findings and 4 Phase 40 UI items"), the triage note's "Not covered" body and STATE.md Roadmap Evolution name the UI items; the 40-UI-SPEC.md F6 row and the 40-UI-REVIEW.md btn-sm note point at Phase 41.1 (gap G-41-5, plan 41-07). The 23 review findings are unchanged; no REQ-ID was added. (The wording of (a)-(d) and the F6 row was already approved at the 41-07 Task 1 checkpoint.)
+result: [pending]
+
+### 8. 41-07 commits were plain `SKIP=django-test git commit`, not `gsd_run query commit`
+expected: Yes -- 6b9375b and 2a7c0af carry exactly the plan's `-m` messages; the executor reported plain `SKIP=django-test git commit` with named paths for every commit (task, summary bbe1cf5 and completion 99c4900), and was instructed never to use the commit helper. No check enforces this prohibition, so it needs your confirmation.
+result: [pending]
+
 ## Summary
 
-total: 6
+total: 8
 passed: 4
 issues: 2
-pending: 0
+pending: 2
 skipped: 0
 blocked: 0
 
