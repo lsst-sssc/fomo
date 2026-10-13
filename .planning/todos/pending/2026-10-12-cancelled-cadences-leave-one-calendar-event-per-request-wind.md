@@ -1,0 +1,28 @@
+---
+created: 2026-10-13T04:15:38.160Z
+title: "Cancelled cadences leave one calendar event per request window"
+area: observation-projector
+severity: minor
+files:
+  - solsys_code/observation_projector.py
+  - solsys_code/calendar_utils.py
+  - solsys_code/status_vocabulary.py
+---
+
+## Problem
+
+A cadence that is cancelled before any observation is taken leaves one calendar event for every request in it, each over that request's original window. The events are marked `[C]` (CANCELED maps to `[C]` in `FAILURE_MARKER_BY_STATUS` in `solsys_code/status_vocabulary.py`; 41-CONTEXT.md D-07 wrote `[X]`, which was a slip).
+
+The Phase 41 investigation (`.planning/debug/cancelled-cadence-and-expired-record-events.md`) found, in the developer database (file dated 2026-10-10 00:16) and the proposal listing of 2026-10-12:
+
+- 75 CANCELED records, 75 `[C]` events, none of the 75 with a stored block; every event starts at the request's own start.
+- Two cadences make up 68 of them: group 2710405 (39 requests of 15 minutes, 6 to 10 a day over 2026-10-07 to 10-11) and group 2710035 (29 requests of 8.5 to 17 h, one a day to 2026-11-06). Together they put 8, 11, 11, 11 and 4 events on 2026-10-07 to 10-11.
+- Both were cancelled within 1 and 8 minutes of submission and resubmitted as new groups (2710412 and 2710043) over the same windows, so the superseded set sits beside the live one.
+
+Cause: the projector makes one event per request; `stage_for()` treats every failed-state record as terminal-negative without looking at whether a block is stored, and `record_time_window()` gives a record with no block its original request window.
+
+Source: `.planning/debug/cancelled-cadence-and-expired-record-events.md` and `.planning/phases/41-todo-triage-seed-notes/41-CONTEXT.md` D-07.
+
+## Solution
+
+Proposed (debug note): fix now. In `solsys_code/observation_projector.py`, a CANCELED record with no stored block mints no event and its existing event is deleted, counted in a new sweep counter; a CANCELED record that holds a block keeps its `[C]` over the stored block. This is the one narrow exception to the v2.4 rule that terminal-negative records are marked, never silently dropped, so the developer approves it. Tests: no event minted, an existing event removed, a block-holding cancel unchanged, dry-run and real counts agree. Paired docs: `project_observation_calendar_demo.ipynb` and the `[C]` wording in `docs/runbooks/telescope_runs_calendar.rst`. No migration.
