@@ -61,3 +61,9 @@ Also worth folding in while there: `event_attribution_backlog()` /
 batch callers (see the docstring at `campaign_attribution.py:557`) — passing a
 single prefetched dismissal map would drop one query per orphan even on cache
 misses.
+
+## Triage (Phase 41)
+
+Disposition: park
+Reason: Performance only: 23 ms and 64 queries per load today; revisit when the production instance shows real traffic or the unattributed-orphan count grows.
+Decided: 2026-10-12 (Phase 41 triage)

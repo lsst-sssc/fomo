@@ -51,3 +51,7 @@ re-reconcile of an existing multi-night run performs no sun-event computation
 ## v2.4 routing note (2026-09-03)
 
 v2.4 Phase 35 (Allocation Layer & Classical Cutover) rewrites `_reconcile_classical_nights()`'s per-night `RUN:{pk}:{date}` projection into allocation events (ALLOC-01/05). The no-churn early-exit this todo asks for should be built into the new allocation projector rather than patched into the code being retired.
+
+## Closed (2026-10-12, Phase 41 triage)
+
+Closed: already fixed. Obsolete: `_reconcile_classical_nights()` was removed in Phase 35; `solsys_code/allocation_projector.py` calls `sun_event()` only when minting a night (`_mint_fields`), and for existing nights `_span_needs_remint` compares stored provenance; the Phase 39.1 cache (SPEED-01) covers the rest.

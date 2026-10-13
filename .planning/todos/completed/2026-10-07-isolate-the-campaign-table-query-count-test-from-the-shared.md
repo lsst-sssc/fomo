@@ -19,3 +19,7 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, 261006-nga executor note (v2.4 intent
 ## Solution
 
 Put the class under `@override_settings(CACHES=TEST_CACHES)` (a local-memory cache).
+
+## Closed (2026-10-12, Phase 41 triage)
+
+Closed: already fixed. SPEED-03 (Phase 39.1): under `manage.py test`, `src/fomo/settings.py` gives each test process its own `LocMemCache`, so the query-count test no longer shares a file cache with other workers. (`fe70d1a`)

@@ -49,3 +49,7 @@ known starting state, leaving nothing behind in `src/fomo_db.sqlite3`:
   ..." sentence) so the scratch-copy step is the documented path.
 
 Cover all notebooks in the CLAUDE.md paired-docs map, not just the campaign ones.
+
+## Closed (2026-10-12, Phase 41 triage)
+
+Closed: already fixed. WARN-05 (Phase 40): every notebook under `docs/notebooks/pre_executed/` builds its database through `setup_scratch_django` in `docs/notebooks/fomo_nb_utils.py` (a fresh migrated scratch database or a read-only snapshot), and none byte-copies or writes `src/fomo_db.sqlite3`. (`55e51e8`)

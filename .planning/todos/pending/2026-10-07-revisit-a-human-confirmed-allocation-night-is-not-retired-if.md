@@ -19,3 +19,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, Q2 (v2.4 intent review walkthrough, 2
 ## Solution
 
 If a real doubled night appears, decide whether the observation should retire it after all.
+
+## Triage (Phase 41)
+
+Disposition: park
+Reason: Trigger-based with no live case: CR-05 is deliberate (the 'Allocation retire declined ... human-confirmed' branch in allocation_projector.py); revisit if a real doubled night appears.
+Decided: 2026-10-12 (Phase 41 triage)
