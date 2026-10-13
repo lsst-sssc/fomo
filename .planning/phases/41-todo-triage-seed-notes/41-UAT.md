@@ -1,19 +1,15 @@
 ---
-status: testing
+status: complete
 phase: 41-todo-triage-seed-notes
 source: [41-VERIFICATION.md]
 reverified: 2026-10-13T18:05:21Z
 started: 2026-10-13T04:41:34Z
-updated: 2026-10-13T22:35:03Z
+updated: 2026-10-13T23:02:02.803Z
 ---
 
 ## Current Test
 
-number: 7
-name: Re-test of test 5: the four Phase 40 UI items are in the Phase 41.1 scope list
-expected: |
-  The ROADMAP Phase 41.1 **Review findings** block ends with a "Phase 40 UI design contract and UI review" group of exactly four bullets -- (a) colour-only band cue, (b) unlabelled checkbox, (c) band select submits on change, (d) small `btn-sm` buttons on the attribution page, closable with a reason -- citing 40-UI-SPEC.md F6 and 40-UI-REVIEW.md; success criterion 5 says a UI item is fixed or closed with a reason in the 40-UI-SPEC.md F6 row; the 41.1 bullet, inserted-phase note, coverage line ("23 review findings and 4 Phase 40 UI items"), the triage note's "Not covered" body and STATE.md Roadmap Evolution name the UI items; the 40-UI-SPEC.md F6 row and the 40-UI-REVIEW.md btn-sm note point at Phase 41.1 (gap G-41-5, plan 41-07). The 23 review findings are unchanged; no REQ-ID was added. (The wording of (a)-(d) and the F6 row was already approved at the 41-07 Task 1 checkpoint.)
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -47,18 +43,18 @@ result: pass
 
 ### 7. Re-test of test 5: the four Phase 40 UI items are in the Phase 41.1 scope list
 expected: The ROADMAP Phase 41.1 **Review findings** block ends with a "Phase 40 UI design contract and UI review" group of exactly four bullets -- (a) colour-only band cue, (b) unlabelled checkbox, (c) band select submits on change, (d) small `btn-sm` buttons on the attribution page, closable with a reason -- citing 40-UI-SPEC.md F6 and 40-UI-REVIEW.md; success criterion 5 says a UI item is fixed or closed with a reason in the 40-UI-SPEC.md F6 row; the 41.1 bullet, inserted-phase note, coverage line ("23 review findings and 4 Phase 40 UI items"), the triage note's "Not covered" body and STATE.md Roadmap Evolution name the UI items; the 40-UI-SPEC.md F6 row and the 40-UI-REVIEW.md btn-sm note point at Phase 41.1 (gap G-41-5, plan 41-07). The 23 review findings are unchanged; no REQ-ID was added. (The wording of (a)-(d) and the F6 row was already approved at the 41-07 Task 1 checkpoint.)
-result: [pending]
+result: pass
 
 ### 8. 41-07 commits were plain `SKIP=django-test git commit`, not `gsd_run query commit`
 expected: Yes -- 6b9375b and 2a7c0af carry exactly the plan's `-m` messages; the executor reported plain `SKIP=django-test git commit` with named paths for every commit (task, summary bbe1cf5 and completion 99c4900), and was instructed never to use the commit helper. No check enforces this prohibition, so it needs your confirmation.
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 8
-passed: 4
+passed: 6
 issues: 2
-pending: 2
+pending: 0
 skipped: 0
 blocked: 0
 
@@ -96,7 +92,9 @@ blocked: 0
 
 - gap_id: G-41-5
   truth: "The Phase 40 accessibility items routed to Phase 41 -- 40-UI-SPEC.md F6 ('Candidates for Phase 41 triage': colour-only band cue, unlabelled checkbox, band select that submits on change, small buttons) and 40-UI-REVIEW.md's btn-sm note ('noted for Phase 41') -- are in the Phase 41.1 scope list, so 'every review finding Phases 39, 39.1 and 40 sent to Phase 41's triage' is accurate"
-  status: failed
+  status: resolved
+  resolved_by: 41-07-PLAN.md
+  resolved_at: 2026-10-13
   reason: "User reported: Include those 2 UI things from Phase 40 in 41.1's scope"
   severity: major
   test: 5
