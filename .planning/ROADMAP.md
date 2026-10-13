@@ -148,10 +148,10 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 39.1: Test-Suite Speed-Up (INSERTED)** - The unit-test suite the `django-test` hook and CI run finishes in about a minute instead of about ten (memoised `sun_event()`, cheaper crossing search, `--parallel`, fast test hasher, tagged migration tests) so code commits stop needing `SKIP=django-test`, with the 2-minute skycalc sun-event accuracy kept (completed 2026-10-09)
 - [x] **Phase 40: Notebook Isolation & Attribution Page** - Every pre-executed demo notebook runs on its own scratch database with a guard that catches one that does not, and the staff attribution page renders and pages correctly under Bootstrap 5.3, closing the last six Phase 37.1 review warnings (completed 2026-10-12)
 - [ ] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction
-- [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module
+- [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed in its ledger with a reason
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
 
-**An inserted phase follows Phase 41.** TRIAGE-02 turns each todo marked *fix now* into its own REQ-ID and a gap-closure phase inserted after Phase 41 with `/gsd-phase --insert` (expected number 41.1), discussed, planned and verified like any other phase and landing before Phase 42. Its contents are decided by Phase 41's triage note, not by this roadmap; if nothing is marked fix-now, no phase is inserted.
+**An inserted phase follows Phase 41.** TRIAGE-02 turned each todo marked *fix now* into its own REQ-ID (FIX-01..FIX-15) in Phase 41.1, inserted after Phase 41 with `/gsd-phase --insert` on 2026-10-12; it is discussed, planned and verified like any other phase and lands before Phase 42. Its FIX requirements come from Phase 41's triage note (`.planning/v2.5-TRIAGE.md`). At the Phase 41 UAT (2026-10-13, gap G-41-2) the developer also routed into it every review finding Phases 39, 39.1 and 40 had sent to Phase 41's triage; they are a scope list in the 41.1 section with one success criterion and no REQ-IDs.
 
 **Locked constraints** (decided at milestone start — phase planning executes these, it does not re-open them):
 
@@ -436,11 +436,43 @@ Plans:
 - Each fix-now todo moves to `.planning/todos/completed/` with a dated Closed section naming its FIX id when its fix lands (D-12).
 - Backlog Phase 999.1 (the part-observed marker) moved here from the Backlog section as FIX-15; the marker is `[o]` (D-09).
 
+**Review findings** (routed here at the Phase 41 UAT, 2026-10-13, gap G-41-2; tracked by success criterion 5, not by REQ-IDs; plan them by module with the FIX items (D-03); each ledger row is `deferred` with a reason naming Phase 41.1, and the full finding is in the ledger and the review it cites):
+
+- Phase 39 review ledger, `.planning/phases/39-calendar-write-access/39-REVIEW-DISPOSITION.md` (finding text in `39-REVIEW.md`; for the carried rows, `git show bc0e22c:.planning/phases/39-calendar-write-access/39-REVIEW.md`):
+  - WR-02: the `event_form.html` header says the snapshot fails until its list and the snapshot file are updated together, but regenerating the snapshot alone turns the test green, and nothing checks the header list.
+  - WR-03: the snapshot is named and described as "vs tomtoolkit 3.1.0", but the test diffs against whatever tomtoolkit is installed, and CI installs `tomtoolkit>=3.1.0` unpinned.
+  - IN-01: docstrings credit the HX-Redirect to `Raise403Middleware`; it comes from `HTMXRedirectMiddleware`.
+  - IN-02: the runbook's CSRF paragraph leaves out the misleading flash the CSRF path puts on the login page (runbook).
+  - IN-03: the runbook's "passes the CSRF check" example (a tab left open after logging out) is not pinned by any CSRF-enforcing test.
+  - IN-04: the CSRF-path tests build the expected Location from `settings.LOGIN_URL`, but the code under test uses `reverse('login')`.
+  - IN-05: the `calendar_urls.py` module docstring still states the single refusal path.
+  - IN-06: the staff "Save and Edit" path, the third way `create_event` renders `event_form.html`, is untested.
+  - IN-07: the runbook's "pop-up does not open" troubleshooting does not cover the "opens empty" symptom G-39-4 produced (runbook).
+  - IN-08: the new HTTP test has no positive control of its own; whether its "hint absent" result means anything depends on a sibling test sharing the same fixture.
+- Phase 39.1 review ledger, `.planning/phases/39.1-test-suite-speed-up/39.1-REVIEW-DISPOSITION.md` (finding text in `39.1-REVIEW.md`):
+  - IN-01: `concurrency = ["multiprocessing"]` in `pyproject.toml` turns off coverage's thread tracing; `CLAUDE.md` and `.planning/codebase/TESTING.md` quote the setting, so a fix changes them too.
+  - IN-02: `n_steps` rounding can shorten the search window for non-default steps (`solsys_code/telescope_runs.py`; `telescope_runs_demo.ipynb` if behavior changes).
+  - IN-03: an exact-zero sample or midpoint breaks the sign tests (`solsys_code/telescope_runs.py`; `telescope_runs_demo.ipynb` if behavior changes).
+  - IN-04: the per-process test cache (`TEST_CACHES` in the review) has no `LOCATION`, so the private cache it adds shares storage with the default test cache.
+  - IN-05: the `ORACLE_DATES` comment overstates DST coverage.
+  - IN-06: `_cached_crossings()` duplicates `Observatory.to_earth_location()`'s construction (a pure refactor).
+- STATE.md decision 39-05: `campaign_attribution.candidates_for_event()` says it never raises, but its dismissal lookup raises `ValueError` for the empty-string placeholder; add the guard or narrow the docstring (`campaign_lifecycle_demo.ipynb` if behavior changes).
+- Phase 40 review ledger, `.planning/phases/40-notebook-isolation-attribution-page/40-REVIEW-DISPOSITION.md` (first review: `git show e129b4f:.planning/phases/40-notebook-isolation-attribution-page/40-REVIEW.md`; second review: `git show 269d8c5:` with the same path):
+  - round-1 IN-07 remainder: `campaign_views.py` uses the `_DISMISSED_TABLE_PREFIX` and `_CONFIRMED_TABLE_PREFIX` aliases instead of `DISMISSED_TABLE_PREFIX` and `CONFIRMED_TABLE_PREFIX` (a pure refactor).
+  - round-1 IN-03: the attribution worklists have no pager and their page keys are outside `attribution_return_state()`, and the runbook's "each table's page and sort" reads as if it covers the worklists (code, template and runbook, or the runbook only; `campaign_lifecycle_demo.ipynb` if behavior changes).
+  - round-1 IN-04: Undo posts a page number computed under `per_page`, but the redirect drops `per_page` (`solsys_code/campaign_views.py`; `campaign_lifecycle_demo.ipynb` if behavior changes).
+  - round-1 WR-03: the functional marker test's check that the unmarked row has no bar can pass without testing anything (`solsys_code/tests/test_bootstrap5_rendering.py`).
+  - round-2 IN-03: two branches of the notebook helper's fail-closed path have no executed test (`docs/notebooks/fomo_nb_utils.py`; a test-only fix, while any behavior change to the helper re-executes every pre-executed notebook).
+  - round-6 IN-01 remainder: the notebook README's guard paragraph (`docs/notebooks/README.md`) leaves out checks the restored guard makes (R8, R10, R11 and the `FOMO_DATABASE_PATH` keyword check); doc only.
+
+Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding as STATE.md decisions 40-11 and 40-14) and round-6 IN-02, both obsolete after quick task 261012-g4y (cc3a60e, ef0c58a) put the notebook helper back to 819321e and the guard back to 40-04.
+
 **Success Criteria** (what must be TRUE):
   1. Each FIX requirement's stated behavior holds at HEAD, with the regression test its line names.
   2. Every notebook or runbook section a FIX line names is updated in the same plan as its fix, with notebooks under `docs/notebooks/pre_executed/` re-executed and committed with output.
   3. Each fix-now todo file is in `.planning/todos/completed/` with a Closed section naming its FIX id.
   4. The `django-test` hook's unit-suite command passes.
+  5. Each review finding in the list above is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed in its ledger (in STATE.md for decision 39-05) with a reason; none is left `deferred` to Phase 41.1.
 
 **Plans**: TBD
 
@@ -527,6 +559,6 @@ Full phase detail for all shipped milestones lives in their respective `mileston
 
 🚧 **v2.5 Main Sync & Consolidation** — Phases 38-42, started 2026-10-06.
 
-Coverage: 42/42 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42), no orphans, no duplicates. Next: `/gsd-discuss-phase 38`.
+Coverage: 42/42 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42), no orphans, no duplicates. Phase 41.1 also carries 23 review findings as a scope list (Phase 41 UAT, gap G-41-2), outside the REQ-ID count. Next: `/gsd-discuss-phase 38`.
 
 ## Backlog
