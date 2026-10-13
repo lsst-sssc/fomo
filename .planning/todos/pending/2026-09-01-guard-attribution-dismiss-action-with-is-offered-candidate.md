@@ -51,3 +51,9 @@ now warn instead of silently recording a dismissal — that is the correct
 behavior (the pair is no longer in the queue). Add regression tests in
 `test_attribution_dismissals.py`: never-offered pair → no dismissal row +
 warning; nonexistent pks → no false success message.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-01, Phase 41.1
+Reason: Correctness bug (D-04): `_dismiss()` writes without the `is_offered_candidate()` check every confirm path makes, so a stale or tampered POST can dismiss a never-offered pair or nonexistent pks.
+Decided: 2026-10-12 (Phase 41 triage)

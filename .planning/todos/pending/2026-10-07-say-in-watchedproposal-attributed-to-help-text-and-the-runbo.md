@@ -20,3 +20,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, Q8c (v2.4 intent review walkthrough, 
 ## Solution
 
 Add `help_text`, the same sentence in the runbook's "Adding a proposal" step, and relabel (e.g. "Owner of discovered records").
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-04, Phase 41.1
+Reason: Misleading field: attributed_to sets the owner only of records the sweep creates and never re-owns existing ones, and its label collides with campaign attribution; neither the field nor the runbook says so.
+Decided: 2026-10-12 (Phase 41 triage)

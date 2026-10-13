@@ -21,3 +21,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, F8 (v2.4 intent review walkthrough, 2
 ## Solution
 
 In the convergence step, a stale bare container whose url is the run's OWN `run_container_url(run)` and whose companion row has no `confirmed_by` is deleted and counted under `legacy_deleted`, like the two per-night families; an adopted/hand-entered container keeps the detach rule. Test a per-night → container → per-night round trip; paired notebook cell; runbook `legacy_deleted` wording.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-02, Phase 41.1
+Reason: Correctness bug hit live (D-04: run 1, event 418): re-classifying a run from container to per-night leaves the reconciler's own RUN:{pk} container on the calendar, and the attribution queue re-offers it at HIGH band.
+Decided: 2026-10-12 (Phase 41 triage)
