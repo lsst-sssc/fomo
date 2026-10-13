@@ -147,7 +147,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 39: Calendar Write Access** - An anonymous visitor can no longer create, change or delete a calendar event, the month view stops offering them the controls, and the event pop-up template's header comment says truthfully how it differs from upstream (completed 2026-10-08)
 - [x] **Phase 39.1: Test-Suite Speed-Up (INSERTED)** - The unit-test suite the `django-test` hook and CI run finishes in about a minute instead of about ten (memoised `sun_event()`, cheaper crossing search, `--parallel`, fast test hasher, tagged migration tests) so code commits stop needing `SKIP=django-test`, with the 2-minute skycalc sun-event accuracy kept (completed 2026-10-09)
 - [x] **Phase 40: Notebook Isolation & Attribution Page** - Every pre-executed demo notebook runs on its own scratch database with a guard that catches one that does not, and the staff attribution page renders and pages correctly under Bootstrap 5.3, closing the last six Phase 37.1 review warnings (completed 2026-10-12)
-- [ ] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction
+- [x] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction (completed 2026-10-13)
 - [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed with a reason in its ledger or the 40-UI-SPEC.md F6 row
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
 
@@ -403,7 +403,7 @@ Plans:
   2. Each fix-now item has its own REQ-ID in `REQUIREMENTS.md`, mapped to a gap-closure phase inserted after Phase 41, so it is planned and verified rather than done ad hoc; if nothing is marked fix-now, the note says so and no phase is inserted
   3. `SEED-261007-5pe` records who is driving TOM Toolkit's multi-proposal support, what model or API is proposed, and when it is expected to ship, with no code changed
 
-**Plans**: 7/7 plans executed (41-06 closed UAT gap G-41-2; 41-07 closes UAT gap G-41-5)
+**Plans**: 7/7 plans complete (41-06 closed UAT gap G-41-2; 41-07 closes UAT gap G-41-5)
 
 Plans:
 
@@ -557,7 +557,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
 | 39. Calendar Write Access | v2.5 | 6/6 | Complete    | 2026-10-08 |
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
-| 41. Todo Triage & Seed Notes | v2.5 | 7/7 | In Progress | - |
+| 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 

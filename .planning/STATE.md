@@ -2,39 +2,39 @@
 gsd_state_version: "1.0"
 milestone: v2.5
 milestone_name: Main Sync & Consolidation
-current_phase: 41
-current_phase_name: Todo Triage & Seed Notes
-status: verifying
-stopped_at: Completed 41-07-PLAN.md
-last_updated: "2026-10-13T22:28:18.874Z"
+current_phase: "41.1"
+current_phase_name: Triage Fixes
+status: planning
+stopped_at: Phase 41 complete, ready to plan Phase 41.1
+last_updated: "2026-10-13T23:02:26.294Z"
 last_activity: 2026-10-13
-last_activity_desc: Phase 41 execution started
-state_head: bbe1cf5512386ab736baa122b6f139f5cf2e3934
+last_activity_desc: Phase 41 complete, transitioned to Phase 41.1
+state_head: dca9c2dc7f054f1eba5a5580f2f927a73717d1f9
 progress:
   total_phases: 7
-  completed_phases: 43
+  completed_phases: 44
   total_plans: 42
   completed_plans: 42
-  percent: 100
+  percent: 94
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-12 — Phase 40 complete)
+See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 41 — Todo Triage & Seed Notes
+**Current focus:** Phase 41.1 — Triage Fixes
 
 ## Current Position
 
-Phase: 41 (Todo Triage & Seed Notes) — EXECUTED, awaiting re-verification
-Plan: 7 of 7 (41-01 to 41-07 done; gap-closure plan 41-07 closed G-41-5)
-Status: Phase complete — ready for verification
-Last activity: 2026-10-13 — Phase 41 execution started
+Phase: 41.1 — Triage Fixes
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-10-13 — Phase 41 complete, transitioned to Phase 41.1
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([██████████] 100% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 94% overall)
 
 ## Performance Metrics
 
@@ -228,13 +228,13 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-13T22:28:18.805Z
-**Stopped at:** Completed 41-07-PLAN.md
+**Last session:** 2026-10-13T23:05:00Z
+**Stopped at:** Phase 41 complete, ready to plan Phase 41.1
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Discuss Phase 40 with /gsd-discuss-phase 40 (notebook isolation: every pre-executed demo notebook builds its own scratch DB with a guard test; attribution page under Bootstrap 5.3 — WR-13 to WR-18). Code commits now run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
+- Discuss Phase 41.1 with /gsd-discuss-phase 41.1 (Triage Fixes: FIX-01..FIX-15 from .planning/v2.5-TRIAGE.md, plus the 23 review findings and 4 Phase 40 UI items in the ROADMAP Phase 41.1 scope list, each fixed or closed with a reason). Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Carried from Phase 39.1: review WR-01 accepted as shipped at UAT (sub-10-minute dark windows above about 51.5° latitude); info items IN-01..IN-06 in 39.1-REVIEW.md go to Phase 41.1 with the Phase 39 ledger (routed at the Phase 41 UAT, gap G-41-2; scope list in the ROADMAP Phase 41.1 section); Phase 41 closed todo 2026-10-08 (sun_event cache) as fixed in 39.1 and todo 2026-10-07 (campaign table query-count test / shared cache) the same way
 - Carried from Phase 39: review ledger findings WR-02, WR-03, IN-01..IN-08 go to Phase 41.1 (routed at the Phase 41 UAT, gap G-41-2; scope list in the ROADMAP Phase 41.1 section); UAT decisions D-01 (any logged-in user may write) and AR-39-01/AR-39-02 stand
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
