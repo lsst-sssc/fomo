@@ -439,7 +439,7 @@ Plans:
 - Each fix-now todo moves to `.planning/todos/completed/` with a dated Closed section naming its FIX id when its fix lands (D-12).
 - Backlog Phase 999.1 (the part-observed marker) moved here from the Backlog section as FIX-15; the marker is `[o]` (D-09).
 
-**Review findings** (routed here at the Phase 41 UAT, 2026-10-13, gap G-41-2; tracked by success criterion 5, not by REQ-IDs; plan them by module with the FIX items (D-03); each ledger row is `deferred` with a reason naming Phase 41.1, and the full finding is in the ledger and the review it cites):
+**Review findings** (routed here at the Phase 41 UAT, 2026-10-13, gaps G-41-2 and G-41-5; tracked by success criterion 5, not by REQ-IDs; plan them by module with the FIX items (D-03); each ledger row is `deferred` with a reason naming Phase 41.1, the 40-UI-SPEC.md F6 row names Phase 41.1 for the four Phase 40 UI items, and the full finding is in the ledger, UI document or review it cites):
 
 - Phase 39 review ledger, `.planning/phases/39-calendar-write-access/39-REVIEW-DISPOSITION.md` (finding text in `39-REVIEW.md`; for the carried rows, `git show bc0e22c:.planning/phases/39-calendar-write-access/39-REVIEW.md`):
   - WR-02: the `event_form.html` header says the snapshot fails until its list and the snapshot file are updated together, but regenerating the snapshot alone turns the test green, and nothing checks the header list.
@@ -467,6 +467,11 @@ Plans:
   - round-1 WR-03: the functional marker test's check that the unmarked row has no bar can pass without testing anything (`solsys_code/tests/test_bootstrap5_rendering.py`).
   - round-2 IN-03: two branches of the notebook helper's fail-closed path have no executed test (`docs/notebooks/fomo_nb_utils.py`; a test-only fix, while any behavior change to the helper re-executes every pre-executed notebook).
   - round-6 IN-01 remainder: the notebook README's guard paragraph (`docs/notebooks/README.md`) leaves out checks the restored guard makes (R8, R10, R11 and the `FOMO_DATABASE_PATH` keyword check); doc only.
+- Phase 40 UI design contract and UI review (gap G-41-5; routed to Phase 41 in their own text, not in a ledger): `.planning/phases/40-notebook-isolation-attribution-page/40-UI-SPEC.md` Flagged Notes, 40-UI-SPEC.md F6 ("Candidates for Phase 41 triage"), and `40-UI-REVIEW.md` Pillar 6 (the `btn-sm` note, "noted for Phase 41", the same item as (d)). All four are in `src/templates/campaigns/attribution_queue.html`, unchanged since 40-04 (aeddf31); a template change there meets the UI safety gate (a UI-SPEC or a recorded override), and updates the runbook's attribution-page paragraphs (`docs/runbooks/telescope_runs_calendar.rst`: the band filter, "The checkbox gate") and `campaign_lifecycle_demo.ipynb` if what they show changes:
+  - (a) colour-only band cue: the sole High-band candidate shows its checkbox instead of the "High" badge, so its band is carried by the green bar and the score only (WCAG 1.4.1).
+  - (b) unlabelled checkbox: the candidate checkbox in both worklists has no accessible name (no `aria-label` and no label element).
+  - (c) band select submits on change: `select#band-filter` submits its form from an `onchange` handler and has no submit button, so a keyboard user arrowing through the options reloads the page at each step (40-UI-REVIEW.md Priority Fix 1).
+  - (d) small buttons: the attribution page's `btn-sm` controls are about 31px tall, below 44px; scoped to this page, not the site-wide `btn-sm` use, and it may be closed with a reason instead of changed, since 40-UI-SPEC.md (Spacing Scale, Exceptions) already accepts the size for a desktop staff tool.
 
 Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding as STATE.md decisions 40-11 and 40-14) and round-6 IN-02, both obsolete after quick task 261012-g4y (cc3a60e, ef0c58a) put the notebook helper back to 819321e and the guard back to 40-04.
 
@@ -475,7 +480,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   2. Every notebook or runbook section a FIX line names is updated in the same plan as its fix, with notebooks under `docs/notebooks/pre_executed/` re-executed and committed with output.
   3. Each fix-now todo file is in `.planning/todos/completed/` with a Closed section naming its FIX id.
   4. The `django-test` hook's unit-suite command passes.
-  5. Each review finding in the list above is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed in its ledger (in STATE.md for decision 39-05) with a reason; none is left `deferred` to Phase 41.1.
+  5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
 **Plans**: TBD
 
