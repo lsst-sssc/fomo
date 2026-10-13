@@ -51,6 +51,8 @@ Recorded 2026-10-06 from a screenshot of Slack's AI summary of the thread (37 me
   - Gemini: the only `tom_base` facility not reachable through the observing portal.
   - Direction of travel: **per-facility user-profile cards** carrying that user's credentials (an LCO token does not work at Gemini and vice versa). All *new* facilities get user-profile support (`tom_keck` will, once Keck's API exists); *older* facilities are not retrofitted unless someone raises a GitHub issue with a specific need.
 - **Outcome:** Carrie would assess user needs and may open issues for Gemini and `tom_lt` if user-profile support is required there; she planned to consult Tim.
+- **Expected release:** none announced; per-user proposal selection on `LCOFacility` is under consideration with no date. (Confirmed 2026-10-12, Phase 41: the developer has no newer Slack content.)
+- **Who is driving a proposal model:** no one upstream. Carrie Holt raised the question and Joey Chatelain answered for TOM Toolkit; no proposal model, API or issue was proposed.
 
 ### What this means for the seed
 
