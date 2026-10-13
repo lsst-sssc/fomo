@@ -402,7 +402,7 @@ Plans:
   2. Each fix-now item has its own REQ-ID in `REQUIREMENTS.md`, mapped to a gap-closure phase inserted after Phase 41, so it is planned and verified rather than done ad hoc; if nothing is marked fix-now, the note says so and no phase is inserted
   3. `SEED-261007-5pe` records who is driving TOM Toolkit's multi-proposal support, what model or API is proposed, and when it is expected to ship, with no code changed
 
-**Plans**: 3/5 plans executed
+**Plans**: 4/5 plans executed
 
 Plans:
 
@@ -414,7 +414,7 @@ Plans:
 - [x] 41-03-PLAN.md — Triage sections naming FIX-01..FIX-13 in the 13 locked fix-now todos, in CONTEXT order (tracer: FIX-01..04 proven by V3f) (TRIAGE-01, TRIAGE-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 41-04-PLAN.md — Approval recorded in the debug note, then `.planning/TRIAGE-v2.5.md` with all 22 items (tracer: V1, V9, V11 cross-check); the two D-08 todo files get their approved disposition (TRIAGE-01, TRIAGE-02)
+- [x] 41-04-PLAN.md — Approval recorded in the debug note, then `.planning/TRIAGE-v2.5.md` with all 22 items (tracer: V1, V9, V11 cross-check); the two D-08 todo files get their approved disposition (TRIAGE-01, TRIAGE-02)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 41-05-PLAN.md — FIX requirements and a once-only `phase insert` of 41.1 finished by hand (tracer: V4, V5s); roadmap bullet, progress row, execution order, coverage, backlog 999.1, STATE.md; `41-check.sh all` green (TRIAGE-02, TRIAGE-01)
@@ -490,7 +490,7 @@ Plans:
 | 39. Calendar Write Access | v2.5 | 6/6 | Complete    | 2026-10-08 |
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
-| 41. Todo Triage & Seed Notes | v2.5 | 3/5 | In Progress | - |
+| 41. Todo Triage & Seed Notes | v2.5 | 4/5 | In Progress | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
