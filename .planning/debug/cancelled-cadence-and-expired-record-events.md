@@ -2,7 +2,7 @@
 status: diagnosed
 trigger: "cadences cancelled before any observation was taken (possibly never scheduled) appear on the calendar as many events per day"
 created: 2026-10-13T04:13:00Z
-updated: 2026-10-13T04:30:00Z
+updated: 2026-10-13T04:24:24Z
 ---
 
 ## Current Focus
@@ -142,3 +142,6 @@ db_sha256_before: 69d56871f11086965bd43b2a0580298ed57e0cc9a09655ab44d0c30d9269e7
 db_sha256_after: 69d56871f11086965bd43b2a0580298ed57e0cc9a09655ab44d0c30d9269e7a3
 portal_gets: 8 GET (records 104, 48, 51, 54, 189)
 evidence_dates: listing 2026-10-12; snapshot reqgroup_2682493.json (group created 2026-09-03); database file 2026-10-10 00:16; portal 2026-10-12 (GETs at 2026-10-13T04:12Z to 04:15Z)
+approval: approve
+approved_at: 2026-10-13T04:21:50Z
+approved_by: Tim Lister
