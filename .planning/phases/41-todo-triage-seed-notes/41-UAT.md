@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 41-todo-triage-seed-notes
 source: [41-VERIFICATION.md]
 started: 2026-10-13T04:41:34Z
@@ -43,5 +43,20 @@ blocked: 0
   reason: "User reported: I want all of these items to go into Phase 41.1"
   severity: major
   test: 2
-  artifacts: []
-  missing: []
+  root_cause: "Phase 41's intake was todo files only (TRIAGE-01 REQUIREMENTS.md:53, ROADMAP.md:395, 41-CONTEXT.md:11), while Phases 39, 39.1 and 40 routed these review findings 'to Phase 41 triage' only in prose (STATE.md lines 112, 139, 142, 232, 233; ledger Source cells; 40-07/09/11/14/16 summaries) and never as todo files; 41-04-PLAN.md:38 then forbade the triage note from deciding them, so TRIAGE-v2.5.md:114-124 lists them with no owner. The list is also incomplete (3 Phase 40 items routed only in summaries are missing) and 4 of its pointers are obsolete at HEAD after quick task 261012-g4y."
+  artifacts:
+    - path: ".planning/ROADMAP.md"
+      issue: "Phase 41.1 bullet (151), note (154), section (423-444) and coverage line (527) name FIX-01..FIX-15 only"
+    - path: ".planning/TRIAGE-v2.5.md"
+      issue: "'Not covered by this note' (114-124) says the findings stay open in their ledgers; keep the heading (41-check V11) and the 22 disposition rows (V1)"
+    - path: ".planning/STATE.md"
+      issue: "Operator Next Steps 232-233 and Decisions 112, 139, 142 point at Phase 41 triage"
+    - path: ".planning/REQUIREMENTS.md"
+      issue: "Only if REQ-IDs are added: FIX section, traceability, coverage totals"
+    - path: ".planning/phases/41-todo-triage-seed-notes/41-check.sh"
+      issue: "V1 hard-codes 22 rows, V4 literal totals, V10 16 pending todos, V11 heading; any new REQ-ID, row or todo file breaks 'all' unless the script changes too"
+    - path: "39-REVIEW-DISPOSITION.md, 39.1-REVIEW-DISPOSITION.md, 40-REVIEW-DISPOSITION.md"
+      issue: "Source cells say 'Phase 41 triage'; repoint to 41.1"
+  debug_session: .planning/debug/phase41-triage-findings-unowned.md
+  missing:
+    - "Developer request (2026-10-13): rename .planning/TRIAGE-v2.5.md to .planning/v2.5-TRIAGE.md (git mv) to match the version-first convention (v2.4-INTENT-REVIEW.md, milestones/vX.Y-*.md); update live references in ROADMAP.md, REQUIREMENTS.md, STATE.md and 41-check.sh; leave frozen Phase 41 records (CONTEXT, RESEARCH, DISCUSSION-LOG, PATTERNS, PLAN/SUMMARY, VERIFICATION, VALIDATION, SECURITY, UAT) unchanged"
