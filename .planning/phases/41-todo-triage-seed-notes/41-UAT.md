@@ -1,10 +1,10 @@
 ---
-status: complete
+status: diagnosed
 phase: 41-todo-triage-seed-notes
 source: [41-VERIFICATION.md]
 reverified: 2026-10-13T18:05:21Z
 started: 2026-10-13T04:41:34Z
-updated: 2026-10-13T20:20:05.349Z
+updated: 2026-10-13T20:27:33Z
 ---
 
 ## Current Test
@@ -88,5 +88,23 @@ blocked: 0
   reason: "User reported: Include those 2 UI things from Phase 40 in 41.1's scope"
   severity: major
   test: 5
-  artifacts: []
-  missing: []
+  root_cause: "41-06's scope list was built only from code-review sources (STATE.md, the REVIEW-DISPOSITION ledgers, and G-41-2's named list), while 40-UI-SPEC.md:334 (F6, 'Candidates for Phase 41 triage') and 40-UI-REVIEW.md:88 ('noted for Phase 41') routed four accessibility items to Phase 41 only in their own text -- never in a ledger, STATE.md, a summary or a todo. 41-06 then wrote the universal claim 'every review finding Phases 39, 39.1 and 40 sent to Phase 41's triage' (ROADMAP.md:151,154; STATE.md:191; v2.5-TRIAGE.md:118), which these items make false. Four distinct items from two sources (UI-REVIEW btn-sm = F6 (d)), all still present at HEAD in src/templates/campaigns/attribution_queue.html: (a) colour-only band cue for the High candidate (:63,:65-77,:168,:170-178), (b) unlabelled candidate checkbox (:74-75,:175-176, no aria-label), (c) band select submits on change with no submit button (:8-16, :10), (d) btn-sm targets ~31px (:113,116,137,202,205,222; UI-SPEC:80 already accepts this for a desktop staff tool)."
+  artifacts:
+    - path: ".planning/ROADMAP.md"
+      issue: ":151 milestone bullet and :154 inserted-phase note claim 'every review finding'; :439 Review findings header says each item is a ledger row; new UI group goes after :466 (before :468); :475 criterion 5 names only ledger/STATE.md closure; :562 coverage line says '23 review findings'; :406 '6/6 plans' plus plan bullet after :424"
+    - path: ".planning/v2.5-TRIAGE.md"
+      issue: ":118 'routed every one still live' and :123 '(23 findings)'; keep the :114 heading and the 22 rows; no new line may start with '| ' or 'Pending after this phase:'"
+    - path: ".planning/STATE.md"
+      issue: ":191 Roadmap Evolution says 'the 23 review findings'; any new line must NOT start with '- Phase 41.1 scope widened 2026-10-13' (41-06 Task 3 check requires exactly one)"
+    - path: ".planning/phases/40-notebook-isolation-attribution-page/40-UI-SPEC.md"
+      issue: ":334 F6 row has no pointer to Phase 41.1 (table cell, no '|' in the text)"
+    - path: ".planning/phases/40-notebook-isolation-attribution-page/40-UI-REVIEW.md"
+      issue: ":88 btn-sm note has no pointer to Phase 41.1 (optional)"
+  debug_session: .planning/debug/phase41-ui-a11y-items-unowned.md
+  missing:
+    - "Developer decision (2026-10-13, UAT test 5): add the two Phase 40 UI sources to the Phase 41.1 scope -- one new group in the ROADMAP 41.1 Review findings block with four bullets (a) colour-only band cue, (b) unlabelled checkbox, (c) band select submits on change, (d) small btn-sm buttons scoped to the attribution page and allowed to close with a reason given 40-UI-SPEC.md:80; cite '40-UI-SPEC.md F6' (not bare 'F6', which collides with v2.4-INTENT-REVIEW.md F6 = FIX-03) and 40-UI-REVIEW.md; the group header must not name a *-REVIEW-DISPOSITION.md file"
+    - "Same model as G-41-2: scope list only, NO new REQ-IDs, REQUIREMENTS.md and 41-check.sh unchanged, planning-only (nothing outside .planning/ -- the template fix itself belongs to Phase 41.1)"
+    - "Widen criterion 5 (keep the prefix '  5. Each review finding' and the words 'closed' and 'ledger'; add that a UI item closes in the 40-UI-SPEC.md F6 row), the :151 bullet, the :154 note, the :439 header and the :562 coverage line (23 review findings and 4 Phase 40 UI items); bump :406 to 7/7 plans and add the plan bullet"
+    - "Add a G-41-5 paragraph to v2.5-TRIAGE.md 'Not covered by this note'; annotate STATE.md :191 or add a differently-worded Roadmap Evolution line; annotate 40-UI-SPEC.md:334 F6 'Suggested handling' cell (and optionally 40-UI-REVIEW.md:88) with 'routed to Phase 41.1 (gap G-41-5)'"
+    - "Must-haves state they supersede 41-06 truth 1 / 41-VERIFICATION truth 15 'exactly 23' (now 23 review findings + 4 UI items), so re-verification does not read 27 as a regression"
+    - "Not in scope (other UI-REVIEW items never routed to Phase 41): placeholder-only reason input (:31,:43), solid red Dismiss (:33), no disabled state during POST (:89), hard-coded 5rem/max-width (:73-74); 39-RESEARCH.md:291 create_todo 500 is a research note, not a review finding"
