@@ -85,7 +85,7 @@ No pillar scored 1. No defect found breaks task completion, so there are no BLOC
 **Gaps:**
 - **Band filter auto-submit** (`onchange="this.form.submit()"`): no submit fallback and no visible button. Keyboard users trigger a full reload per option step. This is F6 in the spec; it is not a task blocker but it degrades keyboard use of the page's first control. (Priority Fix 1.)
 - **Unlabelled controls** on each candidate row (checkbox and reason input). (Priority Fix 2.)
-- **Touch and click targets**: `btn-sm` controls are about 31px tall, below 44px. Accepted in the spec for a desktop staff tool; noted for Phase 41.
+- **Touch and click targets**: `btn-sm` controls are about 31px tall, below 44px. Accepted in the spec for a desktop staff tool; noted for Phase 41. Routed to Phase 41.1 at the Phase 41 UAT (gap G-41-5, 2026-10-13) with 40-UI-SPEC.md F6, scoped to the attribution page.
 - **No feedback during the POST round trip**: each action is a full page reload with no disabled state on the clicked button, so a double-click on Confirm can submit twice. The server returns "already confirmed or dismissed by someone else" (warning) for the second request, so the data is safe, but the staff member sees a confusing warning. Recommend disabling the button on submit (a single `onsubmit` handler or `data-` attribute), which does not require HTMX.
 - **Destructive action without confirmation**: Dismiss has no browser prompt by design (the reason is the gate, and Undo is the reversal). Accepted by the spec.
 - **Registry audit**: not applicable. `components.json` absent, no third-party registries (spec Registry Safety section).

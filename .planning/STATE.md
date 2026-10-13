@@ -189,6 +189,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - Phase 39.1 inserted after Phase 39: Test-Suite Speed-Up: memoise sun_event(), cheaper crossing search, --parallel in CI and the django-test hook, fast test hasher and tagged migration tests, so the hook drops from ~10 min to ~1 min and commits stop needing SKIP=django-test (source: todo 2026-10-08) (URGENT)
 - Phase 41.1 inserted after Phase 41: Triage Fixes: the 15 fix-now items of Phase 41's triage (FIX-01..FIX-15; scope in .planning/v2.5-TRIAGE.md), one phase with plans grouped by module (D-03) (source: Phase 41 triage) (URGENT)
 - Phase 41.1 scope widened 2026-10-13 (Phase 41 UAT, gap G-41-2): the 23 review findings Phases 39, 39.1 and 40 had sent to Phase 41's triage join it as a scope list in its ROADMAP section, with one success criterion and no new REQ-IDs; two obsolete Phase 40 findings were closed in their ledger instead
+- Phase 41.1 also takes the Phase 40 UI items 2026-10-13 (Phase 41 UAT, gap G-41-5): the four accessibility items 40-UI-SPEC.md F6 and 40-UI-REVIEW.md had sent to Phase 41 (colour-only band cue, unlabelled candidate checkbox, band select that submits on change, `btn-sm` below 44px on the attribution page) join its ROADMAP scope list as their own group, with no new REQ-IDs; the template fix is Phase 41.1's
 
 ## Deferred Items
 
