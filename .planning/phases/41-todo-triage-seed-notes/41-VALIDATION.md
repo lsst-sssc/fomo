@@ -36,8 +36,8 @@ created: "2026-10-12"
 ## Sampling Rate
 
 - **After every task commit:** run the V-checks for the artifacts that task touched (e.g. the seed task runs V6 and V7).
-- **After every plan wave:** run every check that can pass by then —
-  Wave 1: V2 (the 4 closes), V6, V7, V8 · Wave 2: V1, V3, V9, V10, V11 · Wave 3: V4, V5, V5b.
+- **After every plan wave:** run every check that can pass by then --
+  Wave 1 (41-01): V2, V3p, V6, V7 · Wave 2 (41-02 and 41-03): V3f, V7, V8 · Wave 3 (41-04): V1, V2, V3, V8, V9, V10, V11 · Wave 4 (41-05): V4, V5, V5b, then all.
 - **Before `/gsd-verify-work`:** `41-check.sh all` fully green.
 - **Max feedback latency:** 5 seconds.
 
@@ -45,22 +45,22 @@ created: "2026-10-12"
 
 ## Per-Task Verification Map
 
-Task IDs are filled in once plans exist; the check-to-requirement mapping is fixed now.
+The Tasks column names the plan tasks that run each check (plan-task, for example 41-05-T3 is plan 41-05, task 3).
 
-| Check | Requirement | Behavior verified | Test Type | Automated Command | File Exists | Status |
-|-------|-------------|-------------------|-----------|-------------------|-------------|--------|
-| V1 | TRIAGE-01 | Every todo (20 baseline + the D-07 todo) and Phase 999.1 has exactly one triage-note row with a valid disposition | script | `41-check.sh V1` | ❌ W0 | ⬜ pending |
-| V2 | TRIAGE-01 | Closed/dropped files are in `completed/`, gone from `pending/`, and carry `## Closed (` | script | `41-check.sh V2` | ❌ W0 | ⬜ pending |
-| V3 | TRIAGE-01, TRIAGE-02 | Fix-now and parked files stay in `pending/` with `## Triage (Phase 41)` and a `Disposition:` line; fix-now files name their FIX id | script | `41-check.sh V3` | ❌ W0 | ⬜ pending |
-| V4 | TRIAGE-02 | `### Triage fixes (FIX)` section, one line per fix-now id, matching traceability rows, coverage total raised | script | `41-check.sh V4` | ❌ W0 | ⬜ pending |
-| V5 | TRIAGE-02 | Phase 41.1 exists exactly once (no 41.2), placeholders replaced, FIX ids and `TRIAGE-v2.5.md` in its entry, checklist + progress row present, `roadmap validate` clean, STATE.md roadmap-evolution line | script | `41-check.sh V5` | ❌ W0 | ⬜ pending |
-| V5b | TRIAGE-01 | Backlog 999.1 handled to match its disposition (moved into 41.1 / removed / left with a parked note) | script | `41-check.sh V5b` | ❌ W0 | ⬜ pending |
-| V6 | TRIAGE-03 | Seed carries the "Expected release" and "driving a proposal model" lines, insert-only, still `status: dormant` | script | `41-check.sh V6` | ❌ W0 | ⬜ pending |
-| V7 | all | Nothing outside `.planning/` changed or committed; evidence JSON files untracked and never committed; dev database sha256 unchanged, no journal/WAL | script | `41-check.sh V7` | ❌ W0 | ⬜ pending |
-| V8 | TRIAGE-01 (D-08) | Debug note exists, `status: diagnosed`, `files_changed: []`, three `disposition_*` keys, committed no later than the triage note | script | `41-check.sh V8` | ❌ W0 | ⬜ pending |
-| V9 | TRIAGE-01 | The three D-08 dispositions in the triage note equal the debug note's | script | `41-check.sh V9` | ❌ W0 | ⬜ pending |
-| V10 | TRIAGE-01 | `list-todos` count equals 20 + 1 − closed − dropped | script | `41-check.sh V10` | ❌ W0 | ⬜ pending |
-| V11 | TRIAGE-01 | Triage note states the D-03 single-phase decision and the four labels | script | `41-check.sh V11` | ❌ W0 | ⬜ pending |
+| Check | Tasks | Requirement | Behavior verified | Test Type | Automated Command | File Exists | Status |
+|-------|-------|-------------|-------------------|-----------|-------------------|-------------|--------|
+| V1 | 41-04-T1, 41-04-T2, 41-05-T3 | TRIAGE-01 | Every todo (20 baseline + the D-07 todo) and Phase 999.1 has exactly one triage-note row with a valid disposition | script | `41-check.sh V1` | ✅ | ✅ green |
+| V2 | 41-01-T1, 41-01-T2, 41-04-T2, 41-05-T3 | TRIAGE-01 | Closed/dropped files are in `completed/`, gone from `pending/`, and carry `## Closed (` | script | `41-check.sh V2` | ✅ | ✅ green |
+| V3 | 41-04-T2, 41-05-T3 (V3p: 41-01-T2, 41-03-T3; V3f: 41-03-T1..T3, 41-04-T1) | TRIAGE-01, TRIAGE-02 | Fix-now and parked files stay in `pending/` with `## Triage (Phase 41)` and a `Disposition:` line; fix-now files name their FIX id | script | `41-check.sh V3` | ✅ | ✅ green |
+| V4 | 41-05-T1, 41-05-T3 | TRIAGE-02 | `### Triage fixes (FIX)` section, one line per fix-now id, matching traceability rows, coverage total raised | script | `41-check.sh V4` | ✅ | ✅ green |
+| V5 | 41-05-T2, 41-05-T3 (V5s: 41-05-T1) | TRIAGE-02 | Phase 41.1 exists exactly once (no 41.2), placeholders replaced, FIX ids and `TRIAGE-v2.5.md` in its entry, checklist + progress row present, `roadmap validate` clean, STATE.md roadmap-evolution line | script | `41-check.sh V5` | ✅ | ✅ green |
+| V5b | 41-05-T2, 41-05-T3 | TRIAGE-01 | Backlog 999.1 handled to match its disposition (moved into 41.1 / removed / left with a parked note) | script | `41-check.sh V5b` | ✅ | ✅ green |
+| V6 | 41-01-T3, 41-05-T3 | TRIAGE-03 | Seed carries the "Expected release" and "driving a proposal model" lines, insert-only, still `status: dormant` | script | `41-check.sh V6` | ✅ | ✅ green |
+| V7 | every task with an automated verify | all | Nothing outside `.planning/` changed or committed; evidence JSON files untracked and never committed; dev database sha256 unchanged, no journal/WAL | script | `41-check.sh V7` | ✅ | ✅ green |
+| V8 | 41-02-T2, 41-04-T1, 41-05-T3 | TRIAGE-01 (D-08) | Debug note exists, `status: diagnosed`, `files_changed: []`, three `disposition_*` keys, committed no later than the triage note | script | `41-check.sh V8` | ✅ | ✅ green |
+| V9 | 41-04-T1, 41-05-T3 | TRIAGE-01 | The three D-08 dispositions in the triage note equal the debug note's | script | `41-check.sh V9` | ✅ | ✅ green |
+| V10 | 41-04-T2, 41-05-T3 | TRIAGE-01 | `list-todos` count equals 20 + 1 − closed − dropped | script | `41-check.sh V10` | ✅ | ✅ green |
+| V11 | 41-04-T1, 41-05-T3 | TRIAGE-01 | Triage note states the D-03 single-phase decision and the four labels | script | `41-check.sh V11` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -70,8 +70,8 @@ Each check prints nothing (or `OK Vn`) on success; any `FAIL Vn ...` line or non
 
 ## Wave 0 Requirements
 
-- [ ] `.planning/phases/41-todo-triage-seed-notes/41-check.sh` — V1–V11 (exact commands and failure signals in `41-RESEARCH.md` § Validation Architecture), started red; pins `BASE` to the commit before Phase 41's first plan commit and records the dev-database sha256 baseline for V7.
-- [ ] No framework install, no fixtures, nothing under `solsys_code/tests/`.
+- [x] `.planning/phases/41-todo-triage-seed-notes/41-check.sh` — V1–V11 (exact commands and failure signals in `41-RESEARCH.md` § Validation Architecture), started red; pins `BASE` to the commit before Phase 41's first plan commit and records the dev-database sha256 baseline for V7.
+- [x] No framework install, no fixtures, nothing under `solsys_code/tests/`.
 
 ---
 
