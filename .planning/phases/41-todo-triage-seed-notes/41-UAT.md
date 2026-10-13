@@ -1,22 +1,15 @@
 ---
-status: testing
+status: complete
 phase: 41-todo-triage-seed-notes
 source: [41-VERIFICATION.md]
 reverified: 2026-10-13T18:05:21Z
 started: 2026-10-13T04:41:34Z
-updated: 2026-10-13T18:05:21Z
+updated: 2026-10-13T20:20:05.349Z
 ---
 
 ## Current Test
 
-number: 4
-name: Wording of the Phase 41.1 review-findings scope list and the triage note's "Not covered" body
-expected: |
-  Each of the 23 bullets in the ROADMAP Phase 41.1 **Review findings** block, and the body of
-  `.planning/v2.5-TRIAGE.md` "Not covered by this note", reads the way its ledger and review state it;
-  the three Phase 40 findings missed the first time (round-1 WR-03, round-1 IN-04, round-2 IN-03) are present;
-  no finding has a REQ-ID.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -36,22 +29,24 @@ result: pass
 
 ### 4. Wording of the Phase 41.1 review-findings scope list and the triage note's "Not covered" body
 expected: Each of the 23 bullets in the ROADMAP Phase 41.1 **Review findings** block, and the `.planning/v2.5-TRIAGE.md` "Not covered by this note" body, reads the way its ledger and review state it; round-1 WR-03, round-1 IN-04 and round-2 IN-03 are present; no finding has a REQ-ID. (Re-verification after 41-06; deferred human-check from 41-06 Task 2. Verifier's non-authoritative read: every bullet matches its review heading.)
-result: [pending]
+result: pass
 
 ### 5. Do the Phase 40 accessibility items join Phase 41.1?
 expected: Decide whether 40-UI-SPEC.md F6 ("Candidates for Phase 41 triage": colour-only band cue, unlabelled checkbox, band select that submits on change, small buttons) and 40-UI-REVIEW.md's btn-sm note ("noted for Phase 41") are added to the 41.1 scope list -- or accept them as they are, in which case the 41.1 bullet, the inserted-phase note and the triage note body should say the list covers code-review findings only (so "every review finding Phases 39, 39.1 and 40 sent to Phase 41's triage" is not an overstatement). Still present at HEAD: `src/templates/campaigns/attribution_queue.html:10` `onchange="this.form.submit()"`, no `aria-label`.
-result: [pending]
+result: issue
+reported: "Include those 2 UI things from Phase 40 in 41.1\'s scope"
+severity: major
 
 ### 6. 41-06 commits were plain `SKIP=django-test git commit`, not `gsd_run query commit`
 expected: Yes -- 493cd55, 24db0b7 and c39cecc carry exactly the plan's `-m` messages; the executor reported plain `SKIP=django-test git commit` with named paths for every commit, and was instructed never to use the commit helper. No check enforces this prohibition, so it needs your confirmation.
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 6
-passed: 2
-issues: 1
-pending: 3
+passed: 4
+issues: 2
+pending: 0
 skipped: 0
 blocked: 0
 
@@ -59,7 +54,9 @@ blocked: 0
 
 - gap_id: G-41-2
   truth: "Every review finding TRIAGE-v2.5.md lists under 'Not covered by this note' (Phase 39 ledger WR-02, WR-03, IN-01..IN-08; 39.1-REVIEW.md IN-01..IN-06; STATE.md Decisions 39-05, 40-11, 40-14; 40-REVIEW-DISPOSITION.md IN-07 r1, IN-03 r2, IN-01 r5, IN-01/IN-02 r6) has an owning phase, and STATE.md lines 139, 232, 233 no longer point at Phase 41"
-  status: failed
+  status: resolved
+  resolved_by: 41-06-PLAN.md
+  resolved_at: 2026-10-13
   reason: "User reported: I want all of these items to go into Phase 41.1"
   severity: major
   test: 2
@@ -84,3 +81,12 @@ blocked: 0
     - "Developer decision (2026-10-13): the gap plan closes the obsolete entries itself - 40-11 = 40-14 = 40 ledger IN-01 r5 (one finding) and 40 ledger IN-02 r6 - in their ledgers and STATE.md, citing quick task 261012-g4y (cc3a60e, ef0c58a)"
     - "Repoint STATE.md lines 112, 139, 142 (decisions, annotate or add a new Phase 41 decision), 232, 233 (Operator Next Steps) and the ledger Source cells in 39-, 39.1- and 40-REVIEW-DISPOSITION.md from 'Phase 41 triage' to Phase 41.1"
     - "Developer request (2026-10-13): rename .planning/TRIAGE-v2.5.md to .planning/v2.5-TRIAGE.md (git mv) to match the version-first convention (v2.4-INTENT-REVIEW.md, milestones/vX.Y-*.md); update live references in ROADMAP.md, REQUIREMENTS.md, STATE.md and 41-check.sh; leave frozen Phase 41 records (CONTEXT, RESEARCH, DISCUSSION-LOG, PATTERNS, PLAN/SUMMARY, VERIFICATION, VALIDATION, SECURITY, UAT) unchanged"
+
+- gap_id: G-41-5
+  truth: "The Phase 40 accessibility items routed to Phase 41 -- 40-UI-SPEC.md F6 ('Candidates for Phase 41 triage': colour-only band cue, unlabelled checkbox, band select that submits on change, small buttons) and 40-UI-REVIEW.md's btn-sm note ('noted for Phase 41') -- are in the Phase 41.1 scope list, so 'every review finding Phases 39, 39.1 and 40 sent to Phase 41's triage' is accurate"
+  status: failed
+  reason: "User reported: Include those 2 UI things from Phase 40 in 41.1's scope"
+  severity: major
+  test: 5
+  artifacts: []
+  missing: []
