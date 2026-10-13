@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: 41
 current_phase_name: Todo Triage & Seed Notes
-status: executing
-stopped_at: Completed 41-05-PLAN.md
-last_updated: "2026-10-13T17:48:01.968Z"
+status: verifying
+stopped_at: Completed 41-06-PLAN.md
+last_updated: "2026-10-13T17:53:48.535Z"
 last_activity: 2026-10-13
 last_activity_desc: Phase 41 execution started
-state_head: 13283a8aa7b661586ee5b671f97401de7cde1161
+state_head: 4a1c1a1ed48642cfe5b4c247d5b72f29d6486075
 progress:
   total_phases: 7
   completed_phases: 43
   total_plans: 41
-  completed_plans: 40
-  percent: 98
+  completed_plans: 41
+  percent: 100
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-12 — Phase 40 complete)
 ## Current Position
 
 Phase: 41 (Todo Triage & Seed Notes) — EXECUTING
-Plan: 6 of 6 (41-01 to 41-05 done; executing gap-closure plan 41-06 for G-41-2)
-Status: Executing Phase 41 gap closure (41-06)
-Last activity: 2026-10-13 — Phase 41 execution started
+Plan: 6 of 6 (41-01 to 41-06 done; gap-closure plan 41-06 closed G-41-2)
+Status: Phase complete — ready for verification
+Last activity: 2026-10-13 — Plan 41-06 complete (G-41-2 closed)
 
-Progress: [█████████████████░░░] 5/6 plans in Phase 41 ([█████████░] 98% overall)
+Progress: [████████████████████] 6/6 plans in Phase 41 ([██████████] 100% overall)
 
 ## Performance Metrics
 
@@ -81,6 +81,7 @@ Progress: [█████████████████░░░] 5/6 pla
 | Phase 41 P02 | 25min | 3 tasks | 2 files |
 | Phase 41 P04 | 15min | 2 tasks | 4 files |
 | Phase 41 P05 | 15 min | 3 tasks | 6 files |
+| Phase 41 P06 | 8 min | 3 tasks | 8 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -150,6 +151,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41]: D-08 approved 2026-10-13T04:21:50Z: cancelled cadence fix now (FIX-14), failed/aborted window drop, backlog 999.1 fix now with [o] (FIX-15)
 - [Phase 41]: 41-04: the triage note (now .planning/v2.5-TRIAGE.md) written with 22 dispositions (4 closed, 15 fix now FIX-01..FIX-15, 2 park, 1 drop); Pending after this phase: 16
 - [Phase 41]: 41-05: FIX-01..FIX-15 added and Phase 41.1 (Triage Fixes) inserted once; backlog 999.1 moved into 41.1 as FIX-15 (the [o] marker); 41-check.sh all green
+- [Phase 41]: 41-06 (G-41-2): the 23 review findings Phases 39, 39.1 and 40 sent to Phase 41's triage are routed to Phase 41.1 as a ROADMAP scope list with one success criterion and no REQ-IDs; round-5 IN-01 (decisions 40-11 and 40-14) and round-6 IN-02 are closed as obsolete after quick task 261012-g4y; the triage note is now .planning/v2.5-TRIAGE.md
 
 ### Pending Todos
 
@@ -223,8 +225,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-13T04:29:23.753Z
-**Stopped at:** Completed 41-05-PLAN.md
+**Last session:** 2026-10-13T17:53:48.467Z
+**Stopped at:** Completed 41-06-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
