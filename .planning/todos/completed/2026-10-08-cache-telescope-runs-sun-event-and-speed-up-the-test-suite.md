@@ -72,3 +72,7 @@ Related but distinct: `2026-09-01-skip-sun-event-computation-for-already-existin
 (skip the call at one reconciler call site; routed into the Phase 35 allocation projector).
 Item 1 subsumes most of that payoff at the function level. Good fit for Phase 41 (TRIAGE-01)
 or a `/gsd-quick` for item 1 alone.
+
+## Closed (2026-10-12, Phase 41 triage)
+
+Closed: already fixed. SPEED-01..04 (Phase 39.1) carried out this todo's plan: `telescope_runs.sun_event()` memoises its crossing search per process (`@lru_cache(maxsize=4096)` in `solsys_code/telescope_runs.py`), each search is a coarse scan plus bisection, and the suite runs with `--parallel`, a test-only fast password hasher and tagged migration tests. (`0e0985d`)
