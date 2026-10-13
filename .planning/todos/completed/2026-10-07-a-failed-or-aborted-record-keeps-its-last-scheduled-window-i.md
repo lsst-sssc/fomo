@@ -20,3 +20,7 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, Q6 (34-UAT test 2 note) (v2.4 intent 
 ## Solution
 
 In the stage rule, prefer the stored placed block for failed/aborted records; keep the request window for window-expired ones.
+
+## Closed (2026-10-12, Phase 41 triage)
+
+Dropped: 37.1's select_schedule_block already stores the block that took data and the event follows it (4 of 4 failure-state records with stored times; portal 2026-10-12: all four are FAILED blocks with data), and the one other case (record 189, three FAILED blocks with no data) keeps the request window by the developer's 2026-10-05 decision.
