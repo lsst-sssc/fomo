@@ -19,3 +19,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, F3 (v2.4 intent review walkthrough, 2
 ## Solution
 
 Either add an in-progress value (and say who sets it), or document `planned` as "awarded, ongoing".
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-05, Phase 41.1
+Reason: No run_status value describes a semester-long queue allocation that is awarded and ongoing; documenting that planned covers it answers the operator's question without a new RunStatus value (TALLY-03 unchanged).
+Decided: 2026-10-12 (Phase 41 triage)

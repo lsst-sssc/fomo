@@ -19,3 +19,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, Q6 (34-UAT test 2 note) (v2.4 intent 
 ## Solution
 
 Print a clear "not attempted (dry run)" marker for the site-lookup counts in `--dry-run` mode.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-06, Phase 41.1
+Reason: Misleading output: a dry run prints site_lookups: 0, which reads as none needed rather than not attempted.
+Decided: 2026-10-12 (Phase 41 triage)

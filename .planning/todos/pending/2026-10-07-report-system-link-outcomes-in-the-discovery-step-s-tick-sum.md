@@ -20,3 +20,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, v2.4 milestone audit, finding 1 (v2.4
 ## Solution
 
 Carry `linked` / `links skipped` / `links failed` counts into the discovery summary; decide whether a link failure marks the step failed.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-08, Phase 41.1
+Reason: Failure the operator cannot see: a skipped or failed system link shows only as an INFO log line, not in the discovery step's tick summary or its failed flag.
+Decided: 2026-10-12 (Phase 41 triage)

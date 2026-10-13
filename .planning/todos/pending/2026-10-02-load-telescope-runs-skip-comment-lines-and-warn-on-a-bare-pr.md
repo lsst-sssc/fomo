@@ -57,3 +57,9 @@ Small, contained — a `/gsd-quick`, post-v2.4:
    behaviours with real output, and the schedule-file format section of
    `docs/runbooks/telescope_runs_calendar.rst` (state that `#` lines are comments; show the
    bare-ID error and its fix).
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-07, Phase 41.1
+Reason: Misled the operator on the first live load (2026-10-02): each # comment line raises a date-range warning, and a bare proposal ID is silently mis-tokenised instead of being refused with a clear message.
+Decided: 2026-10-12 (Phase 41 triage)

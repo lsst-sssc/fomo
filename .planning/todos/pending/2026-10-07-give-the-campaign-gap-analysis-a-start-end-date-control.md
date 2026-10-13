@@ -20,3 +20,9 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, GAPB-01 check (v2.4 intent review wal
 ## Solution
 
 Add a date range (defaulting to today onward), so past windows can be inspected.
+
+## Triage (Phase 41)
+
+Disposition: fix now → FIX-09, Phase 41.1
+Reason: Medium item chosen fix now (D-02): the gap analysis looks forward from today only, so a past campaign (Didymos, July 2026) cannot be checked and Phase 42 cannot confirm GAPB-01.
+Decided: 2026-10-12 (Phase 41 triage)
