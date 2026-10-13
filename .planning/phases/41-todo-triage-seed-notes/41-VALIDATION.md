@@ -1,0 +1,96 @@
+---
+phase: "41"
+slug: "todo-triage-seed-notes"
+# status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-10-12"
+---
+
+# Phase 41 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution.
+> Source: `41-RESEARCH.md` § Validation Architecture (checks V1–V11). This phase changes no code, so
+> every check is a deterministic script over planning files and git state; `python manage.py test`
+> is deliberately not part of it.
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | bash + `python3 -I` (stdlib only) + `gsd_run` verbs; no pytest (CLAUDE.md forbids reintroducing it), no Django import (would trigger the SPICE kernel download) |
+| **Config file** | none — Wave 0 writes `.planning/phases/41-todo-triage-seed-notes/41-check.sh` |
+| **Quick run command** | `bash .planning/phases/41-todo-triage-seed-notes/41-check.sh <V-number>` |
+| **Full suite command** | `bash .planning/phases/41-todo-triage-seed-notes/41-check.sh all` |
+| **Estimated runtime** | ~2 seconds |
+
+`gsd_run` inside the script must use the absolute node path:
+`gsd_run() { /home/tlister/.nvm/versions/node/v24.21.0/bin/node /home/tlister/git/fomo_devel/.claude/gsd-core/bin/gsd-tools.cjs "$@"; }`
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** run the V-checks for the artifacts that task touched (e.g. the seed task runs V6 and V7).
+- **After every plan wave:** run every check that can pass by then —
+  Wave 1: V2 (the 4 closes), V6, V7, V8 · Wave 2: V1, V3, V9, V10, V11 · Wave 3: V4, V5, V5b.
+- **Before `/gsd-verify-work`:** `41-check.sh all` fully green.
+- **Max feedback latency:** 5 seconds.
+
+---
+
+## Per-Task Verification Map
+
+Task IDs are filled in once plans exist; the check-to-requirement mapping is fixed now.
+
+| Check | Requirement | Behavior verified | Test Type | Automated Command | File Exists | Status |
+|-------|-------------|-------------------|-----------|-------------------|-------------|--------|
+| V1 | TRIAGE-01 | Every todo (20 baseline + the D-07 todo) and Phase 999.1 has exactly one triage-note row with a valid disposition | script | `41-check.sh V1` | ❌ W0 | ⬜ pending |
+| V2 | TRIAGE-01 | Closed/dropped files are in `completed/`, gone from `pending/`, and carry `## Closed (` | script | `41-check.sh V2` | ❌ W0 | ⬜ pending |
+| V3 | TRIAGE-01, TRIAGE-02 | Fix-now and parked files stay in `pending/` with `## Triage (Phase 41)` and a `Disposition:` line; fix-now files name their FIX id | script | `41-check.sh V3` | ❌ W0 | ⬜ pending |
+| V4 | TRIAGE-02 | `### Triage fixes (FIX)` section, one line per fix-now id, matching traceability rows, coverage total raised | script | `41-check.sh V4` | ❌ W0 | ⬜ pending |
+| V5 | TRIAGE-02 | Phase 41.1 exists exactly once (no 41.2), placeholders replaced, FIX ids and `TRIAGE-v2.5.md` in its entry, checklist + progress row present, `roadmap validate` clean, STATE.md roadmap-evolution line | script | `41-check.sh V5` | ❌ W0 | ⬜ pending |
+| V5b | TRIAGE-01 | Backlog 999.1 handled to match its disposition (moved into 41.1 / removed / left with a parked note) | script | `41-check.sh V5b` | ❌ W0 | ⬜ pending |
+| V6 | TRIAGE-03 | Seed carries the "Expected release" and "driving a proposal model" lines, insert-only, still `status: dormant` | script | `41-check.sh V6` | ❌ W0 | ⬜ pending |
+| V7 | all | Nothing outside `.planning/` changed or committed; evidence JSON files untracked and never committed; dev database sha256 unchanged, no journal/WAL | script | `41-check.sh V7` | ❌ W0 | ⬜ pending |
+| V8 | TRIAGE-01 (D-08) | Debug note exists, `status: diagnosed`, `files_changed: []`, three `disposition_*` keys, committed no later than the triage note | script | `41-check.sh V8` | ❌ W0 | ⬜ pending |
+| V9 | TRIAGE-01 | The three D-08 dispositions in the triage note equal the debug note's | script | `41-check.sh V9` | ❌ W0 | ⬜ pending |
+| V10 | TRIAGE-01 | `list-todos` count equals 20 + 1 − closed − dropped | script | `41-check.sh V10` | ❌ W0 | ⬜ pending |
+| V11 | TRIAGE-01 | Triage note states the D-03 single-phase decision and the four labels | script | `41-check.sh V11` | ❌ W0 | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+Each check prints nothing (or `OK Vn`) on success; any `FAIL Vn ...` line or non-zero exit is the failure signal.
+
+---
+
+## Wave 0 Requirements
+
+- [ ] `.planning/phases/41-todo-triage-seed-notes/41-check.sh` — V1–V11 (exact commands and failure signals in `41-RESEARCH.md` § Validation Architecture), started red; pins `BASE` to the commit before Phase 41's first plan commit and records the dev-database sha256 baseline for V7.
+- [ ] No framework install, no fixtures, nothing under `solsys_code/tests/`.
+
+---
+
+## Manual-Only Verifications
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| The D-08 dispositions (cancelled cadence, failed-or-aborted window, backlog 999.1) are the right calls | TRIAGE-01 | A judgement on evidence, not a mechanical property; CONTEXT leaves confirmation to the developer | Read `.planning/debug/<slug>.md` Resolution section and approve or amend before the triage note is written |
+| SEED-261007-5pe wording matches what TOM Toolkit upstream said | TRIAGE-03 | Source is a Slack thread the phase cannot read | Developer reads the two added seed lines against the thread |
+
+---
+
+## Validation Sign-Off
+
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 5s
+- [ ] `nyquist_compliant: true` set in frontmatter
+
+**Approval:** pending
