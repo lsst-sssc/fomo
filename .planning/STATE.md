@@ -6,12 +6,12 @@ current_phase: 41
 current_phase_name: Todo Triage & Seed Notes
 status: executing
 stopped_at: Completed 41-04-PLAN.md
-last_updated: "2026-10-13T04:26:02.937Z"
-last_activity: 2026-10-12
+last_updated: "2026-10-13T04:28:19.663Z"
+last_activity: 2026-10-13
 last_activity_desc: Phase 41 execution started
-state_head: 8ac8ed73ee9d69e71f3c3eed99e4f9df797afedd
+state_head: f1faefae238689e546651e896604a0831d000f28
 progress:
-  total_phases: 6
+  total_phases: 7
   completed_phases: 43
   total_plans: 40
   completed_plans: 39
@@ -153,16 +153,12 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 
 - [2026-09-01] [general] Add TTL cache to attribution banner count — [todo file](.planning/todos/pending/2026-09-01-add-ttl-cache-to-attribution-banner-count.md)
 - [2026-09-01] [general] Guard attribution dismiss action with is_offered_candidate — [todo file](.planning/todos/pending/2026-09-01-guard-attribution-dismiss-action-with-is-offered-candidate.md)
-- [2026-09-01] [general] Skip sun_event computation for already-existing reconciler nights — [todo file](.planning/todos/pending/2026-09-01-skip-sun-event-computation-for-already-existing-reconciler-n.md)
 - [2026-09-30] [unattended-discovery] Fetch LCO observation blocks in bulk per proposal instead of one call per request — [todo file](.planning/todos/pending/2026-09-30-fetch-lco-observation-blocks-in-bulk-per-proposal.md)
 - [2026-10-02] [telescope-runs] "load_telescope_runs: skip comment lines and warn on a bare proposal token" — [todo file](.planning/todos/pending/2026-10-02-load-telescope-runs-skip-comment-lines-and-warn-on-a-bare-pr.md)
-- [2026-10-02] [docs] Run pre-executed demo notebooks against a scratch DB copy, never the live dev DB — [todo file](.planning/todos/pending/2026-10-02-run-pre-executed-demo-notebooks-against-a-scratch-db-copy-ne.md)
-- [2026-10-07] [observation-projector] "A failed or aborted record keeps its last scheduled window instead of the original re… — [todo file](.planning/todos/pending/2026-10-07-a-failed-or-aborted-record-keeps-its-last-scheduled-window-i.md)
 - [2026-10-07] [campaign-runs] "Decide whether CampaignRun.run_status needs an awarded-and-in-progress value" — [todo file](.planning/todos/pending/2026-10-07-decide-whether-campaignrun-run-status-needs-an-awarded-and-i.md)
 - [2026-10-07] [campaign-reconciler] "Delete the reconciler's own stale RUN:{pk} container on a container-to-per-night re-cla… — [todo file](.planning/todos/pending/2026-10-07-delete-the-reconciler-s-own-stale-run-pk-container-on-a-cont.md)
 - [2026-10-07] [campaign-runs] "Explain CampaignRun.telescope_class: setting it on a site-resolved run switches it to one con… — [todo file](.planning/todos/pending/2026-10-07-explain-campaignrun-telescope-class-setting-it-on-a-site-res.md)
 - [2026-10-07] [campaign-gap] "Give the campaign gap analysis a start/end date control" — [todo file](.planning/todos/pending/2026-10-07-give-the-campaign-gap-analysis-a-start-end-date-control.md)
-- [2026-10-07] [tests] "Isolate the campaign table query-count test from the shared file cache" — [todo file](.planning/todos/pending/2026-10-07-isolate-the-campaign-table-query-count-test-from-the-shared.md)
 - [2026-10-07] [observation-projector] "Keep a request's site restriction and show it in the event title from the start (LCO-… — [todo file](.planning/todos/pending/2026-10-07-keep-a-request-s-site-restriction-and-show-it-in-the-event-t.md)
 - [2026-10-07] [campaign-table] "Link each campaign table row to its run, or give the target its own column" — [todo file](.planning/todos/pending/2026-10-07-link-each-campaign-table-row-to-its-run-or-give-the-target-i.md)
 - [2026-10-07] [observation-projector] "Mark site lookups as 'not attempted' in project_observation_calendar --dry-run output" — [todo file](.planning/todos/pending/2026-10-07-mark-site-lookups-as-not-attempted-in-project-observation-ca.md)
@@ -170,14 +166,13 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [2026-10-07] [allocation-projector] "Revisit 'a human-confirmed allocation night is not retired' if a real doubled night ap… — [todo file](.planning/todos/pending/2026-10-07-revisit-a-human-confirmed-allocation-night-is-not-retired-if.md)
 - [2026-10-07] [unattended-discovery] "Say in WatchedProposal.attributed_to help text and the runbook that it applies only to… — [todo file](.planning/todos/pending/2026-10-07-say-in-watchedproposal-attributed-to-help-text-and-the-runbo.md)
 - [2026-10-07] [campaign-tally] "Show a proposal-level unused-nights figure once per proposal, not on every run row" — [todo file](.planning/todos/pending/2026-10-07-show-a-proposal-level-unused-nights-figure-once-per-proposal.md)
-- [2026-10-08] [telescope-runs] Cache telescope_runs.sun_event() and speed up the test suite — [todo file](.planning/todos/pending/2026-10-08-cache-telescope-runs-sun-event-and-speed-up-the-test-suite.md)
+- [2026-10-13] [observation-projector] "Cancelled cadences leave one calendar event per request window" — [todo file](.planning/todos/pending/2026-10-12-cancelled-cadences-leave-one-calendar-event-per-request-wind.md)
 
 ### Blockers/Concerns
 
 - [Phase 39+]: PR #58 (`production-deploy` → `main`) switches `main`'s `settings.py` to `from .local_settings import *`. At the next sync with `main`, keep the branch's absolute `from fomo.local_settings import *` — its `ImportError` guard tolerates only that module name, and the relative form crashes every checkout without the file under `manage.py` (38-REVIEW WR-02).
 - [Phase 38 follow-ups]: 38-07's docs commits reached PR #43 in the 39.1-04 snapshot (8cb2d2f); still open: `CLAUDE.md:106` names `local_settings.py` without a path (PR #58 rewrites that line on `main`); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01 (phase.complete warning).
 - [Phase 42]: REVERIFY-02 routes fixes into "the TRIAGE-02 gap-closure phase", which runs before Phase 42. A re-verification gap fixed this milestone needs a further phase inserted after 42, then a re-run of that report.
-- [Phase 41]: TRIAGE-03 needs the TOM Toolkit Slack "multi proposal support" thread content from the developer.
 
 ### Quick Tasks Completed
 
@@ -188,6 +183,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 ### Roadmap Evolution
 
 - Phase 39.1 inserted after Phase 39: Test-Suite Speed-Up: memoise sun_event(), cheaper crossing search, --parallel in CI and the django-test hook, fast test hasher and tagged migration tests, so the hook drops from ~10 min to ~1 min and commits stop needing SKIP=django-test (source: todo 2026-10-08) (URGENT)
+- Phase 41.1 inserted after Phase 41: Triage Fixes: the 15 fix-now items of Phase 41's triage (FIX-01..FIX-15; scope in .planning/TRIAGE-v2.5.md), one phase with plans grouped by module (D-03) (source: Phase 41 triage) (URGENT)
 
 ## Deferred Items
 

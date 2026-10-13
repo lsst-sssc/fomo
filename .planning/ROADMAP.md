@@ -148,6 +148,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 39.1: Test-Suite Speed-Up (INSERTED)** - The unit-test suite the `django-test` hook and CI run finishes in about a minute instead of about ten (memoised `sun_event()`, cheaper crossing search, `--parallel`, fast test hasher, tagged migration tests) so code commits stop needing `SKIP=django-test`, with the 2-minute skycalc sun-event accuracy kept (completed 2026-10-09)
 - [x] **Phase 40: Notebook Isolation & Attribution Page** - Every pre-executed demo notebook runs on its own scratch database with a guard that catches one that does not, and the staff attribution page renders and pages correctly under Bootstrap 5.3, closing the last six Phase 37.1 review warnings (completed 2026-10-12)
 - [ ] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction
+- [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/TRIAGE-v2.5.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
 
 **An inserted phase follows Phase 41.** TRIAGE-02 turns each todo marked *fix now* into its own REQ-ID and a gap-closure phase inserted after Phase 41 with `/gsd-phase --insert` (expected number 41.1), discussed, planned and verified like any other phase and landing before Phase 42. Its contents are decided by Phase 41's triage note, not by this roadmap; if nothing is marked fix-now, no phase is inserted.
@@ -463,7 +464,7 @@ Plans:
 
 ## Progress
 
-**Execution Order:** 38 → 39 → 39.1 (inserted) → 40 → 41 → (inserted 41.1, if triage marks anything fix-now) → 42
+**Execution Order:** 38 → 39 → 39.1 (inserted) → 40 → 41 → 41.1 (inserted) → 42
 
 | Phase             | Milestone | Plans Complete | Status      | Completed  |
 | ----------------- | --------- | -------------- | ----------- | ---------- |
@@ -512,6 +513,7 @@ Plans:
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 4/5 | In Progress | - |
+| 41.1. Triage Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
@@ -520,14 +522,6 @@ Full phase detail for all shipped milestones lives in their respective `mileston
 
 🚧 **v2.5 Main Sync & Consolidation** — Phases 38-42, started 2026-10-06.
 
-Coverage: 27/27 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; REVERIFY-01..03 → 42), no orphans, no duplicates. A gap-closure phase (expected 41.1) is inserted after Phase 41 if the triage marks any item fix-now. Next: `/gsd-discuss-phase 38`.
+Coverage: 42/42 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42), no orphans, no duplicates. Next: `/gsd-discuss-phase 38`.
 
 ## Backlog
-
-### Phase 999.1: Follow-up — Phase 37.1 deferred UAT follow-up: Test 1 (BACKLOG)
-
-**Goal:** Resolve the UAT checkpoint deferred during Phase 37.1 verification
-**Source phase:** 37.1
-**Deferred at:** 2026-10-06 during /gsd-verify-work 37.1 session completion
-**Follow-ups:**
-- [ ] Test 1: Some way of designating part-completed observations which have Window Expired but took some data (maybe '[P]' for Partial or a lower case '[o]' for part observed?) from those for which the window expired but were never scheduled. (deferred 2026-10-04)
