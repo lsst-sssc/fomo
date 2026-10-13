@@ -11,7 +11,7 @@ created: "2026-10-13"
 # Phase 41 — Security
 
 > Per-phase security contract: threat register, accepted risks, and audit trail.
-> Register authored at plan time (41-01..41-06 `<threat_model>` blocks); verified at ASVS L1 (grep-depth evidence plus `41-check.sh all` = ALL OK), short-circuit per secure-phase §3 (`threats_open: 0`, plan-time register, `asvs_level: 1`). The phase changed nothing outside `.planning/`.
+> Register authored at plan time (41-01..41-07 `<threat_model>` blocks); verified at ASVS L1 (grep-depth evidence plus `41-check.sh all` = ALL OK), short-circuit per secure-phase §3 (`threats_open: 0`, plan-time register, `asvs_level: 1`). The phase changed nothing outside `.planning/`.
 
 ---
 
@@ -35,7 +35,7 @@ created: "2026-10-13"
 | T-41-02 | Repudiation | the four Closed sections: a todo closed as fixed when the fix is not in the code | medium | mitigate | V2's fact checks (lru_cache in telescope_runs.py, LocMemCache in settings.py, setup_scratch_django in fomo_nb_utils.py, `_mint_fields`/`_span_needs_remint` present and the removed reconciler-nights function absent) run before any move; each section names its requirement or phase and the introducing commit — **Evidence:** V2 OK incl. fact checks; each Closed section names its fixer (41-01-SUMMARY) | closed |
 | T-41-03 | Tampering | the seed's be11549 upstream-context block edited or shortened | medium | mitigate | Insert-only edit; V6 requires `git diff --numstat BASE` of 2 added, 0 removed and both bullets in place; the developer reads the two lines at end of phase — **Evidence:** V6 OK (numstat 2 0 vs BASE, status: dormant) | closed |
 | T-41-04 | Tampering | `src/fomo_db.sqlite3` changed by this phase | low | mitigate | This plan never opens the database; V7 compares its sha256 with the pinned DB_SHA256 after every task and reports any mismatch with mtime and run_unattended diagnostics instead of repairing it — **Evidence:** V7 OK; sha256 69d56871… equals DB_SHA256 at every check and after the regression run | closed |
-| T-41-SC | Tampering | npm/pip/cargo installs | low | accept | No package is installed or upgraded in this plan (all plans: 1-01, 1-02, 1-03, 1-04, 1-05, 1-06) | closed |
+| T-41-SC | Tampering | npm/pip/cargo installs | low | accept | No package is installed or upgraded in this plan (all plans: 1-01, 1-02, 1-03, 1-04, 1-05, 1-06, 1-07) | closed |
 | T-41-05 | Information disclosure | LCO API token in `portal_blocks.py`'s process: printed, logged, written to the debug note, a scratch file or a commit, or passed on argv or in the environment | high | mitigate | The token is read by `ast` from local_settings.py into a local variable used only for the Authorization header; the script never prints headers or bodies and checks each output line against the token; portal output is never redirected to a file; V7 scans every file under .planning/ and $HOME/tmp/phase41/ and `git log -p BASE..HEAD` for the token and prints only a path on a hit — **Evidence:** V7 token scan OK (.planning/, $HOME/tmp/phase41/, `git log -p BASE..HEAD`); portal_blocks.py reads the token only into the Authorization header | closed |
 | T-41-06 | Tampering | `src/fomo_db.sqlite3` written, migrated or copied by the investigation | high | mitigate | `mode=ro` URI plus `PRAGMA query_only = ON`, stdlib only, no Django, no manage.py, no byte copy; sha256 and mtime before and after each task recorded in the note and compared with DB_SHA256 by V8 and V7 — **Evidence:** db_ro.py: `mode=ro` URI + `PRAGMA query_only = ON`; debug note db_sha256_before == db_sha256_after; V7/V8 OK | closed |
 | T-41-07 | Elevation of privilege | portal requests beyond the developer's bound (other records, other endpoints, a write method) | high | mitigate | `ALLOWED_RECORDS` constant with exit 2 outside it; digits-only request ids from the database; two fixed URL forms; one urlopen( call site with `method='GET'` asserted; at most 10 GETs, counted in `portal_gets:` and checked by V8 — **Evidence:** portal_blocks.py: `ALLOWED_RECORDS = (48, 51, 54, 104, 189)`, single urlopen site with `method='GET'`; note records `portal_gets: 8 GET` (≤10), V8 OK | closed |
@@ -57,6 +57,12 @@ created: "2026-10-13"
 | T-41-23 | Repudiation | two Phase 40 findings closed as obsolete without evidence | medium | mitigate | HEAD evidence check (cc3a60e and ef0c58a ancestors, no logging in the helper, no magic-name set or automagic rule in any Python file) before and after writing; each closure cites 261012-g4y and both commits — **Evidence:** Task 3 `obsolescence evidence: yes` (re-run on 24c876f); round-5 IN-01 and round-6 IN-02 `skipped`, 261012-g4y cited 4x in the 40 ledger | closed |
 | T-41-24 | Tampering | a whole-file Write of ROADMAP.md, REQUIREMENTS.md or STATE.md, or a new REQ-ID/row/todo/inserted-after line breaking V1/V4/V5/V10 | medium | mitigate | Edit-only; `roadmap validate` clean; REQUIREMENTS.md and 41-check.sh pinned to two changed lines; `41-check.sh all` after every task; checker rejects FIX ids above FIX-15 — **Evidence:** `git diff --numstat 54230c9 HEAD` = `2 2` for both files; `roadmap validate` warnings []; 0 hits for FIX-16..19; ALL OK | closed |
 | T-41-25 | Information disclosure | a credential or evidence-file content copied into a planning file | low | mitigate | No evidence file read or quoted; V7 token scan over `.planning/` in every `41-check.sh all` — **Evidence:** V7 OK on 24c876f (token scan, evidence JSON files untracked and absent from history) | closed |
+| T-41-26 | Repudiation | a Phase 40 UI item is lost again: the group drops one, or 41.1 closes one without recording why | medium | mitigate | Task 1 checker requires exactly bullets (a)-(d) with their key words and 27 scope-list entries; criterion 5 requires each UI item's outcome in the 40-UI-SPEC.md F6 row, which points at Phase 41.1 — **Evidence:** Task 1 checker `OK: Phase 40 UI group (a)-(d), header, criterion 5 and the F6 row pointer` (re-run on 99c4900, task commits); F6 row names G-41-5 and Phase 41.1 | closed |
+| T-41-27 | Tampering | the new text breaks the Phase 41 gate or 41-06's checkers | medium | mitigate | group line names no ledger file; STATE.md line has its own prefix; criterion 5 keeps `  5. Each review finding`, `closed`, `ledger`; both task verifies run `41-check.sh all`, `roadmap validate` and both 41-06 checkers — **Evidence:** ALL OK; `roadmap validate` warnings []; both 41-06 checkers OK inside each 41-07 checker on 99c4900 | closed |
+| T-41-28 | Repudiation | re-verification reads the 27-entry list as a regression of 41-06 truth 1 / 41-VERIFICATION.md truth 15 | low | mitigate | must_haves truth 4 states the supersession; the SUMMARY repeats it — **Evidence:** 41-07-SUMMARY.md carries the supersession sentence ("supersedes 41-06 must_haves truth 1") | closed |
+| T-41-29 | Tampering | a bare F6 citation sends a 41.1 planner to v2.4-INTENT-REVIEW.md F6 (FIX-03) | low | mitigate | both checkers reject any F6 not preceded by `40-UI-SPEC.md ` in the checked texts — **Evidence:** both 41-07 checkers OK; no bare F6 in v2.5-TRIAGE.md | closed |
+| T-41-30 | Tampering | the plan changes the template, REQUIREMENTS.md, 41-check.sh, a todo or a ledger, or a whole-file Write drops entries | medium | mitigate | Edit-only; V7 in every gate run; `git diff --quiet 54e512b` over the pinned files; task commits touch only the five plan files; `roadmap validate` — **Evidence:** pinned files unchanged since 54e512b; no change outside `.planning/` since 54e512b; task commits 6b9375b and 2a7c0af touch only plan files; `roadmap validate` clean | closed |
+| T-41-31 | Information disclosure | a credential or evidence-file content copied into a planning file | low | mitigate | no evidence file read or quoted; V7 token scan over `.planning/` in every `41-check.sh all` — **Evidence:** `41-check.sh V7` OK on 99c4900 | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -68,7 +74,7 @@ created: "2026-10-13"
 
 | Risk ID | Threat Ref | Rationale | Accepted By | Date |
 |---------|------------|-----------|-------------|------|
-| AR-41-01 | T-41-SC | No package is installed or upgraded in any Phase 41 plan; scripts use the Python standard library only | plan-time register (41-01..41-06) | 2026-10-12 |
+| AR-41-01 | T-41-SC | No package is installed or upgraded in any Phase 41 plan; scripts use the Python standard library only | plan-time register (41-01..41-07) | 2026-10-12 |
 
 *Accepted risks do not resurface in future audit runs.*
 
@@ -80,6 +86,7 @@ created: "2026-10-13"
 |------------|---------------|--------|------|--------|
 | 2026-10-13 | 20 | 20 | 0 | orchestrator (secure-phase State B, L1 short-circuit) |
 | 2026-10-13 | 26 | 26 | 0 | orchestrator (secure-phase State A after gap-closure plan 41-06, L1 short-circuit; T-41-20..T-41-25 added) |
+| 2026-10-13 | 32 | 32 | 0 | orchestrator (secure-phase State A after gap-closure plan 41-07, L1 short-circuit; T-41-26..T-41-31 added) |
 
 ---
 
