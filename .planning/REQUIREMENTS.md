@@ -56,7 +56,7 @@ Source: pending todo `2026-10-08-cache-telescope-runs-sun-event-and-speed-up-the
 
 ### Triage fixes (FIX) — Phase 41.1, inserted 2026-10-12
 
-Source: `.planning/TRIAGE-v2.5.md` (Phase 41), one requirement per fix-now item; each cites its source todo file.
+Source: `.planning/v2.5-TRIAGE.md` (Phase 41), one requirement per fix-now item; each cites its source todo file.
 
 - [ ] **FIX-01**: `AttributionDecisionView._dismiss()` (`solsys_code/campaign_views.py`) checks `campaign_attribution.is_offered_candidate()` before writing, as `_confirm()` does, so a never-offered (event, run) pair or a nonexistent pk is refused and nothing is written; regression tests cover both cases. Paired docs: `campaign_lifecycle_demo.ipynb`. (Source todo: `2026-09-01-guard-attribution-dismiss-action-with-is-offered-candidate.md`.)
 - [ ] **FIX-02**: When a run is re-classified from container back to per-night, the reconciler deletes its own unconfirmed `RUN:{pk}` container (url equal to `run_container_url(run)`) and counts it in `legacy_deleted`; adopted or hand-entered containers keep the detach rule (`_split_stale_owned_events`, `_stale_attributions`, `_detach_stale_family_events` in `solsys_code/campaign_reconciler.py`); a round-trip test covers container, per-night, container. Paired docs: `reconcile_campaign_runs_demo.ipynb`; the runbook's `legacy_deleted` wording. (Source todo: `2026-10-07-delete-the-reconciler-s-own-stale-run-pk-container-on-a-cont.md`.)
@@ -156,7 +156,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 - Mapped to phases: 42 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 41.1: 15, Phase 42: 3)
 - Unmapped: 0 ✓
 
-TRIAGE-02 is delivered by Phase 41: its triage note (`.planning/TRIAGE-v2.5.md`) produced FIX-01..FIX-15, mapped above to Phase 41.1, inserted after Phase 41 on 2026-10-12.
+TRIAGE-02 is delivered by Phase 41: its triage note (`.planning/v2.5-TRIAGE.md`) produced FIX-01..FIX-15, mapped above to Phase 41.1, inserted after Phase 41 on 2026-10-12.
 
 ---
 *Requirements defined: 2026-10-06*

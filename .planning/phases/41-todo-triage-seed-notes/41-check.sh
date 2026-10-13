@@ -20,7 +20,7 @@ gsd_run() { /home/tlister/.nvm/versions/node/v24.21.0/bin/node /home/tlister/git
 
 P=.planning/todos/pending
 C=.planning/todos/completed
-T=.planning/TRIAGE-v2.5.md
+T=.planning/v2.5-TRIAGE.md
 S=.planning/seeds/SEED-261007-5pe-proposal-centric-model-a-fomo-proposal-record-linking-watche.md
 D=.planning/debug/cancelled-cadence-and-expired-record-events.md
 R=.planning/REQUIREMENTS.md
@@ -469,7 +469,7 @@ _v5s_body() {
   else
     fail "V5s $T does not exist, so the FIX ids cannot be compared"
   fi
-  grep -qF 'TRIAGE-v2.5.md' <<< "$sect" || fail "V5s the 41.1 section does not mention TRIAGE-v2.5.md"
+  grep -qF 'v2.5-TRIAGE.md' <<< "$sect" || fail "V5s the 41.1 section does not mention v2.5-TRIAGE.md"
   grep -q '^\*\*Requirements\*\*:' <<< "$sect" || fail "V5s the 41.1 section has no **Requirements**: line"
   grep -q '^\*\*Plans\*\*: TBD' <<< "$sect" || fail "V5s the 41.1 section has no **Plans**: TBD line"
   grep -qF 'Urgent work - to be planned' <<< "$sect" && fail "V5s the 41.1 section still has the Goal placeholder"

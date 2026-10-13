@@ -6,16 +6,16 @@ current_phase: 41
 current_phase_name: Todo Triage & Seed Notes
 status: executing
 stopped_at: Completed 41-05-PLAN.md
-last_updated: "2026-10-13T04:29:24.024Z"
+last_updated: "2026-10-13T17:48:01.968Z"
 last_activity: 2026-10-13
 last_activity_desc: Phase 41 execution started
-state_head: def36000a19a8330b706f8c61a003c05a54badd7
+state_head: 13283a8aa7b661586ee5b671f97401de7cde1161
 progress:
   total_phases: 7
   completed_phases: 43
-  total_plans: 40
+  total_plans: 41
   completed_plans: 40
-  percent: 100
+  percent: 98
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-12 — Phase 40 complete)
 ## Current Position
 
 Phase: 41 (Todo Triage & Seed Notes) — EXECUTING
-Plan: 5 of 5 complete (41-01 to 41-05 done; awaiting phase verification)
-Status: Phase 41 plans complete, awaiting verification (41-05 done)
-Last activity: 2026-10-13 — Completed 41-05-PLAN.md
+Plan: 6 of 6 (41-01 to 41-05 done; executing gap-closure plan 41-06 for G-41-2)
+Status: Executing Phase 41 gap closure (41-06)
+Last activity: 2026-10-13 — Phase 41 execution started
 
-Progress: [████████████████████] 5/5 plans in Phase 41 ([██████████] 100% overall)
+Progress: [█████████████████░░░] 5/6 plans in Phase 41 ([█████████░] 98% overall)
 
 ## Performance Metrics
 
@@ -148,7 +148,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41]: 41-01: check script V2 reports one problem per todo file; todos closed with git mv plus a Closed section citing the introducing commit (0e0985d, 55e51e8, fe70d1a); the two parked todos carry a Triage section; seed gains the D-15 lines
 - [Phase 41]: FIX-01..FIX-13 follow 41-CONTEXT table order and are never renumbered; D-08 fix-now outcomes take FIX-14 on
 - [Phase 41]: D-08 approved 2026-10-13T04:21:50Z: cancelled cadence fix now (FIX-14), failed/aborted window drop, backlog 999.1 fix now with [o] (FIX-15)
-- [Phase 41]: 41-04: TRIAGE-v2.5.md written with 22 dispositions (4 closed, 15 fix now FIX-01..FIX-15, 2 park, 1 drop); Pending after this phase: 16
+- [Phase 41]: 41-04: the triage note (now .planning/v2.5-TRIAGE.md) written with 22 dispositions (4 closed, 15 fix now FIX-01..FIX-15, 2 park, 1 drop); Pending after this phase: 16
 - [Phase 41]: 41-05: FIX-01..FIX-15 added and Phase 41.1 (Triage Fixes) inserted once; backlog 999.1 moved into 41.1 as FIX-15 (the [o] marker); 41-check.sh all green
 
 ### Pending Todos
@@ -185,7 +185,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 ### Roadmap Evolution
 
 - Phase 39.1 inserted after Phase 39: Test-Suite Speed-Up: memoise sun_event(), cheaper crossing search, --parallel in CI and the django-test hook, fast test hasher and tagged migration tests, so the hook drops from ~10 min to ~1 min and commits stop needing SKIP=django-test (source: todo 2026-10-08) (URGENT)
-- Phase 41.1 inserted after Phase 41: Triage Fixes: the 15 fix-now items of Phase 41's triage (FIX-01..FIX-15; scope in .planning/TRIAGE-v2.5.md), one phase with plans grouped by module (D-03) (source: Phase 41 triage) (URGENT)
+- Phase 41.1 inserted after Phase 41: Triage Fixes: the 15 fix-now items of Phase 41's triage (FIX-01..FIX-15; scope in .planning/v2.5-TRIAGE.md), one phase with plans grouped by module (D-03) (source: Phase 41 triage) (URGENT)
 
 ## Deferred Items
 

@@ -148,7 +148,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 39.1: Test-Suite Speed-Up (INSERTED)** - The unit-test suite the `django-test` hook and CI run finishes in about a minute instead of about ten (memoised `sun_event()`, cheaper crossing search, `--parallel`, fast test hasher, tagged migration tests) so code commits stop needing `SKIP=django-test`, with the 2-minute skycalc sun-event accuracy kept (completed 2026-10-09)
 - [x] **Phase 40: Notebook Isolation & Attribution Page** - Every pre-executed demo notebook runs on its own scratch database with a guard that catches one that does not, and the staff attribution page renders and pages correctly under Bootstrap 5.3, closing the last six Phase 37.1 review warnings (completed 2026-10-12)
 - [ ] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction
-- [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/TRIAGE-v2.5.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module
+- [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
 
 **An inserted phase follows Phase 41.** TRIAGE-02 turns each todo marked *fix now* into its own REQ-ID and a gap-closure phase inserted after Phase 41 with `/gsd-phase --insert` (expected number 41.1), discussed, planned and verified like any other phase and landing before Phase 42. Its contents are decided by Phase 41's triage note, not by this roadmap; if nothing is marked fix-now, no phase is inserted.
@@ -415,7 +415,7 @@ Plans:
 - [x] 41-03-PLAN.md — Triage sections naming FIX-01..FIX-13 in the 13 locked fix-now todos, in CONTEXT order (tracer: FIX-01..04 proven by V3f) (TRIAGE-01, TRIAGE-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [x] 41-04-PLAN.md — Approval recorded in the debug note, then `.planning/TRIAGE-v2.5.md` with all 22 items (tracer: V1, V9, V11 cross-check); the two D-08 todo files get their approved disposition (TRIAGE-01, TRIAGE-02)
+- [x] 41-04-PLAN.md — Approval recorded in the debug note, then the triage note (now `.planning/v2.5-TRIAGE.md`) with all 22 items (tracer: V1, V9, V11 cross-check); the two D-08 todo files get their approved disposition (TRIAGE-01, TRIAGE-02)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 41-05-PLAN.md — FIX requirements and a once-only `phase insert` of 41.1 finished by hand (tracer: V4, V5s); roadmap bullet, progress row, execution order, coverage, backlog 999.1, STATE.md; `41-check.sh all` green (TRIAGE-02, TRIAGE-01)
@@ -428,7 +428,7 @@ Plans:
 **Goal**: Every fix-now item from Phase 41's triage is fixed, tested and documented -- each FIX requirement's behavior holds at HEAD and its paired notebook or runbook section is updated under the CLAUDE.md rule -- so v2.5 reaches Phase 42 with no fix-now debt.
 **Depends on**: Phase 41 (inserted after it by the Phase 41 triage, D-14; lands before Phase 42)
 **Requirements**: FIX-01, FIX-02, FIX-03, FIX-04, FIX-05, FIX-06, FIX-07, FIX-08, FIX-09, FIX-10, FIX-11, FIX-12, FIX-13, FIX-14, FIX-15
-**Source**: `.planning/TRIAGE-v2.5.md` (Phase 41's triage note: one row per FIX id with its source todo and reason); the stage-rule items' evidence is in `.planning/debug/cancelled-cadence-and-expired-record-events.md`.
+**Source**: `.planning/v2.5-TRIAGE.md` (Phase 41's triage note: one row per FIX id with its source todo and reason); the stage-rule items' evidence is in `.planning/debug/cancelled-cadence-and-expired-record-events.md`.
 **Scope note**:
 - One phase with plans grouped by module, also grouping each paired notebook's re-run; no 41.2 split. It is larger than a short gap-closure phase, and the developer accepted that (D-03).
 - Paired docs are part of each fix, named on its FIX line in `.planning/REQUIREMENTS.md` (CLAUDE.md).
