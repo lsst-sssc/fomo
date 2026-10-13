@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 41
 current_phase_name: Todo Triage & Seed Notes
 status: executing
-stopped_at: Completed 41-01-PLAN.md
-last_updated: "2026-10-13T04:09:53.710Z"
+stopped_at: Completed 41-03-PLAN.md (41-02 awaiting its D-08 checkpoint decision)
+last_updated: "2026-10-13T04:19:28.650Z"
 last_activity: 2026-10-12
 last_activity_desc: Phase 41 execution started
-state_head: 649ea4d954b9fb130d948fb26e69fb1324927ca0
+state_head: 04bb93d89be2af4aa88a3114502b2451ba269522
 progress:
   total_phases: 6
   completed_phases: 43
   total_plans: 40
-  completed_plans: 36
-  percent: 90
+  completed_plans: 37
+  percent: 93
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-12 — Phase 40 complete)
 ## Current Position
 
 Phase: 41 (Todo Triage & Seed Notes) — EXECUTING
-Plan: 1 of 5 complete (41-01 done; next 41-02)
-Status: Ready to execute
-Last activity: 2026-10-12 — Completed 41-01-PLAN.md
+Plan: 2 of 5 complete (41-01 and 41-03 done; 41-02 awaiting its D-08 checkpoint decision)
+Status: Executing (41-02 paused at its blocking-human checkpoint)
+Last activity: 2026-10-12 — Completed 41-03-PLAN.md
 
-Progress: [██░░░░░░░░░░░░░░░░░░] 1/5 plans in Phase 41 ([█████████░] 90% overall)
+Progress: [████████░░░░░░░░░░░░] 2/5 plans in Phase 41 ([█████████░] 93% overall)
 
 ## Performance Metrics
 
@@ -77,6 +77,7 @@ Progress: [██░░░░░░░░░░░░░░░░░░] 1/5 pla
 | Phase 40 P17 | 12 min | 3 tasks | 1 files |
 | Phase 40 P18 | 12 min | 3 tasks | 4 files |
 | Phase 41 P01 | 9 min | 3 tasks | 8 files |
+| Phase 41 P03 | 8 min | 3 tasks | 13 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -142,6 +143,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 40]: 40-17: IPython shell names join R12; is_django_backed, R3 and R4 read code inside strings; write_bytes keyed per cell (first text kept); every SHUTIL_MODULE_NAMES import followed (D-G16, WR-01, IN-01)
 - [Phase 40]: 40-18: developer approved the guard docstring, comment, README and override-reason wording as drafted (approved_at 2026-10-11T13:37:50Z); residual is one class, any route through a name or form the lists do not contain
 - [Phase 41]: 41-01: check script V2 reports one problem per todo file; todos closed with git mv plus a Closed section citing the introducing commit (0e0985d, 55e51e8, fe70d1a); the two parked todos carry a Triage section; seed gains the D-15 lines
+- [Phase 41]: FIX-01..FIX-13 follow 41-CONTEXT table order and are never renumbered; D-08 fix-now outcomes take FIX-14 on
 
 ### Pending Todos
 
@@ -218,8 +220,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-13T04:09:53.486Z
-**Stopped at:** Completed 41-01-PLAN.md
+**Last session:** 2026-10-13T04:19:28.409Z
+**Stopped at:** Completed 41-03-PLAN.md (41-02 awaiting its D-08 checkpoint decision)
 **Resume file:** None
 
 ## Operator Next Steps
