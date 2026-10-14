@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-02-PLAN.md
-last_updated: "2026-10-14T15:32:32.839Z"
+stopped_at: Completed 41.1-03-PLAN.md
+last_updated: "2026-10-14T15:39:39.347Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 5b55ef65fcb17ac39f022052a17a0dc1e3187e41
+state_head: a1a58a877e3d0dc7d7e56e11302028703bc6bb62
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 44
-  percent: 79
+  completed_plans: 45
+  percent: 80
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 3 of 14
+Plan: 4 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 79% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 80% overall)
 
 ## Performance Metrics
 
@@ -85,6 +85,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41 P07 | 15min | 2 tasks | 5 files |
 | Phase 41.1 P01 | 68 min elapsed | 2 tasks | 1 files |
 | Phase 41.1 P02 | 10min | 3 tasks | 11 files |
+| Phase 41.1 P03 | 3min | 2 tasks | 3 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -161,6 +162,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-01: a run_unattended tick hung 4 days on a portal read with no timeout, holding the cron lock and silently skipping every tick; stopped with SIGTERM 2026-10-14T15:18:30Z, DB unchanged; needs a todo (outside 41.1 scope)
 - [Phase 41.1]: 41.1-02: FIX-07 bare-code rule refuses a leading token that contains a digit and is not a SITES key or the start of one; a test asserts no SITES key contains a digit so a future digit-bearing telescope name forces a revisit
 - [Phase 41.1]: 41.1-02: IN-03 exact-zero handling reports a shared zero sample once and drops a touch without a sign change, matching the dense-scan oracle; default-step results stay bit-identical
+- [Phase 41.1]: 41.1-03: FIX-11 parked inside 41.1 on the 41.1-01 verdict (PARK) -- /api/observations/ items carry no configuration_statuses (0 of 100), request is a nested object, paging not shown, 77,307 blocks (about 774 pages) vs about 114 per-request calls per tick; per-request lookup stays
 
 ### Pending Todos
 
@@ -235,8 +237,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T15:32:32.770Z
-**Stopped at:** Completed 41.1-02-PLAN.md
+**Last session:** 2026-10-14T15:39:39.277Z
+**Stopped at:** Completed 41.1-03-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
