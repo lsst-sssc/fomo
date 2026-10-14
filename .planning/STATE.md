@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-05-PLAN.md
-last_updated: "2026-10-14T16:11:12.673Z"
+stopped_at: Completed 41.1-06-PLAN.md
+last_updated: "2026-10-14T16:26:34.070Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 543c65b8f842a37e5b296dec06437ea5f0ab699e
+state_head: b8d56aa40c45b7c4ae6d8da67b6aad682011e9b3
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 47
-  percent: 84
+  completed_plans: 48
+  percent: 86
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 6 of 14
+Plan: 7 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 84% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 86% overall)
 
 ## Performance Metrics
 
@@ -88,6 +88,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P03 | 3min | 2 tasks | 3 files |
 | Phase 41.1 P04 | 14 min | 3 tasks | 12 files |
 | Phase 41.1 P05 | 10 min | 3 tasks | 17 files |
+| Phase 41.1 P06 | 22min | 3 tasks | 13 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -168,6 +169,9 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: FIX-02: a re-classified run's own unconfirmed RUN:{pk} container is deleted on the next reconcile (legacy_deleted); a confirmed one is kept (detach_declined), one attributed to another run is left alone (blocked); detached is always 0 and stays in the result for compatibility
 - [Phase 41.1]: 41.1-05: FIX-03 warning is advisory only -- CampaignRunAdmin.save_model saves first, then shows the Surface 7 WARNING only when this save changed telescope_class or site and both are set; never a ValidationError, never clears the class (CR-01)
 - [Phase 41.1]: 41.1-05: the notebook helper's configured-but-not-ready refusal leaves a configuration it did not make untouched (by design); its fail-closed proof is the settings-import-failure test, whose second setup meets that refusal
+- [Phase 41.1]: 41.1-06: FIX-01 Dismiss of a pair not on offer reuses the confirm path's warning and writes no dismissal row; a second Dismiss of an already-dismissed pair now warns
+- [Phase 41.1]: 41.1-06: the event_form snapshot's first line is the header sha256 and its test asserts tomtoolkit 3.1.0 first (39 WR-02, WR-03)
+- [Phase 41.1]: 41.1-06: the stale-tab CSRF test logs out through /accounts/logout/ because Client.logout() also drops the CSRF cookie
 
 ### Pending Todos
 
@@ -242,8 +246,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T16:11:06.965Z
-**Stopped at:** Completed 41.1-05-PLAN.md
+**Last session:** 2026-10-14T16:26:34.000Z
+**Stopped at:** Completed 41.1-06-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
