@@ -26,3 +26,7 @@ Carry `linked` / `links skipped` / `links failed` counts into the discovery summ
 Disposition: fix now → FIX-08, Phase 41.1
 Reason: Failure the operator cannot see: a skipped or failed system link shows only as an INFO log line, not in the discovery step's tick summary or its failed flag.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-08)
+
+Closed: fixed in Phase 41.1 (FIX-08). The discovery tick summary now reads `swept: N, failed: M[ (codes)], linked: N, links skipped: N, links failed: N` (`would link` in a dry run); a raised match check counts as links skipped, a raised link write as links failed, only a failed link write sets the step's failed flag, and both link-failure lines are logged at WARNING with the class name only. (5848752, 3303c01)
