@@ -99,6 +99,10 @@ class CampaignRunTable(tables.Table):
     # run whose counts are all zero still renders (django-tables2's default empty_values
     # would otherwise short-circuit a falsy value to the table's empty placeholder).
     progress = tables.Column(verbose_name='Progress', orderable=False, empty_values=())
+    # FIX-13 (D-07): empty_values=() so a blank instrument text still reaches
+    # render_telescope_instrument() and gets its `Run <pk>` link label instead of the table's
+    # empty placeholder. Same accessor, so sorting still orders by the stored text.
+    telescope_instrument = tables.Column(empty_values=())
 
     class Meta:  # noqa: D106
         model = CampaignRun
@@ -223,6 +227,33 @@ class CampaignRunTable(tables.Table):
             '' if records == 1 else 's',
             segments_text,
         )
+
+    def render_telescope_instrument(self, record):
+        """Render the instrument text as a link to this row's own run (FIX-13, D-07).
+
+        The link kind follows the row type, never ``request.user``: a staff row is a
+        ``CampaignRun`` model instance and links to the run's admin change page; any other row
+        is a ``.values()`` dict (the public table) and links to its own ``#run-<pk>`` anchor
+        (the ``id`` ``_campaign_run_row_id`` gives the row), so the public HTML never carries an
+        admin URL. The anchor is relative, so the browser keeps the current page, sort and
+        filter query string. ``pk`` and the text are resolved via Accessor for both row types
+        (see ``render_run_status``'s docstring). A blank text gets the label ``Run <pk>``, so
+        the cell never holds an empty link; a row with no resolvable pk renders its text only.
+        The text is community-edited, so it only ever reaches the HTML as a ``format_html``
+        positional argument (autoescaped, T-41.1-35).
+        """
+        pk = Accessor('pk').resolve(record, quiet=True)
+        text = Accessor('telescope_instrument').resolve(record, quiet=True) or ''
+        if pk is None:
+            return format_html('{}', text)
+        label = text or f'Run {pk}'
+        if isinstance(record, CampaignRun):
+            return format_html(
+                '<a href="{}" title="Open this run in the admin">{}</a>',
+                reverse('admin:solsys_code_campaignrun_change', args=[pk]),
+                label,
+            )
+        return format_html('<a href="#run-{}" title="Link to this run">{}</a>', pk, label)
 
     def render_run_status(self, record):
         """Render run_status as a muted Bootstrap badge (UI-SPEC Run-Status Badge Contract).

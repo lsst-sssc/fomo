@@ -44,7 +44,11 @@ from solsys_code.observation_projector import receiver_on_record_save
 from solsys_code.solsys_code_observatory.models import Observatory
 
 # A locmem cache for the tests that must not touch (or clear) the real shared FileBasedCache.
-TEST_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+# 39.1 IN-04: a LOCATION of its own, so this module's locmem cache is never the same store as
+# another test module's (locmem caches with the same LOCATION share one dict in a process).
+TEST_CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'campaign-views-tests'}
+}
 
 # Cycle of run_status values for the "filler" rows -- deliberately excludes PLANNED/OBSERVED/
 # CANCELLED, which are pinned to specific rows below so the multi-select filter test (VIEW-04)
@@ -782,6 +786,134 @@ class TestCampaignRunAnchorPagination(CampaignViewTestBase):
         response = self.client.get(self._pagination_table_url(), {'page': 2})
         self.assertEqual(response.status_code, 200)
         self.assertIn(f'id="run-{self.oldest_run.pk}"', response.content.decode())
+
+
+# Each rendered row's opening tag and the first link inside it (the instrument cell is the first
+# column), so a test can check that a row's link points at that same row and no other.
+_ROW_AND_FIRST_LINK_RE = re.compile(r'<tr[^>]*\bid="run-(\d+)"[^>]*>.*?<a href="([^"]*)" title="([^"]*)">', re.DOTALL)
+
+
+class TestCampaignRunRowLink(CampaignViewTestBase):
+    """FIX-13 (D-07, UI-SPEC Surface 1): the instrument cell links to its own run -- the admin
+    change page for staff (model rows), the row's own ``#run-<pk>`` anchor for everyone else
+    (dict rows) -- and the public page never carries an admin URL."""
+
+    def _admin_url(self, run):
+        return reverse('admin:solsys_code_campaignrun_change', args=[run.pk])
+
+    def test_staff_rows_link_to_the_admin_change_page(self):
+        self.client.force_login(self.staff_user)
+        response = self.client.get(self.table_url())
+        self.assertContains(
+            response,
+            f'<a href="{self._admin_url(self.most_recent_run)}" title="Open this run in the admin">'
+            f'{self.most_recent_run.telescope_instrument}</a>',
+            html=True,
+        )
+
+    def test_anonymous_rows_link_to_their_own_anchor_and_no_admin_url(self):
+        response = self.client.get(self.table_url())
+        content = response.content.decode()
+        self.assertContains(
+            response,
+            f'<a href="#run-{self.most_recent_run.pk}" title="Link to this run">'
+            f'{self.most_recent_run.telescope_instrument}</a>',
+            html=True,
+        )
+        self.assertNotIn('/admin/', content)
+        self.assertNotIn('Open this run in the admin', content)
+
+    def test_each_anonymous_row_links_only_to_itself(self):
+        """Edge FIX-13 adjacency: the pk in every row's href is that row's own id."""
+        content = self.client.get(self.table_url()).content.decode()
+        pairs = _ROW_AND_FIRST_LINK_RE.findall(content)
+        self.assertEqual(len(pairs), 20)  # 30 runs, 10 pending-review hidden from the public
+        for row_pk, href, title in pairs:
+            self.assertEqual(href, f'#run-{row_pk}')
+            self.assertEqual(title, 'Link to this run')
+
+    def test_each_staff_row_links_only_to_its_own_admin_page(self):
+        self.client.force_login(self.staff_user)
+        content = self.client.get(self.table_url()).content.decode()
+        pairs = _ROW_AND_FIRST_LINK_RE.findall(content)
+        self.assertEqual(len(pairs), 25)
+        for row_pk, href, title in pairs:
+            self.assertEqual(href, reverse('admin:solsys_code_campaignrun_change', args=[int(row_pk)]))
+            self.assertEqual(title, 'Open this run in the admin')
+
+    def test_blank_instrument_text_renders_run_pk_label_never_an_empty_link(self):
+        blank = CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='',
+            window_start=date(2027, 1, 1),
+            window_end=date(2027, 1, 1),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        anon = self.client.get(self.table_url())
+        self.assertContains(anon, f'<a href="#run-{blank.pk}" title="Link to this run">Run {blank.pk}</a>', html=True)
+        self.assertNotIn('"></a>', anon.content.decode())
+
+        self.client.force_login(self.staff_user)
+        staff = self.client.get(self.table_url())
+        self.assertContains(
+            staff,
+            f'<a href="{self._admin_url(blank)}" title="Open this run in the admin">Run {blank.pk}</a>',
+            html=True,
+        )
+        self.assertNotIn('"></a>', staff.content.decode())
+
+    def test_instrument_text_is_escaped_inside_the_link(self):
+        """T-41.1-35: community-edited instrument text is autoescaped by format_html."""
+        CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='<b>"x"</b>',
+            window_start=date(2027, 1, 2),
+            window_end=date(2027, 1, 2),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        for login in (False, True):
+            if login:
+                self.client.force_login(self.staff_user)
+            content = self.client.get(self.table_url()).content.decode()
+            self.assertIn('&lt;b&gt;&quot;x&quot;&lt;/b&gt;</a>', content)
+            self.assertNotIn('<b>"x"</b>', content)
+
+    def test_sorting_by_the_instrument_column_still_orders_by_its_text(self):
+        """Edge FIX-13 ordering: the link changes the cell, not the sort key or paging."""
+        self.client.force_login(self.staff_user)
+        response = self.client.get(self.table_url(), {'sort': 'telescope_instrument'})
+        table = response.context['table']
+        texts = [row.record.telescope_instrument for row in table.page.object_list]
+        self.assertEqual(len(texts), 25)
+        self.assertEqual(texts, sorted(r.telescope_instrument for r in self.runs)[:25])
+
+    def test_header_text_is_unchanged(self):
+        response = self.client.get(self.table_url())
+        self.assertContains(response, 'Telescope / instrument')
+
+    def test_render_method_handles_dict_and_model_rows_without_the_request(self):
+        """UI E1 partial: the link kind follows the row type, never request.user."""
+        table = CampaignRunTable([])
+        run = self.most_recent_run
+        model_cell = table.render_telescope_instrument(run)
+        dict_cell = table.render_telescope_instrument({'pk': run.pk, 'telescope_instrument': run.telescope_instrument})
+        self.assertIn(self._admin_url(run), model_cell)
+        self.assertIn(f'href="#run-{run.pk}"', dict_cell)
+        self.assertNotIn('/admin/', dict_cell)
+        # A record with no resolvable pk renders its text only, never a link.
+        self.assertEqual(str(table.render_telescope_instrument({'telescope_instrument': 'A<b>'})), 'A&lt;b&gt;')
+
+    def test_approval_queue_instrument_cells_link_to_the_admin(self):
+        pending = self.runs[_TOTAL_RUNS - 2]  # PENDING_REVIEW in the shared fixture
+        self.client.force_login(self.staff_user)
+        response = self.client.get(reverse('campaigns:approval_queue'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            f'<a href="{self._admin_url(pending)}" title="Open this run in the admin">'
+            f'{pending.telescope_instrument}</a>',
+            html=True,
+        )
 
 
 # todo 2026-10-07 / Phase 39.1 SPEED-03: a private cache even if a host's local_settings.py overrides
