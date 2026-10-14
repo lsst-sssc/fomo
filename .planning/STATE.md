@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-12-PLAN.md
-last_updated: "2026-10-14T18:03:36.076Z"
+stopped_at: Completed 41.1-13-PLAN.md
+last_updated: "2026-10-14T18:21:21.707Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 4b56e016e4115f4214eb6b26440ee5ea6b067902
+state_head: 88152f964a8523e6f860993cbefe61595e759711
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 54
-  percent: 96
+  completed_plans: 55
+  percent: 98
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 13 of 14
+Plan: 14 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 96% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
 
 ## Performance Metrics
 
@@ -95,6 +95,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P10 | 10min | 3 tasks | 13 files |
 | Phase 41.1 P11 | 17min | 3 tasks | 11 files |
 | Phase 41.1 P12 | 18min | 3 tasks | 9 files |
+| Phase 41.1 P13 | 17min | 3 tasks | 11 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -193,6 +194,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-11 notebook: project_observation_calendar_demo makes no portal request -- a stand-in answers the sweep's block lookup ('no block') and make_request is patched to raise; [o] is shown on rolled-back throwaway records
 - [Phase 41.1]: FIX-13: the campaign table instrument cell picks its link from the row type -- model rows (staff) to the admin change page, .values() dict rows (public) to #run-<pk>; blank text reads 'Run <pk>'
 - [Phase 41.1]: FIX-10: rollup['unused_by_proposal'] drives one line per proposal code above the campaign table; a rendered run drops its [U] when its code has a line and it has no allocation events of its own; TALLY_CACHE_KEY_VERSION stays v3 (the list is live, cached as [])
+- [Phase 41.1]: 41.1-13 FIX-09: the gap window starts at the form's start date (default today, any date); clamp_date_range(start, requested_end) anchors the 90-day default, 180-day cap and floor on it; the page shows Window analysed: YYYY-MM-DD to YYYY-MM-DD
+- [Phase 41.1]: 41.1-13: campaign_lifecycle_demo.ipynb's new Phase 41.1 page reads use a private LocMemCache; the scratch notebooks' shared /tmp file cache is deferred (deferred-items.md)
 
 ### Pending Todos
 
@@ -267,8 +270,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T18:03:36.000Z
-**Stopped at:** Completed 41.1-12-PLAN.md
+**Last session:** 2026-10-14T18:21:21.632Z
+**Stopped at:** Completed 41.1-13-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

@@ -54,3 +54,16 @@ Out-of-scope findings logged by executors (not fixed in the plan that found them
   `TestRequestTokenTelescopeEvidence`). Adding a site tier for these tokens needs a verified set of obscodes per LCO site
   (for example a site-code -> obscodes table, read off the live `Observatory` rows) -- a data decision for the
   developer, suggested for 41.1-14's checkpoint or a follow-up.
+
+## From 41.1-13 (FIX-09, lifecycle notebook re-run)
+
+- **The scratch-database notebooks share Django's file cache with a development server (pre-existing).**
+  `src/fomo/settings.py` sets `CACHES` to a `FileBasedCache` in `tempfile.gettempdir()` (`/tmp`), and
+  `setup_scratch_django` routes only the database, not the cache. So a notebook page read (tally, roll-up, gap
+  analysis) can read an entry a development server wrote for the same key, and leaves its own entries behind for
+  up to the entry's timeout; the keys are built from pks that the scratch database reuses (campaign 1, run 1, ...).
+  41.1-13 kept its own new cells out of it with a private in-memory cache (`demo_cache` in
+  `campaign_lifecycle_demo.ipynb`), but the older cells of that notebook and the other scratch notebooks still use
+  the file cache. Not changed here: a fix belongs in `docs/notebooks/fomo_nb_utils.py` (for example pointing
+  `CACHES` at a `LocMemCache` before `django.setup()`), and a behavior change to the helper re-executes all eight
+  pre-executed notebooks (CLAUDE.md paired-docs map). Suggested for a follow-up quick task.
