@@ -22,8 +22,9 @@ from tom_observations.models import ObservationRecord
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import observation_projector as op
-from solsys_code.calendar_utils import resolve_placement_block
+from solsys_code.calendar_utils import insert_or_create_calendar_event, resolve_placement_block
 from solsys_code.management.commands.project_observation_calendar import _parse_proposal_arg, resolve_observed_site
+from solsys_code.models import CalendarEventMeta
 from solsys_code.observation_blocks import FomoLCOFacility
 from solsys_code.tests.helpers import observations_block_response
 from solsys_code.tests.test_observation_blocks import REAL_FAILED_BLOCKS, portal_side_effect
@@ -116,8 +117,9 @@ class TestBareInvocationAndSummary(_ProjectObservationCalendarTestBase):
         call_command('project_observation_calendar', stdout=out, stderr=StringIO())
         output = out.getvalue()
 
-        for label in ('created:', 'updated:', 'unchanged:', 'unprojectable:', 'site_lookups:', 'site_lookup_failed:'):
-            self.assertIn(label, output)
+        for key in op.SWEEP_COUNTER_KEYS:
+            self.assertIn(f'{key}:', output)
+        self.assertIn('cancelled_unplaced: 0, cancelled_unplaced_kept: 0', output)
         self.assertEqual(CalendarEvent.objects.count(), 2)
 
     def test_second_sweep_over_unchanged_data_reports_created_zero_updated_zero(self) -> None:
@@ -230,6 +232,90 @@ class TestDryRun(_ProjectObservationCalendarTestBase):
 
         for facility in ('LCO', 'SOAR'):
             self.assertEqual(dry_summary[facility]['created'], real_summary[facility]['created'])
+
+
+class _CancelledUnplacedTestBase(_ProjectObservationCalendarTestBase):
+    """Fixtures for FIX-14 (Phase 41.1): a CANCELED record and the ``[C]`` event the projector
+    drew for it before FIX-14, written directly so the sweep finds it already there."""
+
+    def _seed_old_event(self, record: ObservationRecord) -> CalendarEvent:
+        """Write the event and companion row the projector made for ``record`` before FIX-14."""
+        facility = op.facility_for(record)
+        fields, _stage = op.event_fields_for(record, facility)
+        event, _action = insert_or_create_calendar_event({'url': op.event_url(record, facility)}, fields)
+        op.write_event_meta(event, record)
+        return event
+
+    def _make_cancelled_unplaced(self, observation_id: str, facility: str = 'LCO') -> CalendarEvent:
+        """A CANCELED record with no stored times, plus its pre-FIX-14 ``[C]`` event."""
+        instrument_type = 'SOAR_GHTS_REDCAM' if facility == 'SOAR' else '2M0-SCICAM-MUSCAT'
+        record = self._make_record(
+            observation_id, status='CANCELED', facility=facility, instrument_type=instrument_type
+        )
+        event = self._seed_old_event(record)
+        self.assertTrue(event.title.startswith('[C] '))
+        return event
+
+
+class TestCancelledUnplaced(_CancelledUnplacedTestBase):
+    """FIX-14: a cancelled request that never held a block has no calendar event."""
+
+    def test_sweep_removes_the_event_and_its_companion_row_and_counts_it(self) -> None:
+        event = self._make_cancelled_unplaced('cancelled-unplaced-1')
+
+        out = StringIO()
+        call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+
+        self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['cancelled_unplaced'], 1)
+        self.assertEqual(summary['LCO']['cancelled_unplaced_kept'], 0)
+        self.assertEqual(summary['LCO']['created'], 0)
+
+    def test_second_sweep_reports_cancelled_unplaced_zero_and_mints_nothing(self) -> None:
+        self._make_cancelled_unplaced('cancelled-unplaced-twice')
+
+        call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        second_out = StringIO()
+        call_command('project_observation_calendar', stdout=second_out, stderr=StringIO())
+
+        summary = _parse_summary(second_out.getvalue())
+        self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
+        self.assertEqual(summary['LCO']['created'], 0)
+        self.assertEqual(summary['LCO']['unchanged'], 1)
+        self.assertEqual(CalendarEvent.objects.count(), 0)
+
+    def test_dry_run_counts_the_removal_keeps_the_event_and_says_site_lookups_not_attempted(self) -> None:
+        event = self._make_cancelled_unplaced('cancelled-unplaced-dry')
+
+        out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=out, stderr=StringIO())
+        output = out.getvalue()
+
+        self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
+        self.assertTrue(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        self.assertEqual(_parse_summary(output)['LCO']['cancelled_unplaced'], 1)
+        self.assertIn('site_lookups: not attempted (dry run)', output)
+
+    def test_cancelled_record_holding_a_block_keeps_its_c_event_over_the_block(self) -> None:
+        block_start = datetime(2026, 9, 1, 3, 0, tzinfo=dt_timezone.utc)
+        block_end = datetime(2026, 9, 1, 3, 19, tzinfo=dt_timezone.utc)
+        record = self._make_record(
+            'cancelled-with-block', status='CANCELED', scheduled_start=block_start, scheduled_end=block_end
+        )
+        event = self._seed_old_event(record)
+
+        out = StringIO()
+        call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+
+        event.refresh_from_db()
+        self.assertTrue(event.title.startswith('[C] '))
+        self.assertEqual(event.start_time, block_start)
+        self.assertEqual(event.end_time, block_end)
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
+        self.assertEqual(summary['LCO']['unchanged'], 1)
 
 
 class TestFailureIsolation(_ProjectObservationCalendarTestBase):

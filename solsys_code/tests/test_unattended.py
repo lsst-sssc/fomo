@@ -32,6 +32,7 @@ from django.core import mail
 from django.core.management import call_command
 from django.db.models.signals import post_save
 from django.test import TestCase, override_settings
+from tom_calendar.models import CalendarEvent
 from tom_common.exceptions import ImproperCredentialsException
 from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
@@ -40,6 +41,7 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 from solsys_code import notifications, unattended
 from solsys_code import observation_projector as op
 from solsys_code.allocation_projector import allocation_events
+from solsys_code.calendar_utils import insert_or_create_calendar_event
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.campaign_utils import create_system_link
 from solsys_code.models import CampaignRun, WatchedProposal
@@ -1260,19 +1262,41 @@ class TestProjectSweepStep(UnattendedTestBase):
         self.assertFalse(result.failed)
         self.assertIn('LCO', result.summary)
 
+    def _make_cancelled_unplaced_with_old_event(self, observation_id: str):
+        """FIX-14: a CANCELED record with no stored times plus the ``[C]`` event the projector
+        drew for it before FIX-14, written directly so the sweep finds it already there."""
+        record = self._make_record(observation_id)
+        ObservationRecord.objects.filter(pk=record.pk).update(status='CANCELED')
+        record.refresh_from_db()
+        facility = op.facility_for(record)
+        fields, _stage = op.event_fields_for(record, facility)
+        event, _action = insert_or_create_calendar_event({'url': op.event_url(record, facility)}, fields)
+        op.write_event_meta(event, record)
+        return event
+
+    def test_real_sweep_summary_counts_a_removed_cancelled_unplaced_event(self):
+        event = self._make_cancelled_unplaced_with_old_event('sweep-cancelled-unplaced')
+
+        result = unattended.step_project_sweep(dry_run=False)
+
+        self.assertFalse(result.failed)
+        self.assertIn('cancelled_unplaced: 1', result.summary)
+        self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
+
+    def test_dry_run_summary_says_site_lookups_not_attempted(self):
+        event = self._make_cancelled_unplaced_with_old_event('sweep-cancelled-unplaced-dry')
+
+        result = unattended.step_project_sweep(dry_run=True)
+
+        self.assertIn('cancelled_unplaced: 1', result.summary)
+        self.assertIn('site_lookups: not attempted (dry run)', result.summary)
+        self.assertIn('site_lookup_failed: not attempted (dry run)', result.summary)
+        self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
+
     @patch('solsys_code.unattended.project_queryset')
     def test_unprojectable_row_is_a_failure(self, mock_project_queryset):
         mock_project_queryset.return_value = {
-            'counters': {
-                'LCO': {
-                    'created': 0,
-                    'updated': 0,
-                    'unchanged': 0,
-                    'unprojectable': 1,
-                    'site_lookups': 0,
-                    'site_lookup_failed': 0,
-                }
-            },
+            'counters': {'LCO': {**dict.fromkeys(op.SWEEP_COUNTER_KEYS, 0), 'unprojectable': 1}},
             'rows': [
                 {'observation_id': 'obs-x', 'status': 'PENDING', 'stage': 'ValueError', 'action': 'unprojectable'}
             ],

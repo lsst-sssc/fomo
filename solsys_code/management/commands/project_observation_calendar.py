@@ -8,11 +8,18 @@ receiver never sees them. This command shares the receiver's own comparison rule
 (``calendar_utils.preview_calendar_event_action()``) via ``project_queryset()``, so a
 ``--dry-run`` count agrees with what a real sweep would do for every field derived from a
 record's own already-stored state, with two exceptions: a dry run never performs the
-one-time observed-site lookup (so ``site_lookups`` is always 0 and a record whose only
+one-time observed-site lookup (so the summary prints ``site_lookups`` and
+``site_lookup_failed`` as ``not attempted (dry run)``, FIX-06, and a record whose only
 pending change is the coarse-to-observed telescope token is reported ``unchanged`` by
 ``--dry-run`` but ``updated`` by the real sweep that follows it), and a dry run can only
 predict a write failure it can detect without writing (today, a duplicate calendar-event
 url), so its ``unprojectable`` count is a lower bound on the real sweep's.
+
+A cancelled request that never held a block (FIX-14) has no event: the sweep removes the
+event it had and counts it under ``cancelled_unplaced`` (a staff-confirmed one is kept and
+counted under ``cancelled_unplaced_kept``), with the same count in a dry run. The summary
+line comes from ``observation_projector.format_sweep_counters()``, shared with the unattended
+runner's project_sweep step.
 """
 
 from typing import Any
@@ -22,12 +29,18 @@ from tom_observations.models import ObservationRecord
 
 from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS, derive_telescope, resolve_placement_block
 from solsys_code.observation_blocks import is_request_finished
-from solsys_code.observation_projector import PROJECTED_FACILITIES, SWEEP_COUNTER_KEYS, project_queryset, stage_for
+from solsys_code.observation_projector import (
+    PROJECTED_FACILITIES,
+    SWEEP_COUNTER_KEYS,
+    format_sweep_counters,
+    project_queryset,
+    stage_for,
+)
 
 # TRIG-03/D-17/IN-04: this command's own per-facility counter keys, used to seed a facility
 # that is in scope but contributed no records -- project_queryset() only ever returns keys for
 # facilities it actually saw records from. Imported from observation_projector rather than
-# hand-copied, so the six counters have one source of truth.
+# hand-copied, so the counters have one source of truth.
 _COUNTER_KEYS = SWEEP_COUNTER_KEYS
 
 # D-08: the one-time observed-site lookup only ever fires once a record has reached one of
@@ -230,12 +243,7 @@ class Command(BaseCommand):
                     f'observation_id={row["observation_id"]!r} unprojectable ({row["stage"]}) -- skipping'
                 )
 
-        summary = ' | '.join(
-            f'{facility}: created: {c["created"]}, updated: {c["updated"]}, unchanged: {c["unchanged"]}, '
-            f'unprojectable: {c["unprojectable"]}, site_lookups: {c["site_lookups"]}, '
-            f'site_lookup_failed: {c["site_lookup_failed"]}'
-            for facility, c in counters.items()
-        )
+        summary = format_sweep_counters(counters, dry_run=dry_run)
         prefix = 'Done (dry run).' if dry_run else 'Done.'
         self.stdout.write(f'{prefix} failed: {failed} | {summary}')
         return

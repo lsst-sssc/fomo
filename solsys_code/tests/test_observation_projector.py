@@ -283,11 +283,19 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc))
         self.assertTrue(fields['title'].startswith('[X] '))
 
-    def test_canceled_keeps_full_window_and_titles_c(self) -> None:
-        record = self._make_record('fields-canceled', status='CANCELED')
+    def test_canceled_holding_a_block_spans_the_block_and_titles_c(self) -> None:
+        """FIX-14: only a CANCELED record that never held a block loses its event; one that
+        holds both stored times stays terminal-negative, with its [C] over the stored block."""
+        block_start = datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc)
+        block_end = datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc)
+        record = self._make_record(
+            'fields-canceled', status='CANCELED', scheduled_start=block_start, scheduled_end=block_end
+        )
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
         self.assertEqual(stage, 'terminal-negative')
+        self.assertEqual(fields['start_time'], block_start)
+        self.assertEqual(fields['end_time'], block_end)
         self.assertTrue(fields['title'].startswith('[C] '))
 
     def test_failure_limit_reached_keeps_full_window_and_titles_f(self) -> None:

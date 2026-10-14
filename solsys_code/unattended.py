@@ -48,7 +48,7 @@ from solsys_code.management.commands.backfill_lco_observations import sweep_watc
 from solsys_code.management.commands.project_observation_calendar import resolve_observed_site
 from solsys_code.models import CampaignRun
 from solsys_code.observation_blocks import FomoLCOFacility, FomoSOARFacility
-from solsys_code.observation_projector import PROJECTED_FACILITIES, project_queryset
+from solsys_code.observation_projector import PROJECTED_FACILITIES, format_sweep_counters, project_queryset
 from solsys_code.proposal_allocation import refresh_all
 
 logger = logging.getLogger(__name__)
@@ -413,12 +413,9 @@ def step_project_sweep(dry_run: bool) -> StepResult:
             result = project_queryset(records, dry_run=dry_run, pre_fields_hook=None if dry_run else hook)
 
             failed = sum(1 for row in result['rows'] if row['action'] == 'unprojectable')
-            summary = ' | '.join(
-                f'{facility}: created: {c["created"]}, updated: {c["updated"]}, unchanged: {c["unchanged"]}, '
-                f'unprojectable: {c["unprojectable"]}, site_lookups: {c["site_lookups"]}, '
-                f'site_lookup_failed: {c["site_lookup_failed"]}'
-                for facility, c in result['counters'].items()
-            )
+            # One formatter with the command (FIX-14/FIX-06): same counters, same order, and a
+            # dry run says the site lookups were not attempted.
+            summary = format_sweep_counters(result['counters'], dry_run=dry_run)
             return StepResult(name='project_sweep', failed=failed > 0, summary=f'failed: {failed} | {summary}')
     except LockContended:
         return StepResult(name='project_sweep', failed=False, summary='skipped -- lock held')
