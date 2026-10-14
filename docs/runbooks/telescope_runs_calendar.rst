@@ -254,7 +254,14 @@ every state, final as of this phase:
        "How do I mark a run cancelled or weathered-out?" below) or a
        portal cancellation on an LCO/SOAR observation record. ``[C]``
        itself never says which -- the pop-up's own "Run status:" line is
-       what distinguishes the two.
+       what distinguishes the two. On an LCO/SOAR observation record,
+       ``[C]`` marks a cancelled request that held a block, drawn over that
+       block. A request cancelled before any block was placed has no event
+       at all: the next sweep removes the event it had and counts it under
+       ``cancelled_unplaced``, unless a staff member confirmed that event,
+       in which case it is kept and counted under
+       ``cancelled_unplaced_kept`` (see "When would I run the sweep?"
+       below).
    * - ``[F]``
      - Failed (failure limit reached, or never attempted).
    * - ``[W]``
@@ -369,7 +376,7 @@ naming ``--proposal`` is asking for.
 
 The final summary line reports these counters per facility::
 
-   Done. failed: 0 | LCO: created: 3, updated: 156, unchanged: 0, unprojectable: 0, site_lookups: 59, site_lookup_failed: 1 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+   Done. failed: 0 | LCO: created: 3, updated: 156, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 59, site_lookup_failed: 1 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 0, site_lookup_failed: 0
 
 ``created``/``updated``/``unchanged`` are the events the sweep drew, refreshed,
 or left alone; ``unprojectable`` counts a record the sweep could not project
@@ -379,16 +386,26 @@ write itself failed once attempted (for example, a pre-existing duplicate
 calendar-event URL). Either way the record's event is left exactly as it
 was before the sweep touched it, and the top-level ``failed`` count (and a
 matching stderr line naming the ``observation_id``) tracks 1:1 with every
-row counted ``unprojectable``; ``site_lookups`` counts a successful
+row counted ``unprojectable``; ``cancelled_unplaced`` counts the events the
+sweep removed because their request was cancelled before any block was placed
+(such a request has no event, see the ``[C]`` row above);
+``cancelled_unplaced_kept`` counts those events it left in place because a
+staff member confirmed them; ``site_lookups`` counts a successful
 one-time observed-telescope lookup; ``site_lookup_failed`` counts a lookup
-that has not yet succeeded, retried automatically on the next sweep.
+that has not yet succeeded, retried automatically on the next sweep. Every
+facility lists the counters in this order, and the unattended runner's
+project_sweep step prints the same line.
 
 A ``--dry-run`` pass agrees with a real sweep's counts for every field derived
 from a record's own already-stored state, with two exceptions. First: a dry
-run never performs the one-time observed-site lookup, so its ``site_lookups``
-is always 0, and a record whose only pending change is the coarse-to-observed
+run never performs the one-time observed-site lookup, because it makes no
+portal lookup, so it prints ``site_lookups: not attempted (dry run),
+site_lookup_failed: not attempted (dry run)`` for every facility instead of
+two numbers, and a record whose only pending change is the coarse-to-observed
 telescope token (e.g. ``2m0`` to ``FTN``) is reported ``unchanged`` by
-``--dry-run`` but ``updated`` by the real sweep that follows it. Second:
+``--dry-run`` but ``updated`` by the real sweep that follows it. Its
+``cancelled_unplaced`` count is the number of events the real sweep will
+remove, and a second real sweep reports ``cancelled_unplaced: 0``. Second:
 ``--dry-run`` can only predict a write failure it can detect *without*
 writing -- today, a pre-existing duplicate calendar-event URL, which it
 counts as ``unprojectable`` just like a real sweep would. A write failure
@@ -1986,8 +2003,10 @@ this fixed order, in one process:
    (``UnexpectedBlockPayloadError``), never as an empty block list, so it never
    erases a stored time either.
 2. **project_sweep** -- the observation projector's backstop sweep (the
-   same logic ``project_observation_calendar`` runs), including the
-   one-time observed-telescope lookup for a newly observed record.
+   same logic ``project_observation_calendar`` runs, with the same summary
+   line), including the one-time observed-telescope lookup for a newly
+   observed record and the removal of the event of a request cancelled
+   before any block was placed (``cancelled_unplaced``).
 3. **discovery** -- ``backfill_lco_observations`` run with no arguments,
    sweeping every active ``WatchedProposal`` row (see "Adding a proposal
    to watch" below). It also system-links records that exactly match one
@@ -2378,11 +2397,15 @@ what any one step's own output looks like.
 
    A healthy dry run reports::
 
-      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run) | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run)
 
    This dry run writes no calendar event, and it skips the one-time
-   observed-telescope lookup entirely, so the ``site_lookups`` counters
-   above stay at zero where a real tick would do one.
+   observed-telescope lookup entirely because it makes no portal lookup, so
+   both site-lookup counters read ``not attempted (dry run)`` where a real
+   tick prints the number of lookups it made. ``cancelled_unplaced`` is the
+   number of events of requests cancelled before any block was placed that a
+   real tick would remove (``cancelled_unplaced_kept``: the staff-confirmed
+   ones it would leave); see "When would I run the sweep?" for every counter.
 4. Run **discovery**:
 
    .. code-block:: console
@@ -2439,7 +2462,7 @@ what any one step's own output looks like.
 
       === FOMO unattended run START 2026-09-22T14:00:00+00:00 (local 2026-09-22T07:00:00-07:00) ===
       step status_refresh: ok | skipped (dry run)
-      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run) | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run)
       step discovery: ok | 0 watched proposals, nothing to discover
       step reconcile: ok | runs: 3, failed: 0
       step proposal_allocation: ok | skipped (dry run)
@@ -2525,7 +2548,7 @@ this::
    === FOMO unattended run START 2026-09-26T18:45:02+00:00 (local 2026-09-26T11:45:02-07:00) ===
    observation_id=4378036 HTTPError 502
    step status_refresh: FAILED | LCO: failed 1 | SOAR: failed 0 | classes: HTTPError 502
-   step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+   step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 0, site_lookup_failed: 0
    step discovery: ok | 0 watched proposals, nothing to discover
    step reconcile: ok | runs: 3, failed: 0
    step proposal_allocation: ok | proposals: 1, rows written: 1, failed: 0, not fetchable: 0
