@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-08-PLAN.md
-last_updated: "2026-10-14T16:57:15.975Z"
+stopped_at: Completed 41.1-09-PLAN.md
+last_updated: "2026-10-14T17:14:54.975Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: d64a995e74a45a253cceca8f8c64dd28299ce1b6
+state_head: ead68540ea9375aa018f0222f059e6444b1cf32a
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 50
-  percent: 89
+  completed_plans: 51
+  percent: 91
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 9 of 14
+Plan: 10 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 89% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 91% overall)
 
 ## Performance Metrics
 
@@ -91,6 +91,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P06 | 22min | 3 tasks | 13 files |
 | Phase 41.1 P07 | 12min | 3 tasks | 10 files |
 | Phase 41.1 P08 | 11 min | 3 tasks | 11 files |
+| Phase 41.1 P09 | 12min | 3 tasks | 13 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -178,6 +179,9 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-07: data-candidate-run sits after class on each candidate tr, so the notebook's <tr class="..." regex still matches the High row
 - [Phase 41.1]: FIX-14: a CANCELED record with no stored block is stage 'cancelled-unplaced'; it gets no event, its old event is removed with its companion row and counted in cancelled_unplaced, a staff-confirmed one kept and counted in cancelled_unplaced_kept
 - [Phase 41.1]: One summary formatter, observation_projector.format_sweep_counters(counters, *, dry_run), for project_observation_calendar and unattended.step_project_sweep; a dry run prints both site-lookup counters as 'not attempted (dry run)' (FIX-06)
+- [Phase 41.1]: FIX-08: a raised link write is OUTCOME_FAILED (a raised match check stays OUTCOME_SKIPPED); the discovery tick summary is 'swept, failed[ (codes)], linked (would link in a dry run), links skipped, links failed'; only a failed write fails the step; counts ride as a LinkCounts keyword, never parsed from a summary
+- [Phase 41.1]: FIX-12 write side: both discovery commands store location.site as parameters['request_site'] only when set, never under 'site'
+- [Phase 41.1]: FIX-15: took_data is preserved by the discovery sweep (membership, False included) one plan before its writer in 41.1-10
 
 ### Pending Todos
 
@@ -252,8 +256,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T16:57:15.904Z
-**Stopped at:** Completed 41.1-08-PLAN.md
+**Last session:** 2026-10-14T17:14:54.903Z
+**Stopped at:** Completed 41.1-09-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

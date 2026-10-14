@@ -29,3 +29,13 @@ Out-of-scope findings logged by executors (not fixed in the plan that found them
   not readable at that width. Not changed here: outside the UI-SPEC Surface 4 contract (heights only, "the 7-column
   layout" kept). Suggested fix: give the reason input a `min-width` (for example 12rem) in the page-scoped CSS, or move
   the action form to its own row under the evidence cells.
+
+## From 41.1-09 (FIX-08, FIX-12, FIX-15)
+
+- **`backfill_lco_observation_records` still prints exception text (pre-existing).** Its post-create status refresh
+  writes `Failed to refresh status for observation_id=...: {exc}` to stderr
+  (`solsys_code/management/commands/backfill_lco_observation_records.py`, about line 405), so a caught exception's
+  message reaches the operator's terminal, against the D-17 class-name-only rule the link-failure lines follow. It dates
+  from 2026-07-22 and was declared out of scope in 37.1 (T-37.1-17, 37.1-SECURITY.md). Not changed in 41.1-09: the plan
+  touches this command only for its link counts and `request_site`. The command is manual (the unattended runner never
+  calls it). Suggested fix: write `type(exc).__name__` instead and add a test that the message never appears.
