@@ -14,6 +14,7 @@ from tom_targets.models import Target, TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code.allocation_projector import allocation_events
+from solsys_code.calendar_utils import TOOK_DATA_PARAMETER_KEY
 from solsys_code.campaign_attribution import record_attribution_backlog
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.campaign_system_links import LinkCounts
@@ -1636,6 +1637,26 @@ class TestObservedSiteKeysSurviveDiscovery(TestCase):
         self.assertIn('observed_enclosure', record.parameters)
         self.assertIsNone(record.parameters['observed_enclosure'])
 
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_stored_took_data_value_survives_a_sweep_and_the_record_stays_unchanged(self, mock_make_request):
+        """FIX-15 preserve (pitfall P1): the projector sweep's took_data is never treated as portal drift."""
+        for took_data in (True, False):
+            with self.subTest(took_data=took_data):
+                ObservationRecord.objects.all().delete()
+                self._first_pass(mock_make_request)
+                record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+                record.parameters['took_data'] = took_data
+                record.save(update_fields=['parameters'])
+                record.refresh_from_db()
+                modified_before = record.modified
+
+                out = self._second_pass(mock_make_request, dry_run=False)
+
+                self.assertIn(self._summary(dry_run=False, updated=0, unchanged=1), out)
+                record.refresh_from_db()
+                self.assertIs(record.parameters['took_data'], took_data)
+                self.assertEqual(record.modified, modified_before)
+
 
 class TestPreserveObservedSiteKeys(SimpleTestCase):
     def test_present_keys_are_copied_including_none_and_portal_keys_come_from_rebuilt(self):
@@ -1693,6 +1714,117 @@ class TestPreserveObservedSiteKeys(SimpleTestCase):
 
         self.assertEqual(result, rebuilt)
         self.assertIsNot(result, rebuilt)
+
+    def test_took_data_is_carried_by_membership_true_and_false(self):
+        # FIX-15 preserve (pitfall P1). The key is spelled literally: it is the contract with the
+        # projector sweep's writer, so renaming the shared constant must fail this test.
+        self.assertEqual(TOOK_DATA_PARAMETER_KEY, 'took_data')
+        for took_data in (True, False):
+            with self.subTest(took_data=took_data):
+                result = _preserve_observed_site_keys({'took_data': took_data, 'proposal': 'old'}, {'proposal': 'P'})
+
+                self.assertEqual(result, {'proposal': 'P', 'took_data': took_data})
+
+    def test_a_record_without_took_data_gains_no_took_data_key(self):
+        result = _preserve_observed_site_keys({'proposal': 'old', 'observed_site': 'elp'}, {'proposal': 'P'})
+
+        self.assertNotIn('took_data', result)
+
+
+class TestBuildParametersRequestSite(SimpleTestCase):
+    """FIX-12 write side: a request's site restriction is kept as 'request_site', only when set."""
+
+    def test_a_site_restricted_request_stores_request_site(self):
+        request = _request(10)
+        request['location'] = {'site': 'lsc', 'telescope_class': '1m0'}
+
+        parameters = _build_parameters(_request_group(1, 'Didymos 2026 - LSC'), request)
+
+        self.assertEqual(parameters['request_site'], 'lsc')
+        # Never the parameters key 'site', which the LCO submission form owns.
+        self.assertNotIn('site', parameters)
+
+    def test_a_class_only_location_stores_no_request_site(self):
+        request = _request(10)
+        request['location'] = {'telescope_class': '1m0'}
+
+        self.assertNotIn('request_site', _build_parameters(_request_group(1, 'Didymos 2026 - ELP'), request))
+
+    def test_a_request_without_location_stores_no_request_site(self):
+        parameters = _build_parameters(_request_group(1, 'Didymos 2026 - ELP'), _request(10))
+
+        self.assertNotIn('request_site', parameters)
+        self.assertNotIn('site', parameters)
+
+    def test_a_null_location_or_blank_site_stores_no_request_site(self):
+        for location in (None, {'site': '', 'telescope_class': '1m0'}, {'site': None}):
+            with self.subTest(location=location):
+                request = _request(10)
+                request['location'] = location
+
+                self.assertNotIn('request_site', _build_parameters(_request_group(1, 'Didymos 2026 - ELP'), request))
+
+
+class TestRequestSiteSurvivesDiscovery(TestCase):
+    """FIX-12 write side, through the sweep: one save per change, then unchanged."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.existing_target = NonSiderealTargetFactory.create(name='Didymos')
+
+    def setUp(self):
+        patcher = patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+        self.mock_get_observation_status = patcher.start()
+        self.mock_get_observation_status.return_value = {
+            'state': 'COMPLETED',
+            'scheduled_start': '2026-07-01T00:10:00+00:00',
+            'scheduled_end': '2026-07-01T00:20:00+00:00',
+        }
+        self.addCleanup(patcher.stop)
+
+    def _sweep(self, mock_make_request, location):
+        request = _request(10)
+        if location is not None:
+            request['location'] = location
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026', requests=[request])])
+        return sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_new_restricted_request_is_created_with_request_site(self, mock_make_request):
+        self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+
+        record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+        self.assertEqual(record.parameters['request_site'], 'lsc')
+        self.assertNotIn('site', record.parameters)
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_an_unrestricted_existing_record_stays_unchanged(self, mock_make_request):
+        self._sweep(mock_make_request, {'telescope_class': '1m0'})
+        record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+        modified_before = record.modified
+
+        summary = self._sweep(mock_make_request, {'telescope_class': '1m0'})
+
+        self.assertIn('updated: 0, unchanged: 1', summary)
+        record.refresh_from_db()
+        self.assertNotIn('request_site', record.parameters)
+        self.assertEqual(record.modified, modified_before)
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_an_existing_restricted_record_is_updated_once_then_unchanged(self, mock_make_request):
+        self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+        # A record stored before FIX-12: same listing, but no request_site in its parameters.
+        record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+        del record.parameters['request_site']
+        record.save(update_fields=['parameters'])
+
+        first = self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+        second = self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+
+        self.assertIn('updated: 1, unchanged: 0', first)
+        self.assertIn('updated: 0, unchanged: 1', second)
+        record.refresh_from_db()
+        self.assertEqual(record.parameters['request_site'], 'lsc')
 
 
 _MOVED_SCHEDULE = {

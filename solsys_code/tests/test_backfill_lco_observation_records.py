@@ -5,7 +5,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 from django.core.management import CommandError, call_command
-from django.test import TestCase
+from django.db import IntegrityError
+from django.test import SimpleTestCase, TestCase
 from tom_observations.models import ObservationRecord
 from tom_targets.models import Target, TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
@@ -13,6 +14,7 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 from solsys_code.allocation_projector import allocation_events
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.campaign_utils import create_system_link
+from solsys_code.management.commands.backfill_lco_observation_records import _build_parameters
 from solsys_code.models import CampaignRun, CampaignRunObservation
 from solsys_code.solsys_code_observatory.models import Observatory
 from solsys_code.telescope_runs import observing_night
@@ -558,7 +560,7 @@ class TestBackfillSystemLinks(TestCase):
         self.assertIsNone(link.confirmed_by)
         self.assertIn('(proposal unique within campaign + window)', stdout)
         self.assertIn('already existed: 1', summary)
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 0'), summary)
         self.mock_update_observation_status.assert_not_called()
 
     @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
@@ -579,7 +581,7 @@ class TestBackfillSystemLinks(TestCase):
         # The request window (2026-07-01..07-02) is not inside the run's window; the placed block is.
         link = CampaignRunObservation.objects.get(observation_record=record)
         self.assertEqual(link.run_id, self.container_run.pk)
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 0'), summary)
 
     @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
     def test_rerun_is_idempotent(self, mock_make_request):
@@ -593,7 +595,7 @@ class TestBackfillSystemLinks(TestCase):
         self.assertEqual(CampaignRunObservation.objects.filter(observation_record=record).count(), 1)
         link_again = CampaignRunObservation.objects.get(observation_record=record)
         self.assertEqual(link_again.confirmed_at, link.confirmed_at)
-        self.assertTrue(summary.endswith('system links: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
 
     @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
     def test_dry_run_reports_would_link_and_writes_nothing(self, mock_make_request):
@@ -603,7 +605,7 @@ class TestBackfillSystemLinks(TestCase):
         summary, stdout, _ = self._run_command('--dry-run')
 
         self.assertIn("Would system-link ObservationRecord observation_id='10'", stdout)
-        self.assertTrue(summary.endswith('would link: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
         self.assertFalse(CampaignRunObservation.objects.exists())
 
     @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
@@ -625,7 +627,31 @@ class TestBackfillSystemLinks(TestCase):
         summary, _, _ = self._run_command()
 
         self.assertFalse(CampaignRunObservation.objects.filter(observation_record=record).exists())
-        self.assertTrue(summary.endswith('system links: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
+
+    @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
+    def test_a_failing_link_write_is_counted_as_links_failed(self, mock_make_request):
+        """FIX-08 (D-04): a match whose link write raises is a failed link, never a skipped one."""
+        mock_make_request.return_value = self._page()
+        record = self._existing_record()
+
+        with patch('solsys_code.campaign_system_links.create_system_link', side_effect=IntegrityError('secret')):
+            summary, _, stderr = self._run_command()
+
+        self.assertFalse(CampaignRunObservation.objects.filter(observation_record=record).exists())
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 1'), summary)
+        self.assertTrue(stderr.startswith('Could not system-link '), stderr)
+        self.assertNotIn('secret', stderr)
+
+    @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
+    def test_a_failing_match_check_is_counted_as_links_skipped(self, mock_make_request):
+        mock_make_request.return_value = self._page()
+        self._existing_record()
+
+        with patch('solsys_code.campaign_system_links.find_exact_run', side_effect=RuntimeError('secret')):
+            summary, _, _ = self._run_command()
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 1, links failed: 0'), summary)
 
     @patch('solsys_code.management.commands.backfill_lco_observation_records.make_request')
     def test_summary_line_is_printed_exactly_once(self, mock_make_request):
@@ -750,7 +776,7 @@ class TestRecheckUnscheduledRetiresAllocationNight(TestCase):
         self.assertIsNone(self.record_b.scheduled_end)
         self.assertIn('already existed: 2', summary)
         self.assertIn('schedules rechecked: 2, blocks found: 1', summary)
-        self.assertTrue(summary.endswith('system links: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
         self.assertEqual(stderr, '')
 
     @patch(PORTAL)
@@ -969,3 +995,41 @@ class TestRecheckUnscheduledFailedBlocks(TestCase):
             self.assertIsNone(record.scheduled_start, record.observation_id)
             self.assertIsNone(record.scheduled_end, record.observation_id)
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before)
+
+
+class TestBuildParametersRequestSite(SimpleTestCase):
+    """FIX-12 write side: a request's site restriction is kept as 'request_site', only when set."""
+
+    def _group(self):
+        return _request_group(1, 'Didymos 2026 - ELP')
+
+    def test_a_site_restricted_request_stores_request_site(self):
+        request = _request(10)
+        request['location'] = {'site': 'lsc', 'telescope_class': '1m0'}
+
+        parameters = _build_parameters(self._group(), request)
+
+        self.assertEqual(parameters['request_site'], 'lsc')
+        self.assertNotIn('site', parameters)
+
+    def test_a_class_only_location_stores_no_request_site(self):
+        request = _request(10)
+        request['location'] = {'telescope_class': '1m0'}
+
+        self.assertNotIn('request_site', _build_parameters(self._group(), request))
+
+    def test_a_request_without_location_stores_no_request_site(self):
+        request = _request(10)
+
+        parameters = _build_parameters(self._group(), request)
+
+        self.assertNotIn('request_site', parameters)
+        self.assertNotIn('site', parameters)
+
+    def test_a_null_location_or_blank_site_stores_no_request_site(self):
+        for location in (None, {'site': '', 'telescope_class': '1m0'}, {'site': None}):
+            with self.subTest(location=location):
+                request = _request(10)
+                request['location'] = location
+
+                self.assertNotIn('request_site', _build_parameters(self._group(), request))

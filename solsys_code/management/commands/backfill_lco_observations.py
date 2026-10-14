@@ -30,7 +30,7 @@ from tom_targets.models import Target, TargetList
 # The parameters-key reservation shared with the projector sweep's one-time observed-site
 # lookup (calendar_utils D-09). Discovery must carry these keys forward and never erase them
 # (F1, v2.4-INTENT-REVIEW.md).
-from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS
+from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS, TOOK_DATA_PARAMETER_KEY
 from solsys_code.campaign_system_links import (
     OUTCOME_FAILED,
     OUTCOME_LINKED,
@@ -281,10 +281,16 @@ def _build_parameters(request_group: dict[str, Any], request: dict[str, Any]) ->
     no c_N_*-prefixed multi-configuration keys are present, so backfilled records stay
     readable by the existing sync command.
 
+    When the request is restricted to one site (``request['location']['site']`` is set), that
+    site code is also stored as ``'request_site'`` (FIX-12). The key is absent for an unrestricted
+    request, so its parameters compare equal to what an earlier sweep stored and the record stays
+    unchanged; it is never stored as ``'site'``, which the LCO submission form uses for its own
+    constraint.
+
     Args:
         request_group: the parent RequestGroup object (for 'proposal').
-        request: a single request from request_group['requests'] (for 'windows' and the
-            first configuration with an 'instrument_type').
+        request: a single request from request_group['requests'] (for 'windows', the
+            first configuration with an 'instrument_type', and 'location').
 
     Returns:
         dict[str, Any] | None: the parameters dict, or None if the request has no
@@ -304,6 +310,12 @@ def _build_parameters(request_group: dict[str, Any], request: dict[str, Any]) ->
                 parameters['start'] = windows[0]['start']
             if windows[0].get('end'):
                 parameters['end'] = windows[0]['end']
+        # FIX-12: keep a site restriction so the event title can name the site before the block is
+        # placed. Written only when the request names a site, so an unrestricted record's parameters
+        # are unchanged; never under 'site', which the LCO submission form already uses.
+        request_site = (request.get('location') or {}).get('site')
+        if request_site:
+            parameters['request_site'] = request_site
         return parameters
     return None
 
@@ -514,7 +526,7 @@ def _failed_lookup_needs_marker(
 
 
 def _preserve_observed_site_keys(existing: Any, rebuilt: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of 'rebuilt' that also carries the sweep's observed-site keys from 'existing'.
+    """Return a copy of 'rebuilt' that also carries the projector sweep's keys from 'existing'.
 
     The projector sweep stores the OBSERVED_SITE_PARAMETER_KEYS in ObservationRecord.parameters
     once its lookup for a record succeeds, and treats their presence as "already looked up": the record is looked up
@@ -527,6 +539,11 @@ def _preserve_observed_site_keys(existing: Any, rebuilt: dict[str, Any]) -> dict
     Presence is tested by membership, never truthiness, so a key the sweep stored as None
     (for example 'observed_enclosure' when the portal block has no enclosure) survives too.
 
+    TOOK_DATA_PARAMETER_KEY ('took_data', FIX-15) is carried the same way, False included: the
+    projector sweep writes it once for an expired record with a stored block, and without this the
+    discovery sweep would erase it on every tick, the title would flip back to [X] and the next
+    project sweep would repeat the portal lookup (pitfall P1).
+
     Args:
         existing: the record's current parameters. Anything that is not a dict carries nothing.
         rebuilt: the freshly built parameters dict. Its portal-owned keys always win.
@@ -536,7 +553,7 @@ def _preserve_observed_site_keys(existing: Any, rebuilt: dict[str, Any]) -> dict
     """
     merged = dict(rebuilt)
     if isinstance(existing, dict):
-        for key in OBSERVED_SITE_PARAMETER_KEYS:
+        for key in (*OBSERVED_SITE_PARAMETER_KEYS, TOOK_DATA_PARAMETER_KEY):
             if key in existing:
                 merged[key] = existing[key]
     return merged
@@ -566,7 +583,8 @@ def _changed_record_fields(
         parameters: the freshly built ObservationRecord.parameters dict. Any of the
             OBSERVED_SITE_PARAMETER_KEYS already on 'record.parameters' are carried into it
             before comparing (F1), so the sweep's one-time site lookup is never erased or
-            counted as portal drift. The SCHEDULE_LOOKUP_FAILED_KEY marker is carried the same
+            counted as portal drift; a stored TOOK_DATA_PARAMETER_KEY is carried the same way
+            (FIX-15, pitfall P1). The SCHEDULE_LOOKUP_FAILED_KEY marker is carried the same
             way when this run resolved no schedule (``compare_schedule`` False, which includes a
             failed lookup), so a dry run, a skipped lookup or another failed lookup never reports
             it as drift; when a schedule was resolved the freshly built dict, which never has the

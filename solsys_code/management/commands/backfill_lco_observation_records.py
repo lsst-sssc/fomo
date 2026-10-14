@@ -10,6 +10,7 @@ from tom_observations.models import ObservationRecord
 from tom_targets.models import Target, TargetList
 
 from solsys_code.campaign_system_links import (
+    OUTCOME_FAILED,
     OUTCOME_LINKED,
     OUTCOME_SKIPPED,
     OUTCOME_WOULD_LINK,
@@ -104,10 +105,14 @@ def _build_parameters(request_group: dict[str, Any], request: dict[str, Any]) ->
     replicating the full submission-form c_N_* shape, since the RequestGroup API's
     'configurations' entries don't map 1:1 onto it.
 
+    When the request is restricted to one site (``request['location']['site']`` is set), that
+    site code is also stored as ``'request_site'`` (FIX-12), the same as the discovery sweep's
+    _build_parameters(); never as ``'site'``, which the LCO submission form uses.
+
     Args:
         request_group: the parent RequestGroup object (for 'proposal').
-        request: a single request from request_group['requests'] (for 'windows' and the
-            first configuration with an 'instrument_type').
+        request: a single request from request_group['requests'] (for 'windows', the
+            first configuration with an 'instrument_type', and 'location').
 
     Returns:
         dict[str, Any] | None: the parameters dict, or None if the request has no
@@ -127,6 +132,12 @@ def _build_parameters(request_group: dict[str, Any], request: dict[str, Any]) ->
                 parameters['start'] = windows[0]['start']
             if windows[0].get('end'):
                 parameters['end'] = windows[0]['end']
+        # FIX-12: keep a site restriction so the event title can name the site before the block is
+        # placed. Written only when the request names a site, so an unrestricted record's parameters
+        # are unchanged; never under 'site', which the LCO submission form already uses.
+        request_site = (request.get('location') or {}).get('site')
+        if request_site:
+            parameters['request_site'] = request_site
         return parameters
     return None
 
@@ -276,15 +287,22 @@ class Command(BaseCommand):
         blocks_found = 0
         system_links = 0
         links_skipped = 0
+        links_failed = 0
 
         def offer_for_system_link(record: ObservationRecord) -> None:
-            """Offer one record to the exact-identity matcher and tally the outcome."""
-            nonlocal system_links, links_skipped
+            """Offer one record to the exact-identity matcher and tally the outcome.
+
+            A raised match check counts under links skipped, a raised link write under links failed
+            (FIX-08, D-04); a record with no match is counted nowhere.
+            """
+            nonlocal system_links, links_skipped, links_failed
             outcome = attempt_system_link(record, dry_run=dry_run, stdout=self.stdout, stderr=self.stderr)
             if outcome in (OUTCOME_LINKED, OUTCOME_WOULD_LINK):
                 system_links += 1
             elif outcome == OUTCOME_SKIPPED:
                 links_skipped += 1
+            elif outcome == OUTCOME_FAILED:
+                links_failed += 1
 
         for request_group in _matching_request_groups(facility, proposal, name_prefix):
             for request in request_group.get('requests', []):
@@ -398,7 +416,8 @@ class Command(BaseCommand):
             f'created field targets: {created_targets}, status sync failed: {status_sync_failed}, '
             f'{"schedules would recheck" if dry_run else "schedules rechecked"}: {schedules_rechecked}, '
             f'blocks found: {"n/a (dry-run)" if dry_run else blocks_found}, '
-            f'{"would link" if dry_run else "system links"}: {system_links}, links skipped: {links_skipped}'
+            f'{"would link" if dry_run else "system links"}: {system_links}, links skipped: {links_skipped}, '
+            f'links failed: {links_failed}'
         )
         return summary
 

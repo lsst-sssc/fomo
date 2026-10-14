@@ -94,6 +94,11 @@ OBSERVED_TELESCOPE_SITE_CODES: dict[str, str] = {
 # different meaning (34-RESEARCH.md Pitfall 4/Assumption A3).
 OBSERVED_SITE_PARAMETER_KEYS = ('observed_site', 'observed_telescope', 'observed_enclosure')
 
+# FIX-15: the ObservationRecord.parameters key the projector sweep writes once, for an expired record
+# with a stored block, saying whether that block took data. The discovery sweep carries it across its
+# rebuild of parameters (backfill_lco_observations._preserve_observed_site_keys, pitfall P1).
+TOOK_DATA_PARAMETER_KEY = 'took_data'
+
 # SYNC-08/D-10: explicit timeout, single attempt, no retry/backoff loop. This is the
 # first explicit HTTP timeout introduced anywhere in solsys_code/ -- there is no
 # existing precedent to follow (JPLSBDBQuery.run_query() calls requests.get() with no
