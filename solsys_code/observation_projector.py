@@ -53,6 +53,7 @@ from solsys_code.status_vocabulary import (
     DisplayState,
     OCSState,
     failed_states_for,
+    is_part_observed,
     observed_states_for,
 )
 
@@ -247,10 +248,16 @@ def title_for(record: ObservationRecord, stage: str, token: str, target_name: st
         facility: the record's facility instance, used to resolve a failure marker.
 
     Returns:
-        str: ``f'{marker} {token} {target_name}'`` truncated to 200 characters. A failure
-            marker wins over a stage marker; an unrecognised stage falls back to '[?]'.
+        str: ``f'{marker} {token} {target_name}'`` truncated to 200 characters. A
+            window-expired record whose stored ``parameters['took_data']`` is True (FIX-15,
+            ``status_vocabulary.is_part_observed()``) reads ``[o]`` Part observed; otherwise a
+            failure marker wins over a stage marker; an unrecognised stage falls back to '[?]'.
     """
-    marker = _failure_marker(record.status, facility)
+    # FIX-15: the projector reads only the stored took_data value; the one-time portal lookup that stores it
+    # lives on the command side (project_observation_calendar.resolve_observed_site()), never here.
+    marker = (
+        MARKER[DisplayState.PART_OBSERVED] if is_part_observed(record) else _failure_marker(record.status, facility)
+    )
     if marker is None:
         # WR-09 (37-REVIEW.md): same fix as _failure_marker() above -- MARKER[INCONSISTENT],
         # not a bare '[?]' literal.

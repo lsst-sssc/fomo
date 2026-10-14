@@ -23,6 +23,7 @@ this module, and those heavy modules trigger a ~1.6 GB SPICE-kernel download on 
 
 from typing import Any
 
+from solsys_code.calendar_utils import TOOK_DATA_PARAMETER_KEY
 from solsys_code.models import CampaignRun
 
 
@@ -54,6 +55,9 @@ class DisplayState:
     WEATHERED = 'WEATHERED'
     INCONSISTENT = 'INCONSISTENT'
     UNUSED = 'UNUSED'
+    # FIX-15 (41-CONTEXT D-09): a window-expired request one of whose blocks took data. Its marker is a
+    # lower-case o, distinct from OBSERVED's upper-case O.
+    PART_OBSERVED = 'PART_OBSERVED'
 
 
 # D-01/D-02: display state -> the one marker every producer writes into a title.
@@ -67,6 +71,7 @@ MARKER: dict[str, str] = {
     DisplayState.WEATHERED: '[W]',
     DisplayState.INCONSISTENT: '[?]',
     DisplayState.UNUSED: '[U]',
+    DisplayState.PART_OBSERVED: '[o]',
 }
 
 # D-03: the placed-but-unobserved state is named "Scheduled" (the LCO portal's own word) in
@@ -81,6 +86,7 @@ LABEL: dict[str, str] = {
     DisplayState.WEATHERED: 'Weather/technical failure',
     DisplayState.INCONSISTENT: 'Inconsistent record',
     DisplayState.UNUSED: 'Unused awarded night',
+    DisplayState.PART_OBSERVED: 'Part observed',
 }
 
 # D-04: one legend, every visible state, one fixed order -- never derived from a database
@@ -162,6 +168,27 @@ RING_TERMINAL_STATES: frozenset[str] = frozenset(
 # because both sweeps run every tick (`solsys_code/unattended.py` `STEPS`) -- see the
 # runbook's "One-time title change" note.
 _MARKER_STATE: dict[str, str] = {marker: state for state, marker in MARKER.items()}
+
+
+def is_part_observed(record: Any) -> bool:
+    """Say whether a record is a window-expired request one of whose blocks took data (FIX-15).
+
+    True only when ``record.status`` is ``WINDOW_EXPIRED`` and ``record.parameters`` is a dict whose
+    ``TOOK_DATA_PARAMETER_KEY`` (``'took_data'``) value is ``True`` itself. The projector sweep's one-time
+    took-data lookup (``project_observation_calendar.resolve_observed_site()``) stores that value; a missing key,
+    ``False``, any other value or a ``parameters`` that is not a dict reads as False. Makes no network call and
+    never raises.
+
+    Args:
+        record: an ObservationRecord (reads ``status`` and ``parameters``).
+
+    Returns:
+        bool: True when the record should read ``[o]`` Part observed rather than ``[X]`` Window expired.
+    """
+    if record.status != OCSState.WINDOW_EXPIRED:
+        return False
+    parameters = record.parameters
+    return isinstance(parameters, dict) and parameters.get(TOOK_DATA_PARAMETER_KEY) is True
 
 
 def state_for_title(title: str | None) -> str | None:

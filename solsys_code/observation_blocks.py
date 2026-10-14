@@ -109,7 +109,7 @@ class UnexpectedBlockPayloadError(ValueError):
     """
 
 
-def _block_took_data(block: dict[str, Any]) -> bool:
+def block_took_data(block: dict[str, Any]) -> bool:
     """Say whether a block's configurations report any completed time.
 
     True when ``block['configuration_statuses']`` is a list with at least one entry that is a dict whose
@@ -141,6 +141,11 @@ def _block_took_data(block: dict[str, Any]) -> bool:
         if completed > 0:
             return True
     return False
+
+
+# The private name the block-choice rule and its tests used before FIX-15 made the helper public (the projector
+# sweep's took-data lookup, project_observation_calendar.resolve_observed_site(), reads it too).
+_block_took_data = block_took_data
 
 
 def is_request_finished(state: Any, facility: Any) -> bool:
@@ -222,7 +227,7 @@ def select_schedule_block(blocks: Any, *, request_finished: bool = False) -> dic
         if state == BlockState.COMPLETED:
             return block
         if state in (BlockState.ABORTED, BlockState.IN_PROGRESS) or (
-            state == BlockState.FAILED and _block_took_data(block)
+            state == BlockState.FAILED and block_took_data(block)
         ):
             last_started = block
         elif state == BlockState.PENDING:

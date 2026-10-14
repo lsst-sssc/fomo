@@ -901,3 +901,146 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         increment, message = resolve_observed_site(record, facility)
         self.assertIsNone(increment)
         self.assertIsNone(message)
+
+
+_RESOLVE_PLACEMENT_BLOCK = 'solsys_code.management.commands.project_observation_calendar.resolve_placement_block'
+
+
+def _block_with_time_completed(time_completed: float, state: str = 'FAILED') -> dict:
+    """One portal block whose only configuration reports ``time_completed`` seconds."""
+    return {
+        'site': 'coj',
+        'enclosure': 'clma',
+        'telescope': '2m0a',
+        'state': state,
+        'start': '2026-07-12T08:55:50Z',
+        'end': '2026-07-12T15:00:31Z',
+        'configuration_statuses': [{'state': state, 'summary': {'time_completed': time_completed}}],
+    }
+
+
+class TestTookDataLookup(_ProjectObservationCalendarTestBase):
+    """FIX-15: the sweep's one-time took-data lookup for a WINDOW_EXPIRED record holding both stored times, and
+    the ``[o]`` Part observed title it leads to. ``resolve_placement_block`` is mocked; no test makes an HTTP call."""
+
+    STORED_START = datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc)
+    STORED_END = datetime(2026, 7, 12, 15, 0, 31, tzinfo=dt_timezone.utc)
+
+    def _make_expired_record(
+        self, observation_id: str, *, with_times: bool = True, **extra_parameters
+    ) -> ObservationRecord:
+        """Create a WINDOW_EXPIRED LCO record through a normal save, so its ``[X]`` event exists before the sweep."""
+        parameters = {
+            'proposal': 'TESTPROP',
+            'instrument_type': '2M0-SCICAM-MUSCAT',
+            'start': '2026-07-11T00:00:00',
+            'end': '2026-07-13T00:00:00',
+        }
+        parameters.update(extra_parameters)
+        return ObservationRecord.objects.create(
+            target=self.target,
+            facility='LCO',
+            observation_id=observation_id,
+            status='WINDOW_EXPIRED',
+            scheduled_start=self.STORED_START if with_times else None,
+            scheduled_end=self.STORED_END if with_times else None,
+            parameters=parameters,
+        )
+
+    def _event(self, record: ObservationRecord) -> CalendarEvent:
+        return CalendarEvent.objects.get(url=op.facility_for(record).get_observation_url(record.observation_id))
+
+    def test_an_expired_request_whose_block_took_data_reads_part_observed_after_one_sweep(self) -> None:
+        record = self._make_expired_record('took-data-tracer')
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(120.0)) as mocked:
+            out = StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        mocked.assert_called_once()
+        args, kwargs = mocked.call_args
+        self.assertEqual(args[0], 'took-data-tracer')
+        self.assertIs(kwargs['request_finished'], True)
+        self.assertEqual(kwargs['stored_start'], self.STORED_START)
+
+        record.refresh_from_db()
+        self.assertIs(record.parameters['took_data'], True)
+        event = self._event(record)
+        self.assertEqual(event.title, f'[o] {event.telescope} {self.target.name}')
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['site_lookups'], 1)
+        self.assertEqual(summary['LCO']['site_lookup_failed'], 0)
+        self.assertEqual(summary['LCO']['updated'], 1)
+
+    def test_a_second_sweep_makes_no_lookup_and_leaves_the_record_unchanged(self) -> None:
+        record = self._make_expired_record('took-data-second-sweep')
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(120.0)):
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            out = StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        mocked.assert_not_called()
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['site_lookups'], 0)
+        self.assertEqual(summary['LCO']['unchanged'], 1)
+        record.refresh_from_db()
+        self.assertTrue(self._event(record).title.startswith('[o] '))
+
+    def test_a_stored_block_that_took_no_data_stores_false_keeps_x_and_is_not_looked_up_again(self) -> None:
+        """A leftover PENDING block at the stored start: ``took_data`` False is stored and is final."""
+        record = self._make_expired_record('took-data-pending-leftover')
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(0.0, state='PENDING')):
+            out = StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        self.assertEqual(_parse_summary(out.getvalue())['LCO']['site_lookups'], 1)
+        record.refresh_from_db()
+        self.assertIs(record.parameters['took_data'], False)
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+
+    def test_a_failed_lookup_stores_nothing_counts_a_failure_and_is_retried_next_sweep(self) -> None:
+        record = self._make_expired_record('took-data-failed-lookup')
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=None):
+            out, err = StringIO(), StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=err)
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['site_lookup_failed'], 1)
+        self.assertEqual(summary['LCO']['site_lookups'], 0)
+        self.assertIn("observation_id='took-data-failed-lookup'", err.getvalue())
+        record.refresh_from_db()
+        self.assertNotIn('took_data', record.parameters)
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(120.0)) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_called_once()
+        record.refresh_from_db()
+        self.assertIs(record.parameters['took_data'], True)
+
+    def test_a_record_already_holding_took_data_is_never_looked_up(self) -> None:
+        for observation_id, took_data in (('took-data-stored-true', True), ('took-data-stored-false', False)):
+            self._make_expired_record(observation_id, took_data=took_data)
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+
+    def test_an_expired_record_without_both_stored_times_is_never_looked_up_and_keeps_x(self) -> None:
+        record = self._make_expired_record('took-data-never-scheduled', with_times=False)
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+        record.refresh_from_db()
+        self.assertNotIn('took_data', record.parameters)
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+    def test_a_dry_run_makes_no_took_data_lookup(self) -> None:
+        record = self._make_expired_record('took-data-dry-run')
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', '--dry-run', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+        record.refresh_from_db()
+        self.assertNotIn('took_data', record.parameters)

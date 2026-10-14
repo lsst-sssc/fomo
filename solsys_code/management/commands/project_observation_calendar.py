@@ -27,8 +27,13 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from tom_observations.models import ObservationRecord
 
-from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS, derive_telescope, resolve_placement_block
-from solsys_code.observation_blocks import is_request_finished
+from solsys_code.calendar_utils import (
+    OBSERVED_SITE_PARAMETER_KEYS,
+    TOOK_DATA_PARAMETER_KEY,
+    derive_telescope,
+    resolve_placement_block,
+)
+from solsys_code.observation_blocks import block_took_data, is_request_finished
 from solsys_code.observation_projector import (
     PROJECTED_FACILITIES,
     SWEEP_COUNTER_KEYS,
@@ -36,6 +41,7 @@ from solsys_code.observation_projector import (
     project_queryset,
     stage_for,
 )
+from solsys_code.status_vocabulary import OCSState
 
 # TRIG-03/D-17/IN-04: this command's own per-facility counter keys, used to seed a facility
 # that is in scope but contributed no records -- project_queryset() only ever returns keys for
@@ -54,8 +60,52 @@ def _new_counters() -> dict[str, int]:
     return dict.fromkeys(_COUNTER_KEYS, 0)
 
 
+def _resolve_took_data(record: ObservationRecord, facility: Any) -> tuple[dict[str, int] | None, str | None]:
+    """The FIX-15 one-time took-data lookup for a window-expired record that holds both stored times.
+
+    Makes one ``resolve_placement_block(..., request_finished=True, stored_start=record.scheduled_start)`` GET and
+    stores ``observation_blocks.block_took_data(block)`` -- True or False -- under ``TOOK_DATA_PARAMETER_KEY``,
+    saved with ``update_fields=['parameters']`` so the ``post_save`` re-projection retitles the event ``[o]`` when a
+    block took data. A WINDOW_EXPIRED request is always finished, so a block that took data outranks a leftover
+    pending block when no listed block starts at the stored start; when one does, that block decides, and a stored
+    leftover pending block gives False and keeps ``[X]``. A ``None`` block (the resolver's never-raise failure
+    return) stores nothing and is retried on the next sweep. The lookup is counted under the existing
+    ``site_lookups`` / ``site_lookup_failed`` counters (41.1 A5), and the failure message names only the
+    observation_id, never a caught exception's value (the resolver catches every failure itself).
+
+    Args:
+        record: a WINDOW_EXPIRED ObservationRecord with both stored times and no stored took-data value;
+            mutated and saved in place when a block is found.
+        facility: the record's facility instance.
+
+    Returns:
+        tuple[dict[str, int] | None, str | None]: ``({'site_lookups': 1}, None)`` after storing the value, or
+            ``({'site_lookup_failed': 1}, message)`` when no block came back.
+    """
+    block = resolve_placement_block(
+        record.observation_id,
+        facility,
+        request_finished=True,
+        stored_start=record.scheduled_start,
+    )
+    if block is None:
+        message = f'observation_id={record.observation_id!r}: took-data lookup unavailable -- keeping the [X] marker.'
+        return {'site_lookup_failed': 1}, message
+    record.parameters[TOOK_DATA_PARAMETER_KEY] = block_took_data(block)
+    record.save(update_fields=['parameters'])
+    return {'site_lookups': 1}, None
+
+
 def resolve_observed_site(record: ObservationRecord, facility: Any) -> tuple[dict[str, int] | None, str | None]:
-    """The D-07/D-08 one-time observed-site lookup for a successful-terminal record.
+    """The D-07/D-08 one-time observed-site lookup for a successful-terminal record, and the FIX-15
+    one-time took-data lookup for a window-expired one.
+
+    FIX-15 (checked first): a WINDOW_EXPIRED record that holds both ``scheduled_start`` and ``scheduled_end``
+    and whose ``parameters`` dict has no ``took_data`` key gets one portal lookup through ``_resolve_took_data()``,
+    which stores True or False (a stored value, either one, is final and never looked up again; a failed lookup
+    stores nothing and is retried next sweep). A WINDOW_EXPIRED record without both stored times was never
+    scheduled and is never looked up; it keeps ``[X]``. The sweep never calls this hook in a dry run, so a dry run
+    makes no took-data lookup either and cannot show ``[o]``.
 
     Lives on the command side, never in the projector (34-RESEARCH.md Pitfall 4/Assumption
     A3) -- the projector never makes a network call. Once a lookup for a record succeeds, the
@@ -93,12 +143,21 @@ def resolve_observed_site(record: ObservationRecord, facility: Any) -> tuple[dic
 
     Returns:
         tuple[dict[str, int] | None, str | None]: ``(None, None)`` when no lookup applies
-            (not a successful-terminal stage, or already resolved). ``({'site_lookups': 1},
-            None)`` on a successful lookup that wrote ``parameters``. ``({'site_lookup_failed':
-            1}, message)`` when the lookup returned no usable block or an unmapped pair --
-            ``message`` is a fixed, generic stderr line naming only the observation_id, never
-            a caught exception's value.
+            (not a successful-terminal stage nor a window-expired record awaiting its took-data
+            lookup, or already resolved). ``({'site_lookups': 1}, None)`` on a successful lookup
+            that wrote ``parameters``. ``({'site_lookup_failed': 1}, message)`` when the lookup
+            returned no usable block or an unmapped pair -- ``message`` is a fixed, generic stderr
+            line naming only the observation_id, never a caught exception's value.
     """
+    if (
+        record.status == OCSState.WINDOW_EXPIRED
+        and record.scheduled_start is not None
+        and record.scheduled_end is not None
+        and isinstance(record.parameters, dict)
+        and TOOK_DATA_PARAMETER_KEY not in record.parameters
+    ):
+        return _resolve_took_data(record, facility)
+
     site_key, telescope_key, enclosure_key = OBSERVED_SITE_PARAMETER_KEYS
     stage = stage_for(record, facility)
     if stage not in _SUCCESSFUL_TERMINAL_STAGES:
