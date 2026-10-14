@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Phase 41.1 UI-SPEC approved
-last_updated: "2026-10-14T14:03:10.892Z"
-last_activity: 2026-10-13
-last_activity_desc: Phase 41 complete, transitioned to Phase 41.1
-state_head: cffd8aee9c3a7e890895145102ade3f792549815
+stopped_at: Completed 41.1-01-PLAN.md
+last_updated: "2026-10-14T15:20:51.980Z"
+last_activity: 2026-10-14
+last_activity_desc: Phase 41.1 execution started
+state_head: 433d106391a8fb5d5660f14ff484515fc0732194
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 42
-  percent: 75
+  completed_plans: 43
+  percent: 77
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 ## Current Position
 
-Phase: 41.1 (Triage Fixes) — READY TO EXECUTE
-Plan: Not started
+Phase: 41.1 (Triage Fixes) — EXECUTING
+Plan: 2 of 14
 Status: Ready to execute
-Last activity: 2026-10-13 — Phase 41 complete, transitioned to Phase 41.1
+Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 75% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 77% overall)
 
 ## Performance Metrics
 
@@ -83,6 +83,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41 P05 | 15 min | 3 tasks | 6 files |
 | Phase 41 P06 | 8 min | 3 tasks | 8 files |
 | Phase 41 P07 | 15min | 2 tasks | 5 files |
+| Phase 41.1 P01 | 68 min elapsed | 2 tasks | 1 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -154,6 +155,9 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41]: 41-05: FIX-01..FIX-15 added and Phase 41.1 (Triage Fixes) inserted once; backlog 999.1 moved into 41.1 as FIX-15 (the [o] marker); 41-check.sh all green
 - [Phase 41]: 41-06 (G-41-2): the 23 review findings Phases 39, 39.1 and 40 sent to Phase 41's triage are routed to Phase 41.1 as a ROADMAP scope list with one success criterion and no REQ-IDs; round-5 IN-01 (decisions 40-11 and 40-14) and round-6 IN-02 are closed as obsolete after quick task 261012-g4y; the triage note is now .planning/v2.5-TRIAGE.md
 - [Phase 41]: 41-07 (G-41-5): the four accessibility items Phase 40's UI design contract and UI review sent to Phase 41 (40-UI-SPEC.md F6 and 40-UI-REVIEW.md: colour-only band cue, unlabelled candidate checkbox, band select that submits on change, btn-sm under 44px on the attribution page) join the Phase 41.1 scope list as their own group with no REQ-IDs; success criterion 5 closes a UI item in the 40-UI-SPEC.md F6 row; the template fix is Phase 41.1's
+- [Phase 41.1]: 41.1-01: FIX-11 verdict PARK -- /api/observations/ honours proposal/request_id/request_state/start_after but its items carry no configuration_statuses and give request as a nested object; 41.1-03 parks FIX-11 and records the finding
+- [Phase 41.1]: 41.1-01: run_unattended cron paused 2026-10-14T15:17:53Z (developer-installed); restore in 41.1-14 with crontab "$HOME/tmp/phase41.1-crontab.bak"
+- [Phase 41.1]: 41.1-01: a run_unattended tick hung 4 days on a portal read with no timeout, holding the cron lock and silently skipping every tick; stopped with SIGTERM 2026-10-14T15:18:30Z, DB unchanged; needs a todo (outside 41.1 scope)
 
 ### Pending Todos
 
@@ -228,9 +232,9 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T03:01:31.310Z
-**Stopped at:** Phase 41.1 UI-SPEC approved
-**Resume file:** .planning/phases/41.1-triage-fixes/41.1-UI-SPEC.md
+**Last session:** 2026-10-14T15:20:51.911Z
+**Stopped at:** Completed 41.1-01-PLAN.md
+**Resume file:** None
 
 ## Operator Next Steps
 
