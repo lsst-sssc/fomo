@@ -30,6 +30,18 @@ affected nights.
 
    >> python3 manage.py load_telescope_runs path/to/schedule.txt
 
+**Comment lines.** A line whose first non-blank character is ``#`` is a
+comment, so you can annotate a hand-kept file (for example a block about a
+queue programme that cannot be a schedule line). The command skips a comment
+line without a warning and counts it as ``comments: N`` at the end of the
+first ``Done`` line; a comment line is not one of the ``lines processed``.
+Blank lines are skipped and not counted at all.
+
+.. code-block:: console
+
+   # Didymos runs, kept by hand
+   NTT EFOSC2 allocation 9-13 July [117.2A2N.001]
+
 **The calendar entries look exactly as they did before this change** -- same
 titles (``NTT EFOSC2``), same sunset-to-sunrise spans, same -15 deg dark
 window line in the description. The one visible difference: a cancelled
@@ -59,6 +71,20 @@ numbers and is skipped, never silently merged into the first. **Fix:** add
 a proposal token to one of the two lines (or both, if they genuinely are
 two different proposals), then re-import.
 
+**A bare proposal code at the start of a line is refused.** A line starts
+with its telescope. If it starts with a proposal code typed without its
+brackets, for example ``117.2A2N.001 NTT EFOSC2 allocation 9-13 July``, the
+code would be read as the telescope and every later word would shift by one,
+so the command refuses that line, reports it on stderr with its line number,
+counts it under ``skipped`` and carries on with the next line::
+
+   Line 1: The line starts with a bare proposal code ("117.2A2N.001"). Put the proposal code in brackets, for example [117.2A2N.001], so it is not read as a telescope. (line text: '117.2A2N.001 NTT EFOSC2 allocation 9-13 July')
+
+**Fix:** put the code in brackets, for example
+``NTT EFOSC2 allocation 9-13 July [117.2A2N.001]`` (or
+``[KEY2026B-004]`` for an LCO code), then re-import. The check looks for a
+digit in the first word: no telescope name the loader knows has one.
+
 The token is stored as the run's **Proposal code**, and the run's calendar
 nights carry it: they are drawn in that proposal's colour and listed under
 that code in the calendar's colour legend. A line with no token gets grey
@@ -66,12 +92,13 @@ nights listed under **No proposal recorded**.
 
 **The two summary lines a real run prints.** A run-level line reports the
 line-by-line tallies (``lines processed``, ``created``/``updated``/
-``unchanged``/``skipped``/``skipped_collision``), followed by a
+``unchanged``/``skipped``/``skipped_collision``, then ``comments``, the
+number of ``#`` comment lines skipped), followed by a
 night-level line aggregating what the allocation projector did across
 every line's own run (``created``/``updated``/``unchanged``/``retired``/
 ``rekeyed``/``blocked``/``skipped``)::
 
-   Done. lines processed: 20, created: 19, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0
+   Done. lines processed: 20, created: 19, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0, comments: 3
    Done. nights -- created: 95, updated: 0, unchanged: 0, retired: 0, rekeyed: 0, blocked: 0, skipped: 0
 
 ``--dry-run`` previews both lines without writing anything. For a run that
@@ -86,7 +113,8 @@ sun-event time:
 
 The run-level line's four counters state an invariant that holds on both
 passes no matter which arm a line takes: ``created`` + ``updated`` +
-``unchanged`` + ``skipped`` equals ``lines processed``. The two arms
+``unchanged`` + ``skipped`` equals ``lines processed`` (comment lines are
+counted separately and are not part of it). The two arms
 reach that invariant differently, and only one of them lets the preview
 predict what the real pass will report. For a line whose run already
 exists, the preview runs the same reconcile the real pass runs and folds
@@ -3009,7 +3037,7 @@ summary count.
   summary line, e.g.::
 
       Line 1: invalid Observatory.timezone 'America/Santigo' for site 'NTT' (obscode '809'): 'No time zone found with key America/Santigo' (line text: 'NTT EFOSC2 allocation 9-13 July')
-      Done. lines processed: 1, created: 0, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0
+      Done. lines processed: 1, created: 0, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0, comments: 0
 
 * ``project_observation_calendar`` counts, rather than skips, a record it
   cannot project under ``unprojectable`` -- whether its own fields could
