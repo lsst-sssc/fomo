@@ -26,3 +26,7 @@ Link the row (or its instrument cell) to the run, and/or add a target column; th
 Disposition: fix now → FIX-13, Phase 41.1
 Reason: Rows cannot be told apart or followed: campaign table rows are not links and show no run id; link only, no data change (D-03 table).
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-13)
+
+Closed: fixed in Phase 41.1 (FIX-13). The campaign table's instrument cell is now a link to its own run: staff rows open the run's admin change page ("Open this run in the admin"), every other row links to its own #run-<pk> anchor ("Link to this run") so the public page never carries an admin URL; a blank instrument reads "Run <pk>", the text is escaped, sorting and columns are unchanged and the approval queue inherits the staff link; runbook updated. (23a4a08, 913efee)

@@ -26,3 +26,7 @@ Render the estimate once per proposal code, or label the per-row figure as the p
 Disposition: fix now → FIX-10, Phase 41.1
 Reason: Misleading figure seen live (2026-10-06): every KEY2026B-004 run row shows the whole proposal's unused-nights estimate ([U] 14), so it reads as a per-run figure.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-10)
+
+Closed: fixed in Phase 41.1 (FIX-10). The campaign roll-up card shows one line per proposal code whose runs have no allocation events of their own ("KEY2026B-004: [U] ≈14 unused nights", or "[U] unused nights not yet known"), from the new rollup unused_by_proposal list; those runs' Progress cells drop their [U] segment (three segments), a run with its own allocation events keeps [U] n and a blank-code run keeps [U] not yet known; runbook updated. (64164a7, 913efee)
