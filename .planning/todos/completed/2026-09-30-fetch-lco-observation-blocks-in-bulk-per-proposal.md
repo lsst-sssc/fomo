@@ -58,3 +58,9 @@ not return.
 Disposition: fix now → FIX-11, Phase 41.1
 Reason: Medium item chosen fix now (D-02): discovery makes one portal call per request, about 114 per tick for KEY2026B-004 alone (D-06); fixed if the portal can list blocks per proposal, otherwise parked inside 41.1 with that finding.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-11)
+
+Closed: parked inside Phase 41.1 (FIX-11). The production portal's `/api/observations/` listing honours the `proposal`, `request_id`, `request_state` and `start_after` filters, but no listing item carries a `configuration_statuses` list (0 of 100 on the first page, 0 of 4 for request 4378041, against 4 of 4 from `/api/requests/4378041/observations/`), so the took-data test for a FAILED or ABORTED block cannot be served from it; `request` is a nested object rather than an integer id; paging was not shown; and KEY2026B-004 has 77,307 blocks in the listing (about 774 pages of 100), more calls than the roughly 114 per-request calls per tick it would replace. Evidence: `.planning/phases/41.1-triage-fixes/41.1-FIX11-PORTAL-FINDINGS.md`; outcome recorded on the FIX-11 line of `.planning/REQUIREMENTS.md` (076dfdc). No code changed.
+
+Revisit when: the portal's `/api/observations/` listing returns each block's `configuration_statuses` (with `summary.time_completed`), or a filter such as `start_after`/`request_state` narrows a proposal's listing to fewer pages than the per-request calls a tick makes.
