@@ -244,6 +244,55 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
                 self.assertIn(token, head)
 
 
+class TestPartObservedTitle(_ObservationProjectorTestBase):
+    """FIX-15: ``[o]`` for a window-expired record whose stored ``took_data`` is True, ``[X]`` otherwise."""
+
+    START = datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc)
+    END = datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc)
+
+    def _title(self, record: ObservationRecord) -> str:
+        facility = op.facility_for(record)
+        stage = op.stage_for(record, facility)
+        token = op.telescope_token(record, stage, 'MUSCAT')
+        return op.title_for(record, stage, token, record.target.name, facility)
+
+    def test_an_expired_record_whose_block_took_data_is_part_observed(self) -> None:
+        record = self._make_record(
+            'po-took-data',
+            status='WINDOW_EXPIRED',
+            scheduled_start=self.START,
+            scheduled_end=self.END,
+            extra_params={'took_data': True},
+        )
+        self.assertTrue(self._title(record).startswith('[o] '))
+        fields, _stage = op.event_fields_for(record, op.facility_for(record))
+        self.assertTrue(fields['title'].startswith('[o] '))
+
+    def test_an_expired_record_holding_a_leftover_pending_block_keeps_x(self) -> None:
+        record = self._make_record(
+            'po-leftover-pending',
+            status='WINDOW_EXPIRED',
+            scheduled_start=self.START,
+            scheduled_end=self.END,
+            extra_params={'took_data': False},
+        )
+        self.assertTrue(self._title(record).startswith('[X] '))
+
+    def test_an_expired_record_never_scheduled_keeps_x(self) -> None:
+        record = self._make_record('po-never-scheduled', status='WINDOW_EXPIRED')
+        self.assertTrue(self._title(record).startswith('[X] '))
+
+    def test_an_expired_record_with_no_took_data_key_keeps_x(self) -> None:
+        record = self._make_record(
+            'po-no-key', status='WINDOW_EXPIRED', scheduled_start=self.START, scheduled_end=self.END
+        )
+        self.assertTrue(self._title(record).startswith('[X] '))
+
+    def test_took_data_on_a_non_expired_record_changes_nothing(self) -> None:
+        record = self._make_record('po-cancelled', status='CANCELED', extra_params={'took_data': True})
+        self.assertTrue(self._title(record).startswith('[C] '))
+
+
 class TestEventFieldsFor(_ObservationProjectorTestBase):
     """event_fields_for(): the D-10..D-13 span/marker rules for every stage."""
 

@@ -167,8 +167,8 @@ class TestBuildTallyCacheKey(TestCase):
     def test_keys_carry_the_counting_rule_version(self):
         """F13 (quick task 261006-nga): both keys carry a counting-rule version so a zero
         tally cached under the old rule is never served after the update."""
-        self.assertEqual(build_tally_cache_key(7, None), 'campaign_tally:v2:7:none:0:0')
-        self.assertEqual(build_rollup_cache_key(7, None), 'campaign_rollup:v2:7:none')
+        self.assertEqual(build_tally_cache_key(7, None), 'campaign_tally:v3:7:none:0:0')
+        self.assertEqual(build_rollup_cache_key(7, None), 'campaign_rollup:v3:7:none')
 
 
 class TestLinkCountsForRuns(CampaignTallyTestBase):
@@ -300,6 +300,20 @@ class TestNightCountsForRun(CampaignTallyTestBase):
             )
         counts = night_counts_for_run(run)
         # All three land on the same night -- de-duplicated to one failed night.
+        self.assertEqual(counts, {'nights_observed': 0, 'nights_scheduled': 0, 'nights_failed': 1})
+
+    def test_an_expired_record_that_took_data_counts_in_the_failed_night_set(self):
+        """FIX-15 / UI-SPEC F5: a part-observed night counts in the existing expired-or-failed set."""
+        run = self._make_run()
+        self._link_record(
+            run,
+            status='WINDOW_EXPIRED',
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            parameters={'took_data': True},
+        )
+        self.assertIn(status_vocabulary.DisplayState.PART_OBSERVED, campaign_tally._NIGHT_CLAIMING_STATES)
+        counts = night_counts_for_run(run)
         self.assertEqual(counts, {'nights_observed': 0, 'nights_scheduled': 0, 'nights_failed': 1})
 
     def test_queued_record_with_no_block_contributes_to_no_night_set(self):

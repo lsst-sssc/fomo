@@ -484,6 +484,9 @@ class TestProjectorMarkerRings(TestCase):
         self.assertEqual(status_border_css('[C] x'), TERMINAL_BOX_SHADOW)
         self.assertEqual(status_border_css('[F] x'), TERMINAL_BOX_SHADOW)
         self.assertEqual(status_border_css('[W] x'), TERMINAL_BOX_SHADOW)
+        # FIX-15: a part-observed chip takes the same terminal ring; the upper-case observed marker takes none.
+        self.assertEqual(status_border_css('[o] COJ-2m0 65803'), TERMINAL_BOX_SHADOW)
+        self.assertEqual(status_border_css('[O] COJ-2m0 65803'), '')
         self.assertEqual(status_border_css('[UNVERIFIED] x'), '')
         self.assertEqual(status_border_css('bare title'), '')
 
@@ -493,11 +496,11 @@ class TestObservationStatusLegend(TestCase):
     marker vocabulary (read from status_vocabulary.LEGEND, Phase 37 STATUS-01/02) to
     calendar.html."""
 
-    def test_returns_nine_entries_covering_every_marker(self):
+    def test_returns_ten_entries_covering_every_marker(self):
         legend = observation_status_legend()
-        self.assertEqual(len(legend), 9)
+        self.assertEqual(len(legend), 10)
         markers = [entry['marker'] for entry in legend]
-        self.assertEqual(markers, ['[Q]', '[S]', '[O]', '[X]', '[C]', '[F]', '[W]', '[?]', '[U]'])
+        self.assertEqual(markers, ['[Q]', '[S]', '[O]', '[X]', '[o]', '[C]', '[F]', '[W]', '[?]', '[U]'])
 
     def test_every_entry_has_a_non_empty_label(self):
         for entry in observation_status_legend():

@@ -115,9 +115,30 @@ class TestModuleDocstringInvariants(TestCase):
 class TestVocabularyStructure(TestCase):
     """STATUS-01/D-01..D-04: the shape of the one shared vocabulary."""
 
-    def test_legend_has_nine_entries_in_fixed_order(self) -> None:
+    def test_legend_has_ten_entries_in_fixed_order(self) -> None:
         markers = [entry['marker'] for entry in status_vocabulary.LEGEND]
-        self.assertEqual(markers, ['[Q]', '[S]', '[O]', '[X]', '[C]', '[F]', '[W]', '[?]', '[U]'])
+        self.assertEqual(markers, ['[Q]', '[S]', '[O]', '[X]', '[o]', '[C]', '[F]', '[W]', '[?]', '[U]'])
+
+    def test_part_observed_legend_entry_follows_window_expired_and_is_not_filterable(self) -> None:
+        """FIX-15 / UI-SPEC Surface 6: ``[o] Part observed`` sits right after ``[X] Window expired``."""
+        legend = list(status_vocabulary.LEGEND)
+        labels = [f'{entry["marker"]} {entry["label"]}' for entry in legend]
+        index = labels.index('[o] Part observed')
+        self.assertEqual(labels[index - 1], '[X] Window expired')
+        self.assertFalse(legend[index]['filterable'])
+        self.assertEqual([entry['marker'] for entry in legend if entry['filterable']], ['[U]'])
+
+    def test_display_state_docstring_says_ten_states(self) -> None:
+        self.assertIn('ten', status_vocabulary.DisplayState.__doc__)
+
+    def test_part_observed_marker_is_case_sensitive_against_observed(self) -> None:
+        DisplayState = status_vocabulary.DisplayState
+        self.assertEqual(status_vocabulary.state_for_title('[o] NTT EFOSC2'), DisplayState.PART_OBSERVED)
+        self.assertEqual(status_vocabulary.state_for_title('[O] NTT EFOSC2'), DisplayState.OBSERVED)
+
+    def test_part_observed_takes_the_terminal_ring(self) -> None:
+        self.assertIn(status_vocabulary.DisplayState.PART_OBSERVED, status_vocabulary.RING_TERMINAL_STATES)
+        self.assertNotIn(status_vocabulary.DisplayState.PART_OBSERVED, status_vocabulary.RING_QUEUED_STATES)
 
     def test_scheduled_label_is_literally_scheduled(self) -> None:
         self.assertEqual(status_vocabulary.LABEL[status_vocabulary.DisplayState.SCHEDULED], 'Scheduled')
@@ -280,4 +301,34 @@ class TestFacilityAwareClassifier(TestCase):
 
         facility = _StubFacility('LCO', {'CANCELED'}, {'CANCELED'})
         record = MagicMock(scheduled_start=None, scheduled_end=None, status='CANCELED')
+        self.assertEqual(classify_record(record, facility), DisplayState.CANCELLED)
+
+    def test_classify_record_part_observed_for_an_expired_record_that_took_data(self) -> None:
+        """FIX-15: only ``parameters['took_data'] is True`` on a WINDOW_EXPIRED record reads PART_OBSERVED."""
+        from unittest.mock import MagicMock
+
+        from solsys_code.status_vocabulary import DisplayState, classify_record
+
+        facility = _StubFacility('LCO', {'COMPLETED', 'WINDOW_EXPIRED'}, {'WINDOW_EXPIRED'})
+        cases = (
+            ('took_data True', {'took_data': True}, DisplayState.PART_OBSERVED),
+            ('took_data False', {'took_data': False}, DisplayState.WINDOW_EXPIRED),
+            ('took_data missing', {}, DisplayState.WINDOW_EXPIRED),
+            ('took_data truthy non-bool', {'took_data': 'yes'}, DisplayState.WINDOW_EXPIRED),
+            ('parameters not a dict', 'not-a-dict', DisplayState.WINDOW_EXPIRED),
+        )
+        for label, parameters, expected in cases:
+            with self.subTest(label):
+                record = MagicMock(
+                    scheduled_start='a', scheduled_end='b', status='WINDOW_EXPIRED', parameters=parameters
+                )
+                self.assertEqual(classify_record(record, facility), expected)
+
+    def test_classify_record_ignores_took_data_on_any_other_status(self) -> None:
+        from unittest.mock import MagicMock
+
+        from solsys_code.status_vocabulary import DisplayState, classify_record
+
+        facility = _StubFacility('LCO', {'COMPLETED', 'CANCELED'}, {'CANCELED'})
+        record = MagicMock(scheduled_start='a', scheduled_end='b', status='CANCELED', parameters={'took_data': True})
         self.assertEqual(classify_record(record, facility), DisplayState.CANCELLED)

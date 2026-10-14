@@ -8,6 +8,10 @@ to each other by convention: ``observation_projector.py``'s ``_STAGE_MARKER``/
 marker, a label, a legend entry or a terminal-state classification is defined; every other
 module reads from it and holds no marker table of its own.
 
+There are ten display states. The tenth, ``PART_OBSERVED`` (``[o]`` Part observed, FIX-15), is a
+window-expired request one of whose blocks took data; it is read from the ``took_data`` value the
+projector sweep's one-time portal lookup stores on the record, never from a live lookup here.
+
 TALLY-03 invariant: nothing in this module, and nothing that reads from it, ever writes
 ``CampaignRun.run_status``. That field stays a staff decision made only through the
 existing approval-queue/decision views -- this module only classifies and labels state that
@@ -44,7 +48,7 @@ class OCSState:
 
 
 class DisplayState:
-    """The nine calendar-visible display states (D-01/D-04)."""
+    """The ten calendar-visible display states (D-01/D-04; PART_OBSERVED added by FIX-15)."""
 
     QUEUED = 'QUEUED'
     SCHEDULED = 'SCHEDULED'
@@ -103,6 +107,8 @@ LEGEND: tuple[dict[str, Any], ...] = tuple(
         DisplayState.SCHEDULED,
         DisplayState.OBSERVED,
         DisplayState.WINDOW_EXPIRED,
+        # FIX-15 / UI-SPEC Surface 6: Part observed sits immediately after Window expired.
+        DisplayState.PART_OBSERVED,
         DisplayState.CANCELLED,
         DisplayState.FAILED,
         DisplayState.WEATHERED,
@@ -148,10 +154,12 @@ RUN_STATUS_MARKER: dict[str, str] = {
 
 # status_border_css()'s two ring buckets. SCHEDULED, OBSERVED and UNUSED are in neither
 # bucket -- D-13 forbids a ring for UNUSED (it is a chip style + text token, never a ring).
+# PART_OBSERVED (FIX-15) is a window-expired request, so it takes the same terminal ring.
 RING_QUEUED_STATES: frozenset[str] = frozenset({DisplayState.QUEUED})
 RING_TERMINAL_STATES: frozenset[str] = frozenset(
     {
         DisplayState.WINDOW_EXPIRED,
+        DisplayState.PART_OBSERVED,
         DisplayState.CANCELLED,
         DisplayState.FAILED,
         DisplayState.WEATHERED,
@@ -274,16 +282,17 @@ def classify_record(record: Any, facility: Any) -> str:
     """Classify an ObservationRecord's lifecycle stage into a DisplayState (D-05).
 
     Makes no network call and never raises for messy record data: a half-set
-    ``scheduled_start``/``scheduled_end`` pair is ``INCONSISTENT``; a status in the
-    facility's failed set maps through the OCS-state keys to
-    ``WINDOW_EXPIRED``/``CANCELLED``/``FAILED`` (``FAILED`` is the fallback for an
-    unrecognised failure state); a status in ``observed_states_for(facility)`` is
+    ``scheduled_start``/``scheduled_end`` pair is ``INCONSISTENT``; a ``WINDOW_EXPIRED``
+    record whose stored ``parameters['took_data']`` is True is ``PART_OBSERVED`` (FIX-15,
+    :func:`is_part_observed`); any other status in the facility's failed set maps through
+    the OCS-state keys to ``WINDOW_EXPIRED``/``CANCELLED``/``FAILED`` (``FAILED`` is the
+    fallback for an unrecognised failure state); a status in ``observed_states_for(facility)`` is
     ``OBSERVED``; a record with both schedule fields set is ``SCHEDULED``; anything else is
     ``QUEUED``.
 
     Args:
         record: the ObservationRecord being classified (reads ``scheduled_start``,
-            ``scheduled_end`` and ``status``).
+            ``scheduled_end``, ``status`` and, for a window-expired record, ``parameters``).
         facility: the record's facility instance.
 
     Returns:
@@ -296,6 +305,8 @@ def classify_record(record: Any, facility: Any) -> str:
     has_block = has_start and has_end
     failed = failed_states_for(facility)
     if record.status in failed:
+        if is_part_observed(record):
+            return DisplayState.PART_OBSERVED
         return _FAILURE_STATE_BY_OCS_STATE.get(record.status, DisplayState.FAILED)
     if record.status in observed_states_for(facility):
         return DisplayState.OBSERVED

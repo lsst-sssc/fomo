@@ -58,17 +58,21 @@ _NO_RECORDS_VERSION_TOKEN = 'none'
 # unversioned form: a class-wide run's night counts changed from zero to real values, and the
 # shared file-based cache would otherwise keep serving the old zeros for up to
 # TALLY_CACHE_TTL_SECONDS. Bump it again whenever the cached counting rule changes.
-TALLY_CACHE_KEY_VERSION = 'v2'
+# FIX-15 (Phase 41.1) bumped it to v3: a window-expired record that took data is now PART_OBSERVED and
+# claims a night in the failed set, so a cached v2 tally would undercount nights_failed.
+TALLY_CACHE_KEY_VERSION = 'v3'
 
 # D-11: the three per-run night-state buckets a linked record's classification maps onto.
 # OBSERVED/SCHEDULED each get their own set; the three failure-family states share one
 # "failed" set. QUEUED and INCONSISTENT are deliberately absent -- they contribute to no
-# night set at all.
+# night set at all. PART_OBSERVED (FIX-15, a window-expired request one of whose blocks took
+# data) counts in the failed set too (41.1-UI-SPEC F5: no fifth Progress segment).
 _NIGHT_CLAIMING_STATES = frozenset(
     {
         DisplayState.OBSERVED,
         DisplayState.SCHEDULED,
         DisplayState.WINDOW_EXPIRED,
+        DisplayState.PART_OBSERVED,
         DisplayState.CANCELLED,
         DisplayState.FAILED,
     }
@@ -315,6 +319,7 @@ def night_counts_for_run(run: CampaignRun) -> dict[str, int]:
         elif state == DisplayState.SCHEDULED:
             scheduled_nights.add(night)
         else:
+            # WINDOW_EXPIRED, PART_OBSERVED (FIX-15), CANCELLED or FAILED.
             failed_nights.add(night)
 
     logger.debug(

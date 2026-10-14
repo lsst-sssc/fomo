@@ -11,6 +11,8 @@ from solsys_code.observation_blocks import (
     BlockState,
     FomoLCOFacility,
     FomoSOARFacility,
+    _block_took_data,
+    block_took_data,
     is_request_finished,
     select_schedule_block,
 )
@@ -145,6 +147,62 @@ def portal_side_effect(request_states, blocks_by_request):
     return _make_request
 
 
+def _blocks_that_took_no_data():
+    """Every block shape whose configurations report no usable ``time_completed`` above zero (WR-04)."""
+    cases = {
+        'bare FAILED block': _block(BlockState.FAILED),
+        'time_completed 0': failed_block(0),
+        'time_completed 0.0': failed_block(0.0),
+        'time_completed negative': failed_block(-1.0),
+        'time_completed None': failed_block(None),
+        'time_completed numeric string': failed_block('18060.0'),
+        'time_completed bool': failed_block(True),
+        'time_completed NaN': failed_block(float('nan')),
+    }
+    for status_value in (None, 'missing', [5.0]):
+        block = failed_block(5.0)
+        if status_value == 'missing':
+            del block['configuration_statuses'][0]['summary']
+        else:
+            block['configuration_statuses'][0]['summary'] = status_value
+        cases[f'summary {status_value!r}'] = block
+    no_time = failed_block(5.0)
+    del no_time['configuration_statuses'][0]['summary']['time_completed']
+    cases['time_completed missing'] = no_time
+    for value in (None, {'summary': {'time_completed': 5.0}}, ['junk', None, 3]):
+        block = failed_block(5.0)
+        block['configuration_statuses'] = value
+        cases[f'configuration_statuses {value!r}'] = block
+    return cases
+
+
+class TestBlockTookData(SimpleTestCase):
+    """FIX-15: ``block_took_data`` is the public name of the took-data test the block-choice rule uses, and the
+    projector sweep's took-data lookup reads it too."""
+
+    def test_the_private_name_is_an_alias_of_the_public_helper(self):
+        self.assertIs(_block_took_data, block_took_data)
+
+    def test_a_block_with_no_usable_time_completed_took_no_data(self):
+        for label, block in _blocks_that_took_no_data().items():
+            with self.subTest(label):
+                self.assertIs(block_took_data(block), False)
+
+    def test_each_real_failed_block_took_data(self):
+        for request_id, block in REAL_FAILED_BLOCKS.items():
+            with self.subTest(request_id):
+                self.assertIs(block_took_data(block), True)
+
+    def test_any_configuration_that_completed_time_is_enough(self):
+        block = failed_block(0.0)
+        block['configuration_statuses'].append({'state': 'FAILED', 'summary': {'time_completed': 120.0}})
+        self.assertIs(block_took_data(block), True)
+        self.assertIs(block_took_data(failed_block(30)), True)
+
+    def test_a_pending_block_with_no_configuration_statuses_took_no_data(self):
+        self.assertIs(block_took_data(_block(BlockState.PENDING)), False)
+
+
 class TestSelectScheduleBlock(SimpleTestCase):
     def test_empty_and_non_list_give_none(self):
         self.assertIsNone(select_schedule_block([]))
@@ -158,31 +216,7 @@ class TestSelectScheduleBlock(SimpleTestCase):
 
     def test_failed_block_without_time_completed_gives_none(self):
         """WR-04: a FAILED block counts only when it took data; every unusable value reads as no data."""
-        cases = {
-            'bare FAILED block': _block(BlockState.FAILED),
-            'time_completed 0': failed_block(0),
-            'time_completed 0.0': failed_block(0.0),
-            'time_completed negative': failed_block(-1.0),
-            'time_completed None': failed_block(None),
-            'time_completed numeric string': failed_block('18060.0'),
-            'time_completed bool': failed_block(True),
-            'time_completed NaN': failed_block(float('nan')),
-        }
-        for status_value in (None, 'missing', [5.0]):
-            block = failed_block(5.0)
-            if status_value == 'missing':
-                del block['configuration_statuses'][0]['summary']
-            else:
-                block['configuration_statuses'][0]['summary'] = status_value
-            cases[f'summary {status_value!r}'] = block
-        no_time = failed_block(5.0)
-        del no_time['configuration_statuses'][0]['summary']['time_completed']
-        cases['time_completed missing'] = no_time
-        for value in (None, {'summary': {'time_completed': 5.0}}, ['junk', None, 3]):
-            block = failed_block(5.0)
-            block['configuration_statuses'] = value
-            cases[f'configuration_statuses {value!r}'] = block
-        for label, block in cases.items():
+        for label, block in _blocks_that_took_no_data().items():
             with self.subTest(label):
                 self.assertIsNone(select_schedule_block([block]))
 
