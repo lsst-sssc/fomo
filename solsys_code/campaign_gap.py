@@ -57,23 +57,25 @@ _EXCLUDED_RUN_STATUSES = frozenset(
 _CLAIMING_DISPLAY_STATES = frozenset({DisplayState.OBSERVED, DisplayState.SCHEDULED})
 
 
-def clamp_date_range(today: date, requested_end: date | None) -> tuple[date, date]:
+def clamp_date_range(start: date, requested_end: date | None) -> tuple[date, date]:
     """Enforce D-11's 90-day default / 180-day max span, independent of client input.
 
+    The range starts at the requested start (FIX-09, D-09), which may be any date, past or
+    future; the span rules are anchored on that start, so no start date widens the window.
+
     Args:
-        today: the local "today" the range starts from (always the start of the range).
+        start: the first night of the range (the form's start date, or today when none is given).
         requested_end: a client-supplied end date, or None to use the 90-day default.
 
     Returns:
-        tuple[date, date]: (start, end), where start is always `today` and end is never
-            later than `today + MAX_WINDOW_DAYS` days, regardless of `requested_end`.
+        tuple[date, date]: (start, end), where end is never earlier than `start` and never
+            later than `start + MAX_WINDOW_DAYS` days, regardless of `requested_end`.
     """
-    start = today
     default_end = start + timedelta(days=DEFAULT_WINDOW_DAYS)
     max_end = start + timedelta(days=MAX_WINDOW_DAYS)
     if requested_end is None:
         return start, default_end
-    # WR-02: also floor at `start` -- otherwise a past `requested_end` (e.g. a client
+    # WR-02: also floor at `start` -- otherwise an end before the start (e.g. a client
     # submitting end_date=2020-01-01) produces end < start, an empty range, and a
     # misleading "no gaps found" instead of reflecting that nothing was actually searched.
     return start, max(start, min(requested_end, max_end))

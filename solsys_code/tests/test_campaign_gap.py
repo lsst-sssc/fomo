@@ -64,6 +64,10 @@ class TestClampDateRange(TestCase):
         self.assertEqual(start, today)
         self.assertEqual(end, today + timedelta(days=30))
 
+    def test_past_start_anchors_the_default_window(self):
+        """FIX-09 (D-09): the window starts at the requested start, which may be in the past."""
+        self.assertEqual(clamp_date_range(date(2026, 7, 1), None), (date(2026, 7, 1), date(2026, 9, 29)))
+
 
 class TestBuildGapCacheKey(TestCase):
     """D-10: cache key includes all four dimensions; null target encoded as 'none'."""
@@ -831,6 +835,22 @@ class TestGapAnalysisView(TestCase):
         mocked_gap.assert_called_once()
         called_target = mocked_gap.call_args[0][1]
         self.assertEqual(called_target, self.target)
+
+    def test_past_window_is_analysed_and_named(self):
+        """FIX-09 (D-09): a past start date anchors the window, and the page names the window analysed."""
+        gap_url = reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk})
+        fixed_result = {'gap_dates': [], 'claimed_dates': [], 'computed_at': 'sentinel'}
+        params = {'site': self.site.pk, 'start_date': '2026-07-01', 'end_date': '2026-07-31'}
+        with mock.patch('solsys_code.campaign_views.get_or_compute_gap', return_value=fixed_result) as mocked_gap:
+            response = self.client.get(gap_url, params)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['start'], date(2026, 7, 1))
+        self.assertEqual(response.context['end'], date(2026, 7, 31))
+        called_args = mocked_gap.call_args[0]
+        self.assertEqual((called_args[3], called_args[4]), (date(2026, 7, 1), date(2026, 7, 31)))
+        self.assertContains(response, 'Window analysed: 2026-07-01 to 2026-07-31')
+        self.assertContains(response, 'Last computed: sentinel UTC')
 
     def test_pending_narrowing_alert_shown_for_unnarrowed_space_run(self):
         """D-09: an un-narrowed space-mission run's page shows the distinct

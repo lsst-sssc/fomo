@@ -6,6 +6,8 @@ wrongly force it required, contradicting D-05 ("everything except `campaign` is 
 Explicit `required=False` on every non-`campaign` field sidesteps this entirely.
 """
 
+from datetime import date
+
 from crispy_forms.bootstrap import FormActions
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import HTML, Div, Fieldset, Layout, Submit
@@ -156,7 +158,19 @@ class CampaignGapAnalysisForm(forms.Form):
 
     target = forms.ModelChoiceField(queryset=Target.objects.none(), required=False, label='Target')
     site = forms.ModelChoiceField(queryset=Observatory.objects.none(), required=True, label='Site')
-    end_date = forms.DateField(required=False, label='End date (optional)')
+    # FIX-09 (D-09): any start date, past or future; `initial=date.today` is the callable, so the
+    # unbound form is pre-filled with the date of each request, not the date the module was imported.
+    start_date = forms.DateField(
+        required=False,
+        label='Start date (optional)',
+        initial=date.today,
+        help_text='YYYY-MM-DD. Defaults to today. A past date analyses a window that has already happened.',
+    )
+    end_date = forms.DateField(
+        required=False,
+        label='End date (optional)',
+        help_text='YYYY-MM-DD. Defaults to 90 days after the start date; at most 180 days after it.',
+    )
 
     def __init__(self, *args, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -172,6 +186,7 @@ class CampaignGapAnalysisForm(forms.Form):
         self.helper.layout = Layout(
             'target',
             'site',
+            'start_date',
             'end_date',
             FormActions(Submit('submit', 'Update Results')),
         )

@@ -26,6 +26,7 @@
 </div>
 
 {% if result %}
+<p class="mb-2"><small class="text-muted">Window analysed: {{ start|date:'Y-m-d' }} to {{ end|date:'Y-m-d' }}</small></p>
 <p class="mb-2"><small class="text-muted">Last computed: {{ result.computed_at }} UTC</small></p>
 
 {% if result.gap_dates %}

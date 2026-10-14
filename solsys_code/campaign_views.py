@@ -1145,8 +1145,12 @@ class CampaignGapAnalysisView(TemplateView):
         # form's own errors instead of silently substituting the 90-day default window.
         if not form.is_valid():
             return self.render_to_response(context, status=400)
+        # FIX-09 (D-09): the window starts at the chosen start date (any date, past or future);
+        # a bound GET without one (an old bookmark) starts today. The 90/180-day rules are
+        # anchored on that start inside `clamp_date_range`, so no start widens the window.
+        requested_start = form.cleaned_data.get('start_date') or date.today()
         requested_end = form.cleaned_data.get('end_date')
-        start, end = clamp_date_range(date.today(), requested_end)
+        start, end = clamp_date_range(requested_start, requested_end)
 
         result = get_or_compute_gap(campaign, target, site, start, end)
         context.update({'target': target, 'site': site, 'start': start, 'end': end, 'result': result})
