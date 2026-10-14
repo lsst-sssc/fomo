@@ -1152,20 +1152,29 @@ it runs. If the correction moves the run into the other family -- for
 example, setting a ``telescope_class`` on a run that previously had a
 resolved site, or correcting a run's ``site`` to a satellite site -- the
 next reconcile (either a full ``reconcile_campaign_runs`` sweep, or the
-run's own next staff-action reconcile) automatically detaches the old
-family's events from the run rather than leaving them on the calendar
-looking like a live commitment forever -- unless a staff member has
-already confirmed one of those events to this run, in which case the
-sweep leaves it alone entirely (see ``detach_declined`` below): a human
-decision always outranks an automated sweep. Detaching, not deleting: the
-old events stay on the calendar but return to the attribution page's
-worklist (``campaigns:attribution``, see "How do I attribute existing
-calendar events and observation records to a run?" above), where a staff
-member can re-confirm them. Re-confirming a released entry is a permanent
-decision -- once a person has confirmed it, no later automated sweep
-releases it again. The correction itself does not trigger the detach -- it
-happens on the *next* reconcile, same as any other calendar-visibility
-change only renders correctly once a sweep runs afterward.
+run's own next staff-action reconcile) automatically deletes the run's own
+leftover entries from the old family rather than leaving them on the
+calendar looking like a live commitment forever, and counts them under
+``legacy_deleted``. That covers both directions: a run moved into the
+whole-window form loses its old per-night entries, and a run moved back to
+per-night entries -- for example, clearing the ``telescope_class`` of a run
+that has a resolved site -- loses its own whole-window ``RUN:{pk}`` entry.
+Two exceptions, both because a person's decision always outranks an
+automated sweep: an entry a staff member has already confirmed to this run
+is kept and counted under ``detach_declined`` (see below), and an entry a
+staff member has attributed to a *different* run is left alone and counted
+under ``blocked``. Deleting, not detaching: before Phase 41.1 (FIX-02) a
+run's old whole-window entry was detached instead -- it stayed on the
+calendar and went back into the attribution page's worklist
+(``campaigns:attribution``), where it was offered to the same run again at
+HIGH band even though it marked nothing that would happen. The sweep no
+longer puts anything into that worklist. If you want to keep an old entry,
+confirm it to the run on the attribution page *before* the next reconcile.
+The correction itself does not trigger the delete -- it happens on the
+*next* reconcile, same as any other calendar-visibility change only
+renders correctly once a sweep runs afterward; run
+``reconcile_campaign_runs --dry-run`` first and its ``would_delete_legacy``
+count shows what the real sweep will delete.
 
 **The cost:** if a ``web`` run's source really is wrong, correcting it now
 needs a shell or a data migration. This is the same restriction the CSV
@@ -1538,8 +1547,8 @@ The final summary line reports these counters -- ``would_create``/
 counters -- ``would_retire``/``retired``, ``would_rekey``/``rekeyed`` and
 ``would_delete_legacy``/``legacy_deleted``::
 
-   Done (dry run). runs: 19, would_create: 0, would_update: 0, would_leave_unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, would_detach: 1, detach_declined: 0, remint_declined: 0, would_retire: 0, would_rekey: 0, would_delete_legacy: 0
-   Done. runs: 19, created: 0, updated: 0, unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, detached: 1, detach_declined: 0, remint_declined: 0, retired: 0, rekeyed: 0, legacy_deleted: 0
+   Done (dry run). runs: 19, would_create: 0, would_update: 0, would_leave_unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, would_detach: 0, detach_declined: 0, remint_declined: 0, would_retire: 0, would_rekey: 0, would_delete_legacy: 1
+   Done. runs: 19, created: 0, updated: 0, unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, detached: 0, detach_declined: 0, remint_declined: 0, retired: 0, rekeyed: 0, legacy_deleted: 1
 
 ``retired`` counts an allocation night removed from the calendar for any of
 five reasons (35-REVIEW.md NF-07): (1) a run's linked ``ObservationRecord``
@@ -1623,8 +1632,9 @@ the ongoing per-run takeover every reconcile performs for a run that still
 dispatches per-night.
 
 ``legacy_deleted`` counts one-time churn from a run's dispatch changing --
-never per-sweep, always zero again on the next reconcile of the same run --
-covering three distinct origins (35-REVIEW.md NF-07): (1) a run with a queue
+one per deleted calendar event, never per-sweep, always zero again on the
+next reconcile of the same run -- covering four distinct origins
+(35-REVIEW.md NF-07; FIX-02, Phase 41.1): (1) a run with a queue
 source (``lco_queue``/``soar_queue``/``gemini_queue``/``eso_queue``) leaves
 behind leftover per-night ``RUN:{pk}:{date}`` events from before that
 dispatch rule applied; (2) a run re-classified (a ``telescope_class``/
@@ -1634,39 +1644,47 @@ nights behind, with no other code path left to reach them
 (35-REVIEW.md CR-02) -- not a queue source at all; and (3), after this
 change (35-REVIEW.md NF-01), a leftover per-night row in either family with
 no ``CalendarEventMeta`` companion row at all, or one whose ``run`` is
-unset, is deleted here too rather than left unreachable. The sibling claim
-"this run now keeps a single whole-window entry" applies ONLY when the run
-is actually container-dispatched after the reconcile that reported the
-count (origins (1) and (2) above): a run that still dispatches per-night
-(origin (3), or a night re-minted under reason (2) above) can report a
-non-zero ``legacy_deleted`` while continuing to keep many entries, not one.
+unset, is deleted here too rather than left unreachable; and (4), since
+Phase 41.1 (FIX-02), a run re-classified the other way -- from the
+whole-window form back to per-night entries -- loses its own whole-window
+``RUN:{pk}`` entry, which used to be detached into the attribution queue
+instead (see the re-classification note in "Can I correct a run's
+source?" above). A stale entry a staff member confirmed is never deleted
+(``detach_declined``), and one attributed to a different run is left alone
+(``blocked``); each stale ``RUN:`` entry lands in exactly one of those
+three counters. Because the origins point in both directions, the per-run
+line that accompanies this counter does not claim which form the run now
+keeps::
+
+   Run pk=12: 1 leftover calendar event(s) deleted -- left over from a calendar form this run no longer uses (it changed between one entry per night and a single whole-window entry)
 
 ``skipped_nights`` counts classical nights whose calendar entry already
 comes from another writer attributed to that run -- so
 ``created: 0, updated: 0`` alongside a non-zero ``skipped_nights`` means
 "this run's nights are covered elsewhere", not "already converged" (those
-read identically without this counter). ``detached`` counts entries the
-reconciler released back into the attribution queue, for either of two
-reasons: a night superseded by another attributed entry (the skip rule
-below), or events left over from a key family a run no longer belongs to
-after a ``telescope_class``/``site`` correction (see the re-classification
-note above). ``--dry-run``'s ``would_detach`` reports the same number a
-real sweep would detach -- the count is a pure read, so there is nothing
-stopping the preview from showing it.
+read identically without this counter). ``detached`` counted entries the
+reconciler released back into the attribution queue. It is always ``0``
+since Phase 41.1 (FIX-02): the last thing it counted, a re-classified run's
+own leftover whole-window entry, is now deleted and counted under
+``legacy_deleted`` instead (see the re-classification note in "Can I
+correct a run's source?" above). ``detached`` and ``--dry-run``'s
+``would_detach`` stay in the summary line so anything that reads it keeps
+working; a non-zero value there now means something is wrong.
 
 ``detach_declined`` counts declines caused ONLY by a human confirmation --
 ``confirmed_by`` on a night's companion row -- because a person's decision
 always outranks an automated sweep, and this counter exists so that fact
-is reported rather than left to look identical to "nothing to release".
+is reported rather than left to look identical to "nothing to delete".
 Two causes, both confirmation-caused:
 
-The first is a companion row the sweep did not RELEASE: a
+The first is a leftover entry the sweep did not DELETE: a
 ``telescope_class``/``site`` correction moved the run out of the
-calendar-event family that row belongs to, but a staff member had already
-confirmed that row's attribution, so it is left alone rather than detached
-back into the attribution queue (see "What happens to an already-reconciled
-run's calendar events when you correct its ``telescope_class`` or ``site``"
-above).
+calendar-event family that entry belongs to -- including a run's own
+whole-window entry after the run went back to per-night entries (FIX-02,
+Phase 41.1) -- but a staff member had already confirmed that entry's
+attribution, so it is kept on the calendar rather than deleted (see "What
+happens to an already-reconciled run's calendar events when you correct its
+``telescope_class`` or ``site``" above).
 
 The second, new this round: an allocation night the sweep did not DELETE
 when a linked ``ObservationRecord`` would otherwise have retired it (see
@@ -1680,8 +1698,10 @@ companion row and re-runs the sweep -- clearing it lets the retirement
 proceed on the next sweep, and the duplicate resolves down to the
 observation's entry alone.
 
-For a declined attribution release, there is nothing for an operator to
-do: it is a report that a human decision was respected. For a declined
+For a declined delete of a leftover entry, there is nothing for an operator
+to do: it is a report that a human decision was respected. If you do want
+the entry gone, press Undo on its confirmed row on the attribution page and
+re-run the sweep. For a declined
 retirement, there is a remedy if the duplicate is unwanted: clear the
 confirmation on that night's companion row in the Django admin and re-run
 the sweep, or leave it as is and accept the duplicate.
@@ -1755,11 +1775,12 @@ unverified companion row that the sweep will not correct on its own --
 see ``remint_declined`` above for the remedy.
 
 A per-run line accompanies each non-zero counter: a skipped-night line on
-stdout (normal, expected convergence, not a failure); a detached line on
-stderr alongside the existing ``blocked`` line, naming the run and stating
-that entries were released back into the attribution queue; and, when a
-confirmed row was left alone, a declined line on stderr naming the run and
-the count.
+stdout (normal, expected convergence, not a failure); a leftover-entries
+line on stdout for ``legacy_deleted`` (quoted above); the ``blocked`` line
+on stderr; and, when a confirmed row was left alone, a declined line on
+stderr naming the run and the count. A detached line ("released back into
+the attribution queue") can no longer appear, since ``detached`` is always
+``0`` (FIX-02, Phase 41.1).
 
 A run that does not project onto the calendar at all is reported on stderr
 with one of these skip reasons, one line per run:
