@@ -511,10 +511,13 @@ counted, never fatal, and the already-created record is not rolled back.
 
 The final summary line reports these counters::
 
-   Created: 4, already existed: 12, unmatched target: 1, no usable configuration: 0, created field targets: 1, status sync failed: 0, schedules rechecked: 0, blocks found: 0, system links: 10, links skipped: 0
+   Created: 4, already existed: 12, unmatched target: 1, no usable configuration: 0, created field targets: 1, status sync failed: 0, schedules rechecked: 0, blocks found: 0, system links: 10, links skipped: 0, links failed: 0
 
 Under ``--dry-run`` the two new fields read ``schedules would recheck: N,
-blocks found: n/a (dry-run)``.
+blocks found: n/a (dry-run)``. ``links skipped`` and ``links failed`` mean the
+same as for ``backfill_lco_observations`` (see "System links" in the next
+section). A request restricted to one site is created with that site stored as
+``request_site``, as described there.
 
 How do I backfill ObservationRecords without a campaign?
 ------------------------------------------------------------
@@ -539,7 +542,9 @@ situation is an easy mistake.
   three observed-site keys (``observed_site``, ``observed_telescope``,
   ``observed_enclosure``) that the projector sweep's one-time lookup stores
   in ``parameters`` are carried forward and never erased, so a re-run over
-  unchanged portal data reports the record ``unchanged``. A record already
+  unchanged portal data reports the record ``unchanged``. The ``took_data``
+  value the projector sweep stores for a record whose window expired with a
+  stored block is carried forward the same way, ``False`` included. A record already
   in a finished state, which the portal still reports in the same portal
   state, keeps its stored ``scheduled_start`` and ``scheduled_end`` while its
   status and parameters are still compared and refreshed; no per-request
@@ -643,9 +648,25 @@ links by itself" in the attribution section below). Each link prints one
 (``proposal + target + window`` or
 ``proposal unique within campaign + window``); a dry run prints ``Would system-link ...`` instead and writes
 nothing. A target the sweep adds to its own ``<proposal>_targets`` list
-counts as a campaign member from the next run. ``links skipped`` counts a
-record whose link check or link write failed; the failure is named on
-stderr by its error class only and never stops the sweep.
+counts as a campaign member from the next run. The summary line ends
+``system links: N, links skipped: N, links failed: N`` (``would link: N`` under
+``--dry-run``). ``links skipped`` counts a record whose link check raised, so
+it could not be judged (stderr line ``System link check failed for ...``);
+``links failed`` counts a record that matched a run but whose link write raised
+(stderr line ``Could not system-link ...``; always 0 under ``--dry-run``, which
+writes nothing). A record with no match is in neither count. Each failure is
+named on stderr by its error class only, never stops the sweep, and the record
+is offered again on the next sweep. In the unattended runner only a failed link
+write fails the discovery step (see "How do I run everything unattended?").
+
+**Site restriction.** A request restricted to one LCO site (its ``location``
+names a ``site`` as well as a ``telescope_class``) keeps that site code in its
+record's ``parameters`` as ``request_site``, so the record's calendar title can
+name the site before a block is placed. A request that names only a telescope
+class gets no ``request_site`` key, so a record swept before this change stays
+``unchanged``; a restricted record swept for the first time since is
+``updated`` once. The key is never ``site``, which the LCO submission form
+already uses in the same ``parameters`` for its own constraint.
 
 **Scheduled times.** Unlike the sibling command's post-create live status call,
 this command resolves each request's observed block from an embedded block list
@@ -800,13 +821,13 @@ proposal, without making a single network call beyond the initial
 
 The final summary line reports these counters. A real pass::
 
-   requestgroups seen: 6, created: 4, updated: 8, unchanged: 3, skipped: 1, targets created: 2, groups created: 1, groups reused: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: 0, target list: created 'LCO2026A-001_targets', targets added to list: 11, system links: 9, links skipped: 0
+   requestgroups seen: 6, created: 4, updated: 8, unchanged: 3, skipped: 1, targets created: 2, groups created: 1, groups reused: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: 0, target list: created 'LCO2026A-001_targets', targets added to list: 11, system links: 9, links skipped: 0, links failed: 0
 
 A ``--dry-run`` pass over the same proposal -- same counts, would-forms,
 and ``block lookups failed`` reported as not applicable since the live
 fallback lookup that would produce it is skipped entirely::
 
-   requestgroups seen: 6, would create: 4, would update: 8, unchanged: 3, skipped: 1, targets would create: 2, groups would create: 1, groups would reuse: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: n/a (dry-run), target list: would reuse 'LCO2026A-001_targets', targets would add to list: 11, would link: 9, links skipped: 0
+   requestgroups seen: 6, would create: 4, would update: 8, unchanged: 3, skipped: 1, targets would create: 2, groups would create: 1, groups would reuse: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: n/a (dry-run), target list: would reuse 'LCO2026A-001_targets', targets would add to list: 11, would link: 9, links skipped: 0, links failed: 0
 
 **Campaign-surface consequence.** A ``TargetList`` is also what FOMO's
 campaign surfaces treat as a campaign, so a backfill-created list shows up
@@ -2011,6 +2032,11 @@ this fixed order, in one process:
    sweeping every active ``WatchedProposal`` row (see "Adding a proposal
    to watch" below). It also system-links records that exactly match one
    approved run (see "What links by itself" in the attribution section).
+   Its summary reads ``swept: N, failed: M, linked: N, links skipped: N,
+   links failed: N``; the failing proposal codes follow ``failed: M`` in
+   parentheses when a sweep failed. Only a failed link write marks the step
+   failed (so the tick exits non-zero and the failure email goes out); a
+   skipped link check shows only in the counts and the log.
 4. **reconcile** -- the campaign reconciler sweep, the same logic
    ``reconcile_campaign_runs`` runs.
 5. **proposal_allocation** -- refreshes the time allocation of every
@@ -2414,7 +2440,10 @@ what any one step's own output looks like.
 
    Against your newly-watched proposal, a healthy dry run reports::
 
-      step discovery: ok | swept: 1, failed: 0
+      step discovery: ok | swept: 1, failed: 0, would link: 0, links skipped: 0, links failed: 0
+
+   A dry run says ``would link`` where a real tick says ``linked``, and its
+   ``links failed`` is always 0 because it writes nothing.
 
    An empty watch list reports a different line that is just as healthy::
 
@@ -2623,11 +2652,18 @@ Work through these in order:
    watch" above) -- start here before assuming anything is broken. If a
    row exists, its **Last sweep summary** column shows what its most recent
    sweep reported, success or failure. The summary now ends with
-   ``system links: N, links skipped: N`` -- how many records the sweep linked
-   to a run by itself, and how many link checks failed. Each link also
-   appears in the log as its own
-   ``discovery stdout: System-linked ObservationRecord ...`` line, while the ``step discovery:`` line itself
-   still reads ``swept: N, failed: M``.
+   ``system links: N, links skipped: N, links failed: N`` -- how many records
+   the sweep linked to a run by itself, how many could not be judged because
+   the link check raised (``links skipped``), and how many matched a run but
+   whose link write raised (``links failed``). Each link also appears in the
+   log as its own ``discovery stdout: System-linked ObservationRecord ...``
+   line at INFO. The two failure lines (``discovery stderr: System link check
+   failed for ...`` and ``discovery stderr: Could not system-link ...``) are
+   logged at WARNING and name the error class only. The ``step discovery:``
+   line itself reads ``swept: N, failed: M, linked: N, links skipped: N,
+   links failed: N`` (codes in parentheses after ``failed: M`` when a sweep
+   failed); a failed link write marks the step failed and sends the failure
+   email, a skipped check does not.
 2. **The log file** (``settings.FOMO_LOG_FILE``, ``/var/log/fomo/unattended.log``
    by default). Every tick writes a START/per-step/END banner, so a
    single tick is readable in isolation even without the heartbeat
