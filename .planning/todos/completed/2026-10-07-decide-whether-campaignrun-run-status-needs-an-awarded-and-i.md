@@ -25,3 +25,7 @@ Either add an in-progress value (and say who sets it), or document `planned` as 
 Disposition: fix now → FIX-05, Phase 41.1
 Reason: No run_status value describes a semester-long queue allocation that is awarded and ongoing; documenting that planned covers it answers the operator's question without a new RunStatus value (TALLY-03 unchanged).
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-05)
+
+Closed: fixed in Phase 41.1 (FIX-05). Documented rather than a new value: CampaignRun.run_status help text says Planned covers an allocation that is awarded and ongoing, RunStatus gains no member (a test pins the eight values), and the runbook's run-status notes say the same; migration 0026 carries the help text. (8d3aa64, 6cae1b9)

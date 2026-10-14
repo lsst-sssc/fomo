@@ -26,3 +26,7 @@ Add `help_text`, the same sentence in the runbook's "Adding a proposal" step, an
 Disposition: fix now → FIX-04, Phase 41.1
 Reason: Misleading field: attributed_to sets the owner only of records the sweep creates and never re-owns existing ones, and its label collides with campaign attribution; neither the field nor the runbook says so.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-04)
+
+Closed: fixed in Phase 41.1 (FIX-04). WatchedProposal.attributed_to is labelled "Owner of discovered records" with help text saying it owns only the observation records the sweep newly creates, existing records keep their owner, and it is not the campaign attribution; migration 0026, tests and the runbook's "Adding a proposal to watch" step updated. (8d3aa64, 6cae1b9)

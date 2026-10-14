@@ -27,3 +27,7 @@ Source: `.planning/v2.4-INTENT-REVIEW.md`, F6 (v2.4 intent review walkthrough, 2
 Disposition: fix now → FIX-03, Phase 41.1
 Reason: Misled the operator in live use (run 1, 2026-10-02): setting telescope_class on a site-resolved run moves it to the whole-window container and deletes its per-night events, with nothing at the edit point saying so.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-03)
+
+Closed: fixed in Phase 41.1 (FIX-03). CampaignRun.telescope_class has help text saying that setting it on a site-resolved run makes the run one whole-window container at the next reconcile and removes its per-night events; CampaignRunAdmin.save_model shows a non-blocking warning after a save that changed telescope_class or site and left both set (never a validation error, the class is never cleared, CR-01); migration 0026 and the runbook updated. (8d3aa64, 6cae1b9)
