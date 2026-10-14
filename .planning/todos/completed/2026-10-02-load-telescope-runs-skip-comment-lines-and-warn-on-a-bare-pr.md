@@ -63,3 +63,7 @@ Small, contained — a `/gsd-quick`, post-v2.4:
 Disposition: fix now → FIX-07, Phase 41.1
 Reason: Misled the operator on the first live load (2026-10-02): each # comment line raises a date-range warning, and a bare proposal ID is silently mis-tokenised instead of being refused with a clear message.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-07)
+
+Closed: fixed in Phase 41.1 (FIX-07). load_telescope_runs skips a `#` comment line without a warning and counts it as `comments: N` on the first Done line; parse_run_line() refuses a line that starts with a bare proposal code with a message that says to bracket it; the paired notebooks and the runbook schedule-file section show both. (f4d026f, 45d0005, 671e8e6)
