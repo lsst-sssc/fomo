@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-09-PLAN.md
-last_updated: "2026-10-14T17:14:54.975Z"
+stopped_at: Completed 41.1-10-PLAN.md
+last_updated: "2026-10-14T17:29:24.557Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: ead68540ea9375aa018f0222f059e6444b1cf32a
+state_head: b085f2fe1b67ba66880b43dc0a07a51882f2a802
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 51
-  percent: 91
+  completed_plans: 52
+  percent: 93
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 10 of 14
+Plan: 11 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 91% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 93% overall)
 
 ## Performance Metrics
 
@@ -92,6 +92,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P07 | 12min | 3 tasks | 10 files |
 | Phase 41.1 P08 | 11 min | 3 tasks | 11 files |
 | Phase 41.1 P09 | 12min | 3 tasks | 13 files |
+| Phase 41.1 P10 | 10min | 3 tasks | 13 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -182,6 +183,9 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: FIX-08: a raised link write is OUTCOME_FAILED (a raised match check stays OUTCOME_SKIPPED); the discovery tick summary is 'swept, failed[ (codes)], linked (would link in a dry run), links skipped, links failed'; only a failed write fails the step; counts ride as a LinkCounts keyword, never parsed from a summary
 - [Phase 41.1]: FIX-12 write side: both discovery commands store location.site as parameters['request_site'] only when set, never under 'site'
 - [Phase 41.1]: FIX-15: took_data is preserved by the discovery sweep (membership, False included) one plan before its writer in 41.1-10
+- [Phase 41.1]: FIX-15: status_vocabulary.is_part_observed() (WINDOW_EXPIRED and parameters['took_data'] is True) is the one predicate the title rule and classify_record() share, so [o] on the calendar and PART_OBSERVED in the tally never disagree
+- [Phase 41.1]: FIX-15: the sweep's took-data lookup (resolve_observed_site, before the successful-terminal check) runs once per WINDOW_EXPIRED record with both stored times; a stored True or False is final, a failed lookup is retried, and it counts under site_lookups / site_lookup_failed (A5)
+- [Phase 41.1]: FIX-15: PART_OBSERVED counts in nights_failed (UI-SPEC F5) and TALLY_CACHE_KEY_VERSION is v3; campaign_gap._CLAIMING_DISPLAY_STATES is unchanged (Open Question 3, left for Phase 42)
 
 ### Pending Todos
 
@@ -256,8 +260,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T17:14:54.903Z
-**Stopped at:** Completed 41.1-09-PLAN.md
+**Last session:** 2026-10-14T17:29:24.473Z
+**Stopped at:** Completed 41.1-10-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
