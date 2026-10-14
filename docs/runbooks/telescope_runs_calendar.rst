@@ -2981,7 +2981,16 @@ and ``ObservationRecord``\ s are linked to the run, and four night counts
 this, staff or not** -- it is not gated behind a login, exactly like the
 campaign table and the calendar itself. In a run row's Progress cell the
 group and record counts are on the first line and the four night counts on
-the second.
+the second (three when the run's unused figure is its proposal's estimate,
+shown once above the table -- see below).
+
+**Each row links to its run.** The instrument text in a row's first column
+is a link. A staff member opens the run in the admin (the run's change
+page, in the same tab). Anyone else gets a link to that row on the same
+page (``#run-<pk>``, keeping the current page, sort and filter), which they
+can copy and share: opening it highlights the row. The public page never
+carries an admin link. A row with no instrument text reads ``Run <pk>``.
+(Phase 41.1, FIX-13.)
 
 **Each record's night is taken at the site where it was observed.** A
 linked record's night is the site-local observing night (the
@@ -3023,8 +3032,10 @@ different ways depending on the run:
   presented as an exact count.
 * Before the proposal-allocation step has ever successfully fetched that
   run's proposal, or when the run has no allocation events and no
-  proposal code at all, that run's own Progress cell or the pop-up
-  block's own figure shows as **not yet known** -- never as a bare zero,
+  proposal code at all, the figure shows as **not yet known** -- on the
+  campaign table, on the proposal's line above the table for a run with a
+  proposal code, or in the run's own Progress cell for a run with none;
+  in the pop-up block, in its own figure -- never as a bare zero,
   which would read as "definitely nothing unused" rather than "nothing
   to compute this from yet". In the **campaign roll-up strip**, which
   sums across runs, a run whose own figure is not yet known is never
@@ -3035,13 +3046,38 @@ different ways depending on the run:
   nothing more unused", the same false certainty a bare zero carries for
   a single run.
 
+**A proposal's estimate is shown once, above the table.** The estimate
+belongs to the whole proposal, not to any one run, so the campaign table
+shows it once per proposal code, as its own line in the roll-up card
+under the strip -- for example ``KEY2026B-004: [U] ≈14 unused nights``
+(``night`` when the count is 1), or
+``KEY2026B-009: [U] unused nights not yet known``
+before that proposal has been fetched. The ``≈`` marks an
+estimate. There is one line per proposal code among the campaign's
+approved, publicly visible runs that has at least one run with no
+allocation events of its own, sorted by code. The lines cover the whole
+campaign, so paging, sorting and the status filter do not change them;
+when no such code exists there is no line and no heading.
+
+Those runs' own Progress cells then show three night counts (observed,
+scheduled, expired-or-failed) and no ``[U]`` segment, so nobody reads the
+proposal's figure as each run's own. A run with its own allocation events
+keeps its exact ``[U] n``, even when it shares a code with a line above. A
+run with a blank proposal code has no line to carry its figure, so it
+keeps ``[U] not yet known`` in its own cell. On the staff view, a
+pending-review run (not counted in the roll-up) drops its ``[U]`` only
+when its code already has a line; otherwise it keeps its own. The roll-up
+strip's own unused total and the calendar pop-up's attributed-run block
+are unchanged. Before Phase 41.1 (FIX-10), every KEY2026B-004 row showed
+the whole proposal's estimate as if it were its own.
+
 The estimate qualifier (the ``≈`` sign, spelled ``&approx;`` on the
 roll-up strip) means something stricter than "a proposal code was looked
 up": it appears only when a proposal-derived estimate actually
 contributed a number to the total. A campaign whose only proposal has
 never been fetched shows no estimate qualifier at all -- its figure reads
-as not yet known instead, on both the run's own cell and the roll-up
-strip -- because there is no estimate behind the figure to qualify. This
+as not yet known instead, on both the proposal's line above the table and
+the roll-up strip -- because there is no estimate behind the figure to qualify. This
 changed in Phase 37's gap-closure plan (G-37-6/D-20): an operator who
 remembers seeing the qualifier on a total with nothing estimated behind
 it was seeing the defect, not the design.
@@ -3611,6 +3647,13 @@ above for the durable-path recommendation and the reasoning behind it.
 
 The unused figure says it is not yet known
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+On the campaign table this reads, for a run with a proposal code, on that
+proposal's line above the table, for example
+``KEY2026B-009: [U] unused nights not yet known``;
+for a run with a blank proposal code it reads ``[U] not yet known`` in the
+run's own Progress cell. The calendar pop-up's
+attributed-run block reads not yet known in its own figure.
 
 **Cause:** either the **proposal_allocation** unattended step has never
 successfully fetched this run's proposal from the LCO Observation Portal
