@@ -26,3 +26,7 @@ Add a date range (defaulting to today onward), so past windows can be inspected.
 Disposition: fix now → FIX-09, Phase 41.1
 Reason: Medium item chosen fix now (D-02): the gap analysis looks forward from today only, so a past campaign (Didymos, July 2026) cannot be checked and Phase 42 cannot confirm GAPB-01.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-09)
+
+Closed: fixed in Phase 41.1 (FIX-09). The gap analysis has an optional start-date field before the end date, pre-filled with today and accepting any past or future date; the 90-day default, the 180-day cap and the floor at the start are anchored on that start, so a past window (Didymos, July 2026) can be analysed; the page names the window it analysed beside Last computed; runbook updated. (b067b1c, 86a22d3)
