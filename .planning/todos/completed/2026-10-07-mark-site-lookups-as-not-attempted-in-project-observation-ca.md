@@ -25,3 +25,7 @@ Print a clear "not attempted (dry run)" marker for the site-lookup counts in `--
 Disposition: fix now → FIX-06, Phase 41.1
 Reason: Misleading output: a dry run prints site_lookups: 0, which reads as none needed rather than not attempted.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-06)
+
+Closed: fixed in Phase 41.1 (FIX-06). observation_projector.format_sweep_counters(counters, dry_run=True) prints site_lookups and site_lookup_failed as 'not attempted (dry run)' for every facility, and both project_observation_calendar --dry-run and run_unattended --dry-run's project_sweep step use it; a real run still prints the numbers, and the runbook says so. (772b804, 4d73c8d)

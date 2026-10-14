@@ -32,3 +32,7 @@ Proposed (debug note): fix now. In `solsys_code/observation_projector.py`, a CAN
 Disposition: fix now → FIX-14, Phase 41.1
 Reason: both live cancelled cadences (68 of the 75 `[C]` events) were cancelled minutes after submission and resubmitted over the same windows, none of the 75 ever had a block, so they mark nothing that happened and crowd the live events (11 a day on 2026-10-08 to 10-10).
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-14)
+
+Closed: fixed in Phase 41.1 (FIX-14). stage_for() returns 'cancelled-unplaced' for a CANCELED record with neither stored time; project_record() (post_save) and project_queryset() (sweep) mint no event for it and delete the event at the record's own url with its CalendarEventMeta row, keeping a staff-confirmed one; the sweep counts removals in cancelled_unplaced and kept confirmations in cancelled_unplaced_kept, the same in a dry run, through the shared format_sweep_counters(); a block-holding CANCELED record keeps its [C] over the block; the runbook and the spike manifest state the exception. The live removal waits for 41.1-14. (772b804, 4d73c8d)

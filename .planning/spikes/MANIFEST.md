@@ -21,7 +21,7 @@ a re-scope of v2.3 Phases 32–35.
 - Narrowing is the allocation→observation handoff plus the observation projector re-deriving from current record state; no third dispatch condition inside the campaign reconciler. (D4)
 - Trigger must be event-driven per record save with a sweep as backstop, not cron-only. (D5)
 - Spike code must not modify campaign_reconciler.py, campaign_utils.py, the adapters, or plan 32-01's committed slice, and must never write to CalendarEvent rows in the reconciler's `RUN:` namespace.
-- Terminal-negative records (WINDOW_EXPIRED / CANCELED / FAILURE_LIMIT_REACHED) are marked on the calendar, never silently dropped.
+- Terminal-negative records (WINDOW_EXPIRED / CANCELED / FAILURE_LIMIT_REACHED) are marked on the calendar, never silently dropped. Exception (Phase 41.1 FIX-14, developer approval 2026-10-13T04:21:50Z): a CANCELED record that never held a block has no event; its existing event is removed and counted, unless a staff member confirmed it.
 - Any Target fixture uses `tom_targets.tests.factories.NonSiderealTargetFactory`.
 - Trigger = a FOMO-owned Django `post_save` receiver on `ObservationRecord` (catches schedule-only placement saves and the real `updatestatus` path); TOM's `observation_change_state` hook is optional for transition semantics only; a sweep command remains the backstop for bulk `update()`/`bulk_create()` paths. (spike 001, refines D5)
 - The per-save projection must be idempotent, no-churn (write only on change), and cheap — it runs inside the caller's transaction on every save.
