@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-04-PLAN.md
-last_updated: "2026-10-14T15:55:58.975Z"
+stopped_at: Completed 41.1-05-PLAN.md
+last_updated: "2026-10-14T16:11:12.673Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 10c58a83fe2acc60f774e8983d97284381562c56
+state_head: 543c65b8f842a37e5b296dec06437ea5f0ab699e
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 46
-  percent: 82
+  completed_plans: 47
+  percent: 84
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 5 of 14
+Plan: 6 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 82% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([████████░░] 84% overall)
 
 ## Performance Metrics
 
@@ -87,6 +87,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P02 | 10min | 3 tasks | 11 files |
 | Phase 41.1 P03 | 3min | 2 tasks | 3 files |
 | Phase 41.1 P04 | 14 min | 3 tasks | 12 files |
+| Phase 41.1 P05 | 10 min | 3 tasks | 17 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -165,6 +166,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-02: IN-03 exact-zero handling reports a shared zero sample once and drops a touch without a sign change, matching the dense-scan oracle; default-step results stay bit-identical
 - [Phase 41.1]: 41.1-03: FIX-11 parked inside 41.1 on the 41.1-01 verdict (PARK) -- /api/observations/ items carry no configuration_statuses (0 of 100), request is a nested object, paging not shown, 77,307 blocks (about 774 pages) vs about 114 per-request calls per tick; per-request lookup stays
 - [Phase 41.1]: FIX-02: a re-classified run's own unconfirmed RUN:{pk} container is deleted on the next reconcile (legacy_deleted); a confirmed one is kept (detach_declined), one attributed to another run is left alone (blocked); detached is always 0 and stays in the result for compatibility
+- [Phase 41.1]: 41.1-05: FIX-03 warning is advisory only -- CampaignRunAdmin.save_model saves first, then shows the Surface 7 WARNING only when this save changed telescope_class or site and both are set; never a ValidationError, never clears the class (CR-01)
+- [Phase 41.1]: 41.1-05: the notebook helper's configured-but-not-ready refusal leaves a configuration it did not make untouched (by design); its fail-closed proof is the settings-import-failure test, whose second setup meets that refusal
 
 ### Pending Todos
 
@@ -239,8 +242,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T15:55:53.247Z
-**Stopped at:** Completed 41.1-04-PLAN.md
+**Last session:** 2026-10-14T16:11:06.965Z
+**Stopped at:** Completed 41.1-05-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

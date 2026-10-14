@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 4/14 plans executed (sequential: nearly every plan edits the operator runbook)
+**Plans**: 5/14 plans executed (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -498,7 +498,7 @@ Plans:
 - [x] 41.1-04-PLAN.md — Reconciler deletes its own stale RUN:{pk} container on re-classification (FIX-02); reconcile notebook
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 41.1-05-PLAN.md — Model text, migration 0026 and the admin container warning (FIX-03, FIX-04, FIX-05); 39.1 IN-01, 40 round-2 IN-03, round-6 IN-01
+- [x] 41.1-05-PLAN.md — Model text, migration 0026 and the admin container warning (FIX-03, FIX-04, FIX-05); 39.1 IN-01, 40 round-2 IN-03, round-6 IN-01
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 41.1-06-PLAN.md — Dismiss checks the pair is offered (FIX-01); candidates_for_event guard (39-05); the ten Phase 39 findings
@@ -601,7 +601,7 @@ Plans:
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
-| 41.1. Triage Fixes (INSERTED) | v2.5 | 4/14 | In Progress | - |
+| 41.1. Triage Fixes (INSERTED) | v2.5 | 5/14 | In Progress | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
