@@ -175,8 +175,15 @@ class CampaignRunTable(tables.Table):
         both mechanisms would let a future ``tallies=`` caller be silently overwritten by
         ``get_table()`` two lines later, so the kwarg is dropped outright rather than kept
         as a second, non-functional way to set the same attribute.
+
+        ``self.proposal_level_pks`` (FIX-10, D-08) is set the same way, after construction,
+        by ``CampaignRunTableView.get_table()``: the pks of rendered runs whose unused figure
+        is a proposal-level estimate shown once above the table. ``render_progress()`` drops
+        the ``[U]`` segment for those rows. Empty by default, so every other table keeps all
+        four segments.
         """
         self.tallies = {}
+        self.proposal_level_pks = set()
         super().__init__(*args, **kwargs)
 
     def render_progress(self, record):
@@ -195,6 +202,12 @@ class CampaignRunTable(tables.Table):
         The group/record counts and the four segments sit on two lines that never wrap
         internally, so the column is never narrower than its longer line and the cell is
         always exactly two lines (F14, quick task 261006-nga).
+
+        FIX-10 (D-08, UI-SPEC Surface 2): a row whose pk is in ``self.proposal_level_pks``
+        drops the unused segment and its label in the title (three segments), because its
+        figure is the proposal-level estimate already shown once above the table. A run with
+        its own allocation events, or with a blank proposal code, is never in that set and
+        keeps its ``[U]`` segment (UI-SPEC F1).
         """
         pk = Accessor('pk').resolve(record, quiet=True)
         tally = self.tallies.get(pk) if pk is not None else None
@@ -203,6 +216,8 @@ class CampaignRunTable(tables.Table):
                 '<span class="text-muted font-italic" title="Progress not available">Progress not available</span>'
             )
         segments = campaign_tally.tally_segments(tally)
+        if pk in self.proposal_level_pks:
+            segments = segments[:-1]  # the unused segment is always last (tally_segments' fixed order)
         segment_bits = []
         words = []
         for segment in segments:

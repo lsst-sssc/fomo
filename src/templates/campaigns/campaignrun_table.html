@@ -93,6 +93,14 @@ pop-up) are unchanged and never read `unknown_runs`.
     </span>
     {% endfor %}
   </div>
+  {% comment %}
+  FIX-10 (D-08, UI-SPEC Surface 2): one line per proposal code whose runs have no allocation
+  events of their own, built by campaign_views.proposal_unused_lines(); those runs' rows drop
+  their own [U] segment. No line and no heading when there is none. Autoescaped, never |safe.
+  {% endcomment %}
+  {% for line in proposal_unused_lines %}
+  <div class="mt-1" title="{{ line.title }}"><span class="fw-bold">{{ line.code }}:</span> {{ line.text }}</div>
+  {% endfor %}
 </div>
 
 {% render_table table %}

@@ -72,6 +72,7 @@ from .models import (
     CampaignRunObservation,
     ObservationRecordDismissal,
 )
+from .status_vocabulary import LABEL, MARKER, DisplayState
 
 logger = logging.getLogger(__name__)
 
@@ -314,21 +315,74 @@ class CampaignRunTableView(SingleTableMixin, FilterView):
         table = super().get_table(**kwargs)
         pks = {Accessor('pk').resolve(row.record, quiet=True) for row in table.paginated_rows}
         pks.discard(None)
-        runs = CampaignRun.objects.filter(pk__in=pks).select_related('site')
+        runs = list(CampaignRun.objects.filter(pk__in=pks).select_related('site'))
         table.tallies = campaign_tally.tallies_for_runs(runs)
+        # FIX-10 (D-08): a rendered run drops its own [U] segment when its figure is the
+        # proposal-level estimate (no allocation events of its own) and its code has a line
+        # above the table. Read from the model rows built just above, so the public table's
+        # .values() rows never gain a proposal_code field (T-41.1-34). A staff-only
+        # pending-review run is not in the roll-up, so it drops its segment only when an
+        # approved run's code put a line there; otherwise it keeps its own [U].
+        line_codes = {entry['code'] for entry in self._campaign_rollup()['unused_by_proposal']}
+        table.proposal_level_pks = {
+            run.pk for run in runs if run.proposal_code in line_codes and table.tallies[run.pk]['unused_is_estimate']
+        }
         return table
 
+    def _campaign(self):
+        """The campaign TargetList, fetched once per request (404 when it does not exist)."""
+        if not hasattr(self, '_campaign_obj'):
+            self._campaign_obj = get_object_or_404(TargetList, pk=self.kwargs['pk'])
+        return self._campaign_obj
+
+    def _campaign_rollup(self):
+        """The TALLY-02/D-10 campaign roll-up, computed once per request: ``get_table()``
+        reads its per-proposal entries and ``get_context_data()`` renders it."""
+        if not hasattr(self, '_rollup'):
+            self._rollup = campaign_tally.get_or_compute_rollup(self._campaign())
+        return self._rollup
+
     def get_context_data(self, **kwargs):
-        """Add the campaign (TargetList), D-14 gap-analysis-button availability, and the
-        TALLY-02/D-10 campaign roll-up (summary strip above the table) to context."""
+        """Add the campaign (TargetList), D-14 gap-analysis-button availability, the
+        TALLY-02/D-10 campaign roll-up (summary strip above the table) and the FIX-10
+        per-proposal unused lines to context."""
         context = super().get_context_data(**kwargs)
-        context['campaign'] = get_object_or_404(TargetList, pk=self.kwargs['pk'])
+        context['campaign'] = self._campaign()
         # D-14: reuse gap_analysis_available() (defined below) rather than duplicating its
         # target-count / resolved-site logic here -- gates the "Show Coverage Gaps" button.
         context['gap_analysis_available'] = gap_analysis_available(context['campaign'])
-        context['rollup'] = campaign_tally.get_or_compute_rollup(context['campaign'])
+        context['rollup'] = self._campaign_rollup()
         context['rollup_segments'] = campaign_tally.tally_segments(context['rollup'])
+        context['proposal_unused_lines'] = proposal_unused_lines(context['rollup'])
         return context
+
+
+def proposal_unused_lines(rollup):
+    """FIX-10 (D-08, UI-SPEC Surface 2): one display line per entry of the roll-up's
+    ``unused_by_proposal`` list, in its order.
+
+    Each line is ``{'code', 'text', 'title'}``: ``text`` follows the code in the template
+    (``[U] ≈14 unused nights``, ``night`` when the count is 1, or ``[U] unused nights not yet
+    known`` -- never zero for a code with no stored allocation), and ``title`` is the
+    ``[U]`` marker's label. Marker and label come from ``status_vocabulary``, never retyped.
+    The template autoescapes all three.
+
+    Args:
+        rollup: a campaign roll-up from ``campaign_tally.get_or_compute_rollup()``.
+
+    Returns:
+        list[dict[str, str]]: the lines, empty when no code has a proposal-level estimate.
+    """
+    marker = MARKER[DisplayState.UNUSED]
+    lines = []
+    for entry in rollup.get('unused_by_proposal', []):
+        if entry['known']:
+            count = entry['count']
+            text = f'{marker} ≈{count} unused night{"" if count == 1 else "s"}'
+        else:
+            text = f'{marker} unused nights not yet known'
+        lines.append({'code': entry['code'], 'text': text, 'title': LABEL[DisplayState.UNUSED]})
+    return lines
 
 
 def runs_needing_site_review():

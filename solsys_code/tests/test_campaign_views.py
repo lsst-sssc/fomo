@@ -1155,9 +1155,13 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
         self.assertContains(response, '[U] ≈3')
 
     def test_unused_segment_reads_not_yet_known_before_any_fetch(self):
+        # FIX-10 (41.1-12): a coded run's not-yet-known figure moved to its proposal line above
+        # the table; a run with a blank code still reads it in its own cell (UI-SPEC F1).
         self._make_run(telescope_instrument='FTN/Unknown', proposal_code='NEVER-FETCHED-001')
+        self._make_run(telescope_instrument='FTN/UnknownBlank')
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
-        self.assertContains(response, '[U] not yet known')
+        self.assertContains(response, 'NEVER-FETCHED-001:</span> [U] unused nights not yet known')
+        self.assertContains(response, '[U] not yet known', count=1)
 
     def test_anonymous_and_staff_requests_render_the_same_segments(self):
         staff_user = User.objects.create_user(username='progress-staff', password='pw', is_staff=True)
@@ -1226,6 +1230,180 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
         three_row_count = len(ctx_three.captured_queries)
 
         self.assertEqual(three_row_count - two_row_count, 3)
+
+
+class TestProposalUnusedLines(CampaignTallyViewTestBase):
+    """FIX-10 (D-08, UI-SPEC Surface 2 and F1): one unused-nights line per proposal code above
+    the table, inside the roll-up card; a run row whose figure is that proposal-level estimate
+    drops its ``[U]`` segment, a run with its own allocation events keeps ``[U] n``, and a run
+    with a blank code keeps ``[U] not yet known``."""
+
+    def setUp(self):
+        cache.clear()
+
+    def _url(self):
+        return reverse('campaigns:table', kwargs={'pk': self.campaign.pk})
+
+    @staticmethod
+    def _allocation(code: str, unused_hours: float, used_hours: float = 0.0) -> ProposalTimeAllocation:
+        return ProposalTimeAllocation.objects.create(
+            proposal_code=code,
+            semester='2026B',
+            instrument_type='1M0-SCICAM-SINISTRO',
+            allocation_type='std',
+            allocated_hours=unused_hours + used_hours,
+            used_hours=used_hours,
+            fetched_at=timezone.now(),
+        )
+
+    @staticmethod
+    def _progress_cells(response) -> dict[int, str]:
+        table = response.context['table']
+        return {
+            Accessor('pk').resolve(row.record, quiet=True): str(row.get_cell('progress'))
+            for row in table.paginated_rows
+        }
+
+    def test_two_runs_sharing_a_code_give_one_line_and_three_segment_rows(self):
+        run_a = self._make_run(telescope_instrument='FTN/KeyA', proposal_code='KEY2026B-004')
+        run_b = self._make_run(telescope_instrument='FTN/KeyB', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        response = self.client.get(self._url())
+        content = response.content.decode()
+        self.assertEqual(content.count('KEY2026B-004:</span>'), 1)
+        self.assertContains(
+            response,
+            '<div class="mt-1" title="Unused awarded night"><span class="fw-bold">KEY2026B-004:</span> '
+            '[U] ≈14 unused nights</div>',
+            html=True,
+        )
+        self.assertEqual(
+            response.context['proposal_unused_lines'],
+            [{'code': 'KEY2026B-004', 'text': '[U] ≈14 unused nights', 'title': 'Unused awarded night'}],
+        )
+        cells = self._progress_cells(response)
+        for run in (run_a, run_b):
+            self.assertIn('[O] 0 [S] 0 [X/F] 0</span>', cells[run.pk])
+            self.assertNotIn('[U]', cells[run.pk])
+            self.assertNotIn('Unused awarded night', cells[run.pk])
+            self.assertIn('title="Observed, Scheduled, Expired/failed"', cells[run.pk])
+            # The cell stays exactly two lines.
+            self.assertEqual(cells[run.pk].count('d-block text-nowrap'), 2)
+
+    def test_one_night_is_singular_and_zero_is_plural(self):
+        self._make_run(telescope_instrument='FTN/One', proposal_code='ONE-001')
+        self._make_run(telescope_instrument='FTN/Zero', proposal_code='ZERO-001')
+        self._allocation('ONE-001', 10.0)
+        self._allocation('ZERO-001', 0.0, used_hours=10.0)
+
+        lines = self.client.get(self._url()).context['proposal_unused_lines']
+        self.assertEqual(
+            [(line['code'], line['text']) for line in lines],
+            [('ONE-001', '[U] ≈1 unused night'), ('ZERO-001', '[U] ≈0 unused nights')],
+        )
+
+    def test_an_unfetched_code_reads_not_yet_known_never_zero(self):
+        run = self._make_run(telescope_instrument='FTN/Unfetched', proposal_code='NEVER-41-12')
+        response = self.client.get(self._url())
+        self.assertContains(
+            response,
+            '<div class="mt-1" title="Unused awarded night"><span class="fw-bold">NEVER-41-12:</span> '
+            '[U] unused nights not yet known</div>',
+            html=True,
+        )
+        self.assertNotIn('≈0', response.content.decode())
+        self.assertNotIn('[U]', self._progress_cells(response)[run.pk])
+
+    def test_no_line_and_no_heading_when_no_code_has_an_estimate(self):
+        """Edge FIX-10 empty / UI E2 empty."""
+        run_exact = self._make_run(telescope_instrument='FTN/Exact')
+        self._make_alloc_event(run_exact, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        self._make_run(telescope_instrument='FTN/Blank')
+        response = self.client.get(self._url())
+        self.assertEqual(response.context['proposal_unused_lines'], [])
+        self.assertNotIn('unused night', response.content.decode())
+
+    def test_own_allocation_run_keeps_its_count_beside_an_estimate_run_of_the_same_code(self):
+        """Edge FIX-10 adjacency: one line for the code; the own-allocation run keeps [U] n."""
+        run_own = self._make_run(telescope_instrument='FTN/Own', proposal_code='MIX-41-12')
+        self._make_alloc_event(run_own, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        run_est = self._make_run(telescope_instrument='FTN/Est', proposal_code='MIX-41-12')
+        self._allocation('MIX-41-12', 30.0)
+
+        response = self.client.get(self._url())
+        self.assertEqual(response.content.decode().count('MIX-41-12:</span>'), 1)
+        cells = self._progress_cells(response)
+        self.assertIn('[U] 1', cells[run_own.pk])
+        self.assertNotIn('[U]', cells[run_est.pk])
+
+    def test_a_blank_code_run_keeps_its_not_yet_known_segment(self):
+        """UI-SPEC F1: no line can carry a blank code's figure, so its row keeps it."""
+        run_blank = self._make_run(telescope_instrument='FTN/BlankCode')
+        self._make_run(telescope_instrument='FTN/Coded', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        cells = self._progress_cells(self.client.get(self._url()))
+        self.assertIn('[U] not yet known', cells[run_blank.pk])
+
+    def test_lines_sort_case_insensitively(self):
+        for code in ('b-41-12', 'KEY2026B-004', 'A-41-12'):
+            self._make_run(telescope_instrument=f'FTN/{code}', proposal_code=code)
+        codes = [line['code'] for line in self.client.get(self._url()).context['proposal_unused_lines']]
+        self.assertEqual(codes, ['A-41-12', 'b-41-12', 'KEY2026B-004'])
+
+    def test_paging_and_the_status_filter_do_not_change_the_lines(self):
+        """UI E2 zero-one-many: the set is campaign-wide."""
+        for i in range(3):
+            self._make_run(telescope_instrument=f'FTN/Page{i}', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+        expected = [{'code': 'KEY2026B-004', 'text': '[U] ≈14 unused nights', 'title': 'Unused awarded night'}]
+
+        for params in ({'per_page': 1, 'page': 3}, {'run_status': CampaignRun.RunStatus.CANCELLED}):
+            response = self.client.get(self._url(), params)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context['proposal_unused_lines'], expected)
+
+    def test_a_staff_only_pending_run_drops_its_segment_only_when_its_code_has_a_line(self):
+        """Plan decision: a pending-review run is not in the roll-up, so it keeps its own [U]
+        unless an approved run's code put a line above the table."""
+        staff = User.objects.create_user(username='lines-staff', password='pw', is_staff=True)
+        pending_alone = self._make_run(
+            telescope_instrument='FTN/PendingAlone',
+            proposal_code='PENDING-41-12',
+            approval_status=CampaignRun.ApprovalStatus.PENDING_REVIEW,
+        )
+        pending_shared = self._make_run(
+            telescope_instrument='FTN/PendingShared',
+            proposal_code='KEY2026B-004',
+            approval_status=CampaignRun.ApprovalStatus.PENDING_REVIEW,
+        )
+        self._make_run(telescope_instrument='FTN/Approved', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        self.client.force_login(staff)
+        response = self.client.get(self._url())
+        self.assertEqual([line['code'] for line in response.context['proposal_unused_lines']], ['KEY2026B-004'])
+        cells = self._progress_cells(response)
+        self.assertIn('[U] not yet known', cells[pending_alone.pk])
+        self.assertNotIn('[U]', cells[pending_shared.pk])
+
+    def test_a_code_is_escaped_in_its_line(self):
+        self._make_run(telescope_instrument='FTN/Xss', proposal_code='<i>x</i>')
+        content = self.client.get(self._url()).content.decode()
+        self.assertIn('&lt;i&gt;x&lt;/i&gt;:</span>', content)
+        self.assertNotIn('<i>x</i>', content)
+
+    def test_the_public_table_data_never_carries_the_proposal_code(self):
+        """T-41.1-34: the run set reaches the table as pks, never as a row field."""
+        self._make_run(telescope_instrument='FTN/Public', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+        response = self.client.get(self._url())
+        self.assertNotIn('proposal_code', campaign_views.ALLOWED_FIELDS_FOR_NON_STAFF)
+        for row in response.context['table'].paginated_rows:
+            self.assertIsInstance(row.record, dict)
+            self.assertNotIn('proposal_code', row.record)
+        self.assertEqual(len(response.context['table'].proposal_level_pks), 1)
 
 
 class TestProgressColumnCoversEveryRenderedRow(CampaignTallyViewTestBase):
@@ -1690,7 +1868,10 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         body = ' '.join(response.content.decode().split())
         self.assertIn('[U] at least 2 (1 run not yet known)', body)
         self.assertIn('[U] 2', body)
-        self.assertIn('[U] not yet known', body)
+        # FIX-10 (41.1-12): the coded run's not-yet-known figure is its proposal's line above
+        # the table, and its own row drops the [U] segment.
+        self.assertIn('NEVER-FETCHED-37-6:</span> [U] unused nights not yet known', body)
+        self.assertNotIn('[U] not yet known', body)
         self.assertNotIn('[U] ≈2', body)
 
     def test_the_approximation_qualifier_and_the_unknown_run_count_can_co_occur(self):

@@ -53,7 +53,11 @@ from solsys_code.campaign_tally import (
 from solsys_code.models import CampaignRun, CampaignRunObservation, ProposalTimeAllocation
 from solsys_code.solsys_code_observatory.models import Observatory
 
-TEST_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+# 39.1 IN-04: a LOCATION of its own, so this module's locmem cache is never the same store as
+# another test module's (locmem caches with the same LOCATION share one dict in a process).
+TEST_CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'campaign-tally-tests'}
+}
 
 
 class CampaignTallyTestBase(TestCase):
@@ -1427,6 +1431,119 @@ class TestRollupPartiallyKnownUnusedTotal(CampaignTallyTestBase):
         self.assertNotIn('unused_unknown_runs', tally)
         for segment in tally_segments(tally):
             self.assertEqual(segment['unknown_runs'], 0)
+
+
+@override_settings(CACHES=TEST_CACHES)
+class TestRollupUnusedByProposal(CampaignTallyTestBase):
+    """FIX-10 (D-08, UI-SPEC Surface 2): ``rollup['unused_by_proposal']`` -- one entry per
+    distinct non-blank ``proposal_code`` among the roll-up's runs that have no allocation
+    events of their own, sorted case-insensitively with the code as the tie-break, and
+    never stored in the cache (the cached roll-up carries ``[]``)."""
+
+    def setUp(self):
+        cache.clear()
+
+    @staticmethod
+    def _allocation(code: str, unused_hours: float) -> ProposalTimeAllocation:
+        return ProposalTimeAllocation.objects.create(
+            proposal_code=code,
+            semester='2026B',
+            instrument_type='1M0-SCICAM-SINISTRO',
+            allocation_type='std',
+            allocated_hours=unused_hours,
+            used_hours=0.0,
+            fetched_at=timezone.now(),
+        )
+
+    def test_two_runs_sharing_a_code_give_one_entry(self):
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/KeyA', proposal_code='KEY2026B-004')
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/KeyB', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        rollup = campaign_rollup(self.campaign)
+        self.assertEqual(rollup['unused_by_proposal'], [{'code': 'KEY2026B-004', 'count': 14, 'known': True}])
+        # D-10 unchanged: the shared code is added to the strip's total once.
+        self.assertEqual(rollup['nights_unused'], 14)
+
+    def test_an_unfetched_code_is_not_known_never_zero_and_entries_sort_case_insensitively(self):
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/One', proposal_code='b-code')
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Two', proposal_code='KEY2026B-004')
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Three', proposal_code='A-code')
+        self._allocation('KEY2026B-004', 140.0)
+        self._allocation('A-code', 10.0)
+
+        rollup = campaign_rollup(self.campaign)
+        self.assertEqual(
+            rollup['unused_by_proposal'],
+            [
+                {'code': 'A-code', 'count': 1, 'known': True},
+                {'code': 'b-code', 'count': None, 'known': False},
+                {'code': 'KEY2026B-004', 'count': 14, 'known': True},
+            ],
+        )
+
+    def test_codes_equal_but_for_case_order_by_the_code_itself(self):
+        """Edge FIX-10 ordering: a stable order when two codes casefold alike."""
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Lower', proposal_code='abc')
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Upper', proposal_code='ABC')
+
+        codes = [entry['code'] for entry in campaign_rollup(self.campaign)['unused_by_proposal']]
+        self.assertEqual(codes, ['ABC', 'abc'])
+
+    def test_a_code_held_by_an_own_allocation_run_and_an_estimate_run_gives_one_entry(self):
+        """Edge FIX-10 adjacency: only the run with no allocation events puts the code on a line;
+        a code held only by runs with their own allocation events gets no line."""
+        run_exact = self._make_run(campaign=self.campaign, telescope_instrument='FTN/Own', proposal_code='MIX-001')
+        self._make_alloc_event(run_exact, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Est', proposal_code='MIX-001')
+        run_only_exact = self._make_run(
+            campaign=self.campaign, telescope_instrument='FTN/OnlyOwn', proposal_code='OWN-ONLY-001'
+        )
+        self._make_alloc_event(run_only_exact, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        self._allocation('MIX-001', 20.0)
+        self._allocation('OWN-ONLY-001', 50.0)
+
+        rollup = campaign_rollup(self.campaign)
+        self.assertEqual(rollup['unused_by_proposal'], [{'code': 'MIX-001', 'count': 2, 'known': True}])
+
+    def test_no_estimate_code_gives_an_empty_list(self):
+        """Edge FIX-10 empty: blank codes and exact-only runs give no entry."""
+        run_exact = self._make_run(campaign=self.campaign, telescope_instrument='FTN/Exact')
+        self._make_alloc_event(run_exact, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Blank', proposal_code='')
+
+        self.assertEqual(campaign_rollup(self.campaign)['unused_by_proposal'], [])
+
+    def test_an_empty_campaign_carries_an_empty_list(self):
+        self.assertEqual(campaign_rollup(self.campaign)['unused_by_proposal'], [])
+        self.assertEqual(get_or_compute_rollup(self.campaign)['unused_by_proposal'], [])
+
+    def test_a_pending_review_run_never_puts_its_code_on_a_line(self):
+        """T-41.1-34: the entries come from the roll-up's approved, publicly visible run set only."""
+        self._make_run(
+            campaign=self.campaign,
+            telescope_instrument='FTN/Pending',
+            proposal_code='PENDING-ONLY-001',
+            approval_status=CampaignRun.ApprovalStatus.PENDING_REVIEW,
+        )
+        self.assertEqual(campaign_rollup(self.campaign)['unused_by_proposal'], [])
+
+    def test_the_cached_rollup_stores_an_empty_list_and_the_warm_path_recomputes_it(self):
+        self._make_run(campaign=self.campaign, telescope_instrument='FTN/Cached', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        records_version = campaign_records_version(self.campaign)
+        cold = get_or_compute_rollup(self.campaign, records_version=records_version)
+        stored = cache.get(build_rollup_cache_key(self.campaign.pk, records_version))
+        self.assertEqual(stored['unused_by_proposal'], [])
+
+        warm = get_or_compute_rollup(self.campaign, records_version=records_version)
+        self.assertEqual(cold, warm)
+        self.assertEqual(warm['unused_by_proposal'], [{'code': 'KEY2026B-004', 'count': 14, 'known': True}])
+
+    def test_the_per_run_tally_never_carries_the_per_proposal_key(self):
+        run = self._make_run(campaign=self.campaign, telescope_instrument='FTN/PerRun', proposal_code='KEY2026B-004')
+        self.assertNotIn('unused_by_proposal', tally_for_run(run))
 
 
 class TestCampaignRecordsVersion(CampaignTallyTestBase):

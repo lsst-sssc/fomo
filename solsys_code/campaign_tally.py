@@ -682,8 +682,15 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
     qualifier mean "an estimate is behind this number" instead of "an estimate was looked
     for".
 
+    FIX-10 (D-08): ``unused_by_proposal`` lists each code collected for the estimate as
+    ``{'code', 'count', 'known'}`` (``count`` ``None`` and ``known`` False when the code has
+    no stored allocation yet -- never zero), sorted by ``(code.casefold(), code)``. The
+    campaign table turns it into one line per proposal above the table, and drops the
+    ``[U]`` segment from those runs' own rows. It is live like the other unused keys:
+    ``_without_unused_fields()`` stores ``[]`` in the cache.
+
     An empty ``runs`` list writes the same not-yet-known defaults (``None``/``True``/
-    ``False``/``0``) an empty campaign's roll-up carries today, so the cache-hit path
+    ``False``/``0``/``[]``) an empty campaign's roll-up carries today, so the cache-hit path
     reproduces that exact shape too.
 
     Args:
@@ -695,6 +702,7 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
         rollup['unused_known'] = False
         rollup['unused_is_estimate'] = True
         rollup['unused_unknown_runs'] = 0
+        rollup['unused_by_proposal'] = []
         return
 
     # D-10: an exact per-run allocation count is added directly (never de-duplicated -- each
@@ -723,12 +731,19 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
     estimate_total = 0
     estimate_known = False
     contributing_codes: set[str] = set()
+    # FIX-10 (D-08): the per-proposal lines above the campaign table come from this same
+    # per-code loop (no second loop, no extra query): one entry per code collected above,
+    # with its estimate, or ``count`` None and ``known`` False when it is not yet fetched.
+    by_proposal: list[dict[str, Any]] = []
     for code in estimate_codes:
         estimate = proposal_allocation.estimated_unused_nights(code)
         if estimate is not None:
             estimate_total += estimate
             estimate_known = True
             contributing_codes.add(code)
+        by_proposal.append({'code': code, 'count': estimate, 'known': estimate is not None})
+    # Case-insensitive, with the code itself as the tie-break, so the order is stable.
+    rollup['unused_by_proposal'] = sorted(by_proposal, key=lambda entry: (entry['code'].casefold(), entry['code']))
 
     # D-20: a code that was attempted but contributed nothing counts as unknown, one unit
     # per RUN carrying that code -- not one unit per code.
@@ -752,7 +767,8 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
 
 
 def _without_unused_fields(rollup: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of ``rollup`` with its four ``unused_*`` keys reset to their
+    """Return a copy of ``rollup`` with its four ``unused_*`` keys and its
+    ``unused_by_proposal`` list (FIX-10, reset to ``[]``) reset to their
     not-yet-known defaults -- exactly what ``get_or_compute_rollup()`` hands to
     ``cache.set()``, so nothing with a computed unused figure (the partial-total signal
     included, G-37-6) is ever stored (CR-02's campaign-level counterpart). Never mutates the
@@ -763,6 +779,7 @@ def _without_unused_fields(rollup: dict[str, Any]) -> dict[str, Any]:
     without['unused_known'] = False
     without['unused_is_estimate'] = True
     without['unused_unknown_runs'] = 0
+    without['unused_by_proposal'] = []
     return without
 
 
@@ -786,7 +803,8 @@ def campaign_rollup(campaign) -> dict[str, Any]:
             summed). The unused figure adds each run's exact still-standing allocation-night
             count directly, and the D-06 proposal-derived estimate ONCE per distinct
             non-blank ``proposal_code`` among the runs that have no allocation events of
-            their own -- never once per run carrying that code (D-10).
+            their own -- never once per run carrying that code (D-10). ``unused_by_proposal``
+            (FIX-10) lists those codes one entry each, see ``_apply_rollup_unused_fields()``.
     """
     runs = _rollup_runs(campaign)
     rollup: dict[str, Any] = {
@@ -799,6 +817,7 @@ def campaign_rollup(campaign) -> dict[str, Any]:
         'unused_is_estimate': True,
         'unused_known': False,
         'unused_unknown_runs': 0,
+        'unused_by_proposal': [],
         'runs': len(runs),
     }
     if not runs:
