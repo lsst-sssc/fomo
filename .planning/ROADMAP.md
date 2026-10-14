@@ -477,12 +477,55 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
 
 **Success Criteria** (what must be TRUE):
   1. Each FIX requirement's stated behavior holds at HEAD, with the regression test its line names.
-  2. Every notebook or runbook section a FIX line names is updated in the same plan as its fix, with notebooks under `docs/notebooks/pre_executed/` re-executed and committed with output.
+  2. Every notebook or runbook section a FIX line names is updated in the same plan as its fix, with notebooks under `docs/notebooks/pre_executed/` re-executed and committed with output. **Phase 41.1 exception (developer decision 2026-10-14, plan-check):** so each paired notebook is re-executed once (D-03), a plan may defer its notebook re-run to one named later plan in this phase that re-executes it once for all the plans before it (backfill in 41.1-09, projector in 41.1-11, lifecycle in 41.1-13). Each deferring plan names the notebook and the re-running plan in its `<objective>` and its SUMMARY, and the re-running plan lists the notebook in `files_modified` and exercises every deferred fix's behavior in it. Runbook sections are still updated in the same plan as their fix. This relaxes the "Paired docs are part of the deliverable" constraint above for this phase only.
   3. Each fix-now todo file is in `.planning/todos/completed/` with a Closed section naming its FIX id.
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: TBD
+**Plans**: 14 plans (sequential: nearly every plan edits the operator runbook)
+
+Plans:
+**Wave 1**
+- [ ] 41.1-01-PLAN.md — Pause the run_unattended cron line (D-01); FIX-11 portal filter check and findings note with a BUILD/PARK verdict (D-03)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 41.1-02-PLAN.md — Schedule file: `#` comment lines and bare proposal codes (FIX-07); 39.1 IN-02, IN-03, IN-05, IN-06; two notebooks
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 41.1-03-PLAN.md — FIX-11: per-proposal block listing with per-request fallback, or parked with the portal finding
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 41.1-04-PLAN.md — Reconciler deletes its own stale RUN:{pk} container on re-classification (FIX-02); reconcile notebook
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 41.1-05-PLAN.md — Model text, migration 0026 and the admin container warning (FIX-03, FIX-04, FIX-05); 39.1 IN-01, 40 round-2 IN-03, round-6 IN-01
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 41.1-06-PLAN.md — Dismiss checks the pair is offered (FIX-01); candidates_for_event guard (39-05); the ten Phase 39 findings
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 41.1-07-PLAN.md — Attribution page: worklist pagers and return state (D-15, 40 IN-03/IN-04/IN-07), four accessibility items (D-13), WR-03, F6 row
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 41.1-08-PLAN.md — No event for a cancelled request that never held a block (FIX-14); dry-run site lookups "not attempted" (FIX-06)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 41.1-09-PLAN.md — Discovery: linked / skipped / failed link counts (FIX-08), request_site kept (FIX-12 write), took_data preserved (FIX-15); discovery notebook
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 41.1-10-PLAN.md — `[o]` Part observed marker, writer, legend, ring and tally (FIX-15)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 41.1-11-PLAN.md — Title token shows the restricted site or LCO-<class> (FIX-12 read); projector notebook re-executed for FIX-06/12/14/15
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 41.1-12-PLAN.md — Campaign table row links (FIX-13) and one unused-nights line per proposal (FIX-10); 39.1 IN-04 (two modules)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 41.1-13-PLAN.md — Gap analysis start date (FIX-09); 39.1 IN-04 closed; campaign lifecycle notebook re-executed once
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 41.1-14-PLAN.md — Supervised rollout (D-02): backup, migrate, dry-run counts, blocking approval, one real tick, cron restored
 
 **UI hint**: yes
 
