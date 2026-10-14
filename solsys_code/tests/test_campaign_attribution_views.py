@@ -1178,7 +1178,8 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
 
     def test_queryset_clears_every_matching_event(self):
         """33-REVIEW.md WR-04: the queryset branch is the shape
-        ``campaign_reconciler._detach_stale_family_events()`` actually calls with."""
+        ``campaign_reconciler._detach_stale_family_events()`` called it with until FIX-02
+        (Phase 41.1) replaced that detach with a delete."""
         event_a, meta_a = self._linked_meta(night_offset=12)
         event_b, meta_b = self._linked_meta(night_offset=13)
         queryset = CalendarEvent.objects.filter(pk__in=[event_a.pk, event_b.pk])

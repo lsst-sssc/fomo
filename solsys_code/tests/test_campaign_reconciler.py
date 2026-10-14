@@ -27,6 +27,7 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code.allocation_projector import allocation_events, writable_allocation_events
 from solsys_code.calendar_utils import record_time_window
+from solsys_code.campaign_attribution import orphan_calendar_events
 from solsys_code.campaign_reconciler import _may_write as _reconciler_may_write
 from solsys_code.campaign_reconciler import (
     event_title,
@@ -544,14 +545,14 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
     of its own" -- allocation nights carry no `confirmed_by` survival guarantee, unlike a
     `RUN:` container).
 
-    The human-confirmation guard cases (`_stale_attributions()`/`_detach_stale_family_events()`)
-    move to a fixture where a CLASS-WIDE container-dispatched run is re-classified to
-    allocation dispatch, leaving its bare `RUN:{pk}` container stale -- the shape
-    `_detach_stale_family_events()`'s bare-container branch still protects after Task 1
-    (Phase 35, D-16): a date-bearing leftover under a container-dispatched run is now
-    DELETED instead (see `TestLegacyPerNightFamilyDeletion`, below), so it can no longer
-    exercise a detach-then-reconfirm-then-reclaim scenario at all -- there is no companion
-    row left once the event is gone."""
+    The human-confirmation guard cases move to a fixture where a CLASS-WIDE
+    container-dispatched run is re-classified to allocation dispatch, leaving its bare
+    `RUN:{pk}` container stale. FIX-02 (Phase 41.1) replaced the old detach of that container:
+    the next reconcile now DELETES the reconciler's own unconfirmed container (counted in
+    `legacy_deleted`), keeps one a staff member confirmed (`detach_declined`), and leaves one
+    attributed to a different run alone (`blocked`) -- detaching it only moved a container
+    that marks nothing into the attribution queue, where it was re-offered to the same run at
+    HIGH band (run 1, event 418, live)."""
 
     def test_second_reconcile_deletes_the_superseded_allocation_night_and_restore_on_third(self):
         run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 2))
@@ -608,10 +609,11 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
 
     def _make_reclassified_run_with_stale_container(self, **overrides) -> tuple[CampaignRun, CalendarEvent]:
         """A class-wide container-dispatched run, already reconciled once (creating its
-        `RUN:{pk}` container, self-attributed), then re-classified to per-night allocation
-        dispatch by clearing `telescope_class` -- leaving the bare `RUN:{pk}` container
-        stale. This is the shape `_detach_stale_family_events()`'s bare-container branch
-        still protects after Task 1 (Phase 35): that form keeps detaching, never deleting."""
+        `RUN:{pk}` container, self-attributed with no `confirmed_by`), then re-classified to
+        per-night allocation dispatch by clearing `telescope_class` -- leaving the bare
+        `RUN:{pk}` container stale. FIX-02 (Phase 41.1): the next reconcile deletes that
+        container unless a person confirmed it (kept, `detach_declined`) or attributed it to a
+        different run (left alone, `blocked`)."""
         night = date(2026, 8, 1)
         kwargs = {
             'telescope_class': CampaignRun.TelescopeClass.ONE_M0,
@@ -626,82 +628,130 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
         run.save(update_fields=['telescope_class'])
         return run, container_event
 
-    def test_staff_reconfirmation_of_the_detached_legacy_night_survives_every_later_sweep(self):
-        """CR-04 (33-REVIEW.md) / ANNOT-01, moved to a reclassified-container fixture (see
-        class docstring): a staff re-confirmation of a detached bare-container event is
-        never erased again by an automated sweep, and the sweep reports the declined count
-        instead of silently repeating the erasure."""
+    def test_staff_confirmed_stale_container_is_kept_on_every_later_sweep(self):
+        """CR-04 (33-REVIEW.md) / ANNOT-01, rewritten for FIX-02 (Phase 41.1): a stale own
+        container a staff member has confirmed is never deleted by an automated sweep, and every
+        sweep reports it under `detach_declined` instead of silently skipping it. The
+        confirmation is set before the first re-classified reconcile, since an unconfirmed
+        container no longer survives that reconcile to be confirmed afterwards."""
         run, container_event = self._make_reclassified_run_with_stale_container()
         container_pk = container_event.pk
-
-        second = reconcile_run(run)
-        self.assertEqual(second.detached, 1)
-        self.assertEqual(second.detach_declined, 0)
-        self.assertEqual(second.legacy_deleted, 0)
-        container_meta = CalendarEventMeta.objects.get(event=container_event)
-        self.assertIsNone(container_meta.run_id)
-
         staffer = User.objects.create(username='attribution-staffer')
         confirmed_at = datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)
-        container_meta.run = run
+        container_meta = CalendarEventMeta.objects.get(event=container_event)
+        self.assertEqual(container_meta.run_id, run.pk)
         container_meta.confirmed_by = staffer
         container_meta.confirmed_at = confirmed_at
-        container_meta.save(update_fields=['run', 'confirmed_by', 'confirmed_at'])
+        container_meta.save(update_fields=['confirmed_by', 'confirmed_at'])
 
-        third = reconcile_run(run)
+        for _sweep in range(2):
+            result = reconcile_run(run)
 
-        self.assertEqual(third.detached, 0)
-        self.assertEqual(third.detach_declined, 1)
-        container_event.refresh_from_db()
-        self.assertEqual(container_event.pk, container_pk)
-        container_meta.refresh_from_db()
-        self.assertEqual(container_meta.run_id, run.pk)
-        self.assertEqual(container_meta.confirmed_by_id, staffer.pk)
-        self.assertEqual(container_meta.confirmed_at, confirmed_at)
-
-        fourth = reconcile_run(run)
-
-        self.assertEqual(fourth.detached, 0)
-        self.assertEqual(fourth.detach_declined, 1)
-        container_meta.refresh_from_db()
-        self.assertEqual(container_meta.run_id, run.pk)
-        self.assertEqual(container_meta.confirmed_by_id, staffer.pk)
-        self.assertEqual(container_meta.confirmed_at, confirmed_at)
+            self.assertEqual(result.detached, 0)
+            self.assertEqual(result.detach_declined, 1)
+            self.assertEqual(result.legacy_deleted, 0)
+            self.assertEqual(result.blocked, 0)
+            container_event.refresh_from_db()
+            self.assertEqual(container_event.pk, container_pk)
+            self.assertEqual(container_event.url, f'RUN:{run.pk}')
+            container_meta.refresh_from_db()
+            self.assertEqual(container_meta.run_id, run.pk)
+            self.assertEqual(container_meta.confirmed_by_id, staffer.pk)
+            self.assertEqual(container_meta.confirmed_at, confirmed_at)
 
         self.assertEqual(CalendarEventDismissal.objects.count(), 0)
 
-    def test_unconfirmed_reattribution_of_the_detached_legacy_night_is_still_reclaimable(self):
-        """The same scenario as above, but with `confirmed_by` left null on the re-attached
-        row: an automated (not human-confirmed) re-link is still reclaimable by a later
-        sweep -- only a HUMAN confirmation outranks the automated detach."""
+    def test_unconfirmed_own_stale_container_is_deleted(self):
+        """FIX-02 (Phase 41.1): a stale container whose companion row points at this run with no
+        `confirmed_by` -- the reconciler's own self-attribution -- is deleted together with its
+        companion row and counted under `legacy_deleted`, not detached back into the
+        attribution queue (live case: run 1, event 418)."""
         run, container_event = self._make_reclassified_run_with_stale_container()
-
-        reconcile_run(run)  # detaches the stale container
+        container_pk = container_event.pk
         container_meta = CalendarEventMeta.objects.get(event=container_event)
-        container_meta.run = run
-        container_meta.save(update_fields=['run'])
+        self.assertEqual(container_meta.run_id, run.pk)
+        self.assertIsNone(container_meta.confirmed_by_id)
 
         result = reconcile_run(run)
 
-        self.assertEqual(result.detached, 1)
+        self.assertEqual(result.legacy_deleted, 1)
+        self.assertEqual(result.detached, 0)
         self.assertEqual(result.detach_declined, 0)
-        container_meta.refresh_from_db()
-        self.assertIsNone(container_meta.run_id)
+        self.assertEqual(result.blocked, 0)
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=container_pk).exists())
+        self.assertNotIn(container_pk, {event.pk for event in orphan_calendar_events()})
 
-    def test_dry_run_previews_the_detach_count_and_writes_nothing(self):
-        """WR-11: `--dry-run` previews the one irreversible step (the detach) instead of
-        refusing to -- the previewed number comes from the same predicate the real sweep
-        detaches on, and the dry run still writes nothing at all."""
+    def test_dry_run_previews_the_container_delete_and_writes_nothing(self):
+        """WR-11, rewritten for FIX-02 (Phase 41.1): `--dry-run` previews the one irreversible
+        step (deleting the stale own container) from the same read-only helper the real sweep
+        deletes with, and still writes nothing at all."""
         run, container_event = self._make_reclassified_run_with_stale_container()
         title_before = container_event.title
 
         preview = reconcile_run(run, dry_run=True)
 
-        self.assertEqual(preview.detached, 1)
+        self.assertEqual(preview.legacy_deleted, 1)
+        self.assertEqual(preview.detached, 0)
         self.assertEqual(preview.detach_declined, 0)
+        self.assertEqual(preview.blocked, 0)
         container_event.refresh_from_db()
         self.assertEqual(container_event.title, title_before)
         self.assertEqual(CalendarEventMeta.objects.get(event=container_event).run_id, run.pk)
+        self.assertEqual(allocation_events(run).count(), 0)
+
+        real = reconcile_run(run)
+
+        self.assertEqual(real.legacy_deleted, preview.legacy_deleted)
+        self.assertEqual(real.detach_declined, preview.detach_declined)
+        self.assertEqual(real.blocked, preview.blocked)
+
+    def test_container_to_per_night_to_container_round_trip(self):
+        """FIX-02 (Phase 41.1): a reconciled container run whose `telescope_class` is cleared
+        loses its own `RUN:{pk}` container on the next reconcile (`legacy_deleted == 1`,
+        `detached == 0`) while its per-night `ALLOC:` night is minted; a second reconcile is
+        a no-op; setting `telescope_class` again re-mints `RUN:{pk}` and retires the night."""
+        night = date(2026, 8, 1)
+        run = self._make_run(telescope_class=CampaignRun.TelescopeClass.ONE_M0, window_start=night, window_end=night)
+        container_url = f'RUN:{run.pk}'
+        night_url = f'ALLOC:{run.pk}:{night.isoformat()}'
+
+        first = reconcile_run(run)
+        self.assertEqual(first.created, 1)
+        container_pk = CalendarEvent.objects.get(url=container_url).pk
+
+        run.telescope_class = ''
+        run.save(update_fields=['telescope_class'])
+        second = reconcile_run(run)
+
+        self.assertEqual(second.legacy_deleted, 1)
+        self.assertEqual(second.detached, 0)
+        self.assertEqual(second.detach_declined, 0)
+        self.assertEqual(second.created, 1)
+        self.assertFalse(CalendarEvent.objects.filter(url=container_url).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=container_pk).exists())
+        self.assertTrue(CalendarEvent.objects.filter(url=night_url).exists())
+        self.assertNotIn(container_pk, {event.pk for event in orphan_calendar_events()})
+        night_pk = CalendarEvent.objects.get(url=night_url).pk
+
+        third = reconcile_run(run)
+
+        self.assertEqual(third.legacy_deleted, 0)
+        self.assertEqual(third.detached, 0)
+        self.assertEqual(third.detach_declined, 0)
+        self.assertEqual((third.created, third.updated, third.unchanged), (0, 0, 1))
+        self.assertEqual(CalendarEvent.objects.get(url=night_url).pk, night_pk)
+        self.assertFalse(CalendarEvent.objects.filter(url=container_url).exists())
+
+        run.telescope_class = CampaignRun.TelescopeClass.ONE_M0
+        run.save(update_fields=['telescope_class'])
+        fourth = reconcile_run(run)
+
+        self.assertEqual(fourth.created, 1)
+        self.assertEqual(fourth.detached, 0)
+        remade = CalendarEvent.objects.get(url=container_url)
+        self.assertEqual(CalendarEventMeta.objects.get(event=remade).run_id, run.pk)
+        self.assertFalse(CalendarEvent.objects.filter(url=night_url).exists())
 
 
 class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
@@ -709,8 +759,9 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
     family's cutover -- the half the allocation projector cannot reach, because a
     container-dispatched run never enters the projector at all. A leftover date-bearing
     event belonging to a run that now dispatches to the whole-window container is DELETED,
-    one-time, never detached -- the bare ``RUN:{pk}`` container keeps the existing
-    detach-never-delete rule (see the reclassified-container tests in
+    one-time, never detached. Since FIX-02 (Phase 41.1) the bare ``RUN:{pk}`` container
+    follows the same rule when the run goes the other way, back to per-night nights: its own
+    unconfirmed container is deleted too (see the reclassified-container tests in
     ``TestReconcileThenAttributeOrdering``, above, and
     ``test_stale_container_event_is_not_adopted_into_an_allocation_night`` in
     ``TestReclassificationConvergence``, below)."""
@@ -1277,9 +1328,10 @@ class TestContainerRecordEventNonInterference(CampaignReconcilerTestBase):
 
 
 class TestReclassificationConvergence(CampaignReconcilerTestBase):
-    """CR-01 (29-REVIEW.md), migrated for Phase 35: reclassifying a run's family detaches
-    -- never deletes, never leaves dangling -- the old family's `RUN:`-namespaced events,
-    and a stale event from one family is never corrupted by being adopted into the other.
+    """CR-01 (29-REVIEW.md), migrated for Phase 35 and FIX-02 (Phase 41.1): reclassifying a
+    run's family never leaves the old family's `RUN:`-namespaced events dangling -- since
+    FIX-02 the run's own unconfirmed leftover container is deleted rather than detached -- and
+    a stale event from one family is never corrupted by being adopted into the other.
 
     `test_pre_fix_container_event_converges_to_per_night_on_next_reconcile` is RETIRED: it
     reproduced quick task 260805-tad's pre-fix bug, where a queue-sourced run with a
@@ -1291,7 +1343,7 @@ class TestReclassificationConvergence(CampaignReconcilerTestBase):
 
     A new case is added proving D-14: a leftover `ALLOC:{pk}:*` event for a night no longer
     in the run's window is DELETED (not detached) by the allocation projector's own internal
-    convergence -- unlike the `RUN:` family, which the shared detach step still protects."""
+    convergence."""
 
     def test_reclassifying_allocation_dispatch_to_class_wide_deletes_old_per_night_events(self):
         """A run reconciled once under the allocation (per-night) branch, then reclassified
@@ -1418,17 +1470,16 @@ class TestReclassificationConvergence(CampaignReconcilerTestBase):
         night_event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertNotEqual(night_event.pk, container_event.pk)
 
-        # The stale container event survives untouched: not re-keyed, not re-timed.
-        container_event.refresh_from_db()
-        self.assertEqual(container_event.url, f'RUN:{run.pk}')
-        self.assertEqual(container_event.start_time, container_start)
-        self.assertEqual(container_event.end_time, container_end)
-        # ... and is now detached rather than left attributed to this run.
-        self.assertIsNone(CalendarEventMeta.objects.get(event=container_event).run_id)
-        # Task 1 (Phase 35) Test 2: the bare RUN:{pk} container form is still DETACHED,
-        # never deleted -- the convergence rule for that key form is untouched.
-        self.assertEqual(result.detached, 1)
-        self.assertEqual(result.legacy_deleted, 0)
+        # The night was minted fresh with a one-night span, never the container's re-timed span.
+        self.assertNotEqual(
+            (night_event.start_time, night_event.end_time),
+            (container_start, container_end),
+        )
+        # FIX-02 (Phase 41.1): the stale container was not re-keyed into the night; it is
+        # deleted outright (it was never confirmed), not detached into the attribution queue.
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_event.pk).exists())
+        self.assertEqual(result.legacy_deleted, 1)
+        self.assertEqual(result.detached, 0)
 
     def test_leftover_allocation_night_for_a_shrunk_window_is_deleted_not_detached(self):
         """New D-14 case (Task 1's own instruction): a window shrink drops a night from the

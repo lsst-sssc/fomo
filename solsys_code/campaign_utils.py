@@ -902,7 +902,8 @@ def unlink_event_from_run(events: CalendarEvent | int | Any, run: CampaignRun | 
     The inverse of :func:`adopt_event_into_run`: where that function links an event to a
     run, this one is the single writer that clears the link again, for every call site that
     needs to (RESEARCH.md Pitfall 2) -- the attribution-undo view's conditional per-pair
-    clear, the reconciler's bulk detach step, and the admin's standalone clear branch. Like
+    clear and the admin's standalone clear branch (the reconciler's bulk detach step was a
+    third caller until FIX-02, Phase 41.1, made it delete its own stale container). Like
     its mirror, it never touches a ``CalendarEvent`` field and never removes a row --
     clearing an attribution is a change to three link/audit values on the companion row,
     nothing else (ROADMAP criterion 4). The three fields cleared, and their shared value of

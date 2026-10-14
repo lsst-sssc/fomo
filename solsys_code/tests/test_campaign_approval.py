@@ -1179,10 +1179,13 @@ class TestSitesNeedingReview(CampaignApprovalTestBase):
 
         Source is `LCO_QUEUE` (D-10: container-dispatched regardless of the resolved site)
         so the pre-existing legacy `RUN:{pk}:{date}` event is genuinely stale relative to
-        the container branch's `active_urls` (always exactly `{RUN:{pk}}`). Before Task 1
-        this was detached (released to the attribution queue); Task 1 makes this a DELETE
+        the container branch's `active_urls` (always exactly `{RUN:{pk}}`). Before Phase 35
+        Task 1 this was detached (released to the attribution queue); that task made it a DELETE
         instead, since the whole per-night `RUN:` family retires for a container-dispatched
-        run -- there is no attribution left to release once the row is gone. A resolved-site,
+        run -- there is no attribution left to release once the row is gone. FIX-02 (Phase
+        41.1) applies the same delete to the reverse case, a run's own unconfirmed bare
+        `RUN:{pk}` container after the run goes back to per-night nights, so no reconcile path
+        detaches a stale event into the attribution queue any more. A resolved-site,
         non-queue run would instead take over (rekey) a legacy per-night event in place
         (D-16 first half) rather than delete it -- a different scenario, not this one."""
         run = self._make_needs_review_run(site=self.ground_site, site_raw='F65', source=CampaignRun.Source.LCO_QUEUE)

@@ -509,9 +509,7 @@ class CalendarEventMetaAdmin(admin.ModelAdmin):  # noqa: D101
             #
             # Imported here, not at module level: campaign_utils imports campaign_reconciler
             # at its own top level, which in turn pulls telescope_runs and its astropy
-            # dependency into every Django admin autodiscover -- the same reason
-            # campaign_reconciler._detach_stale_family_events() imports campaign_utils
-            # locally rather than at its own module level.
+            # dependency into every Django admin autodiscover.
             from solsys_code.campaign_utils import UNLINK_CLEARED_FIELDS
 
             for field, value in UNLINK_CLEARED_FIELDS.items():
