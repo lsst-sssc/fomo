@@ -88,5 +88,17 @@ leftover `/tmp/fomo-notebook-db-*` directory yourself.
 
 `solsys_code/tests/test_pre_executed_notebooks.py` checks every notebook in `pre_executed/`: it calls the helper
 first, never sets Django up or routes the database itself, never byte-copies, and shows output from one fresh run.
-It reads each notebook's JSON and never executes one. `solsys_code/tests/test_notebook_helper.py` runs the helper
-itself, and a test in the first module keeps the two lists above equal to each notebook's `mode`.
+It reads each notebook's JSON and never executes one. Besides the helper call itself, the guard checks, by rule
+number in that module:
+
+- R5 and R7, for every notebook: no code string and no keyword argument names `FOMO_DATABASE_PATH`, and no code
+  string names the developer database file `fomo_db.sqlite3`; only the helper may route the database.
+- R8: the code cells' execution counts run 1..N, so the committed output is from one fresh *Restart and Run All*,
+  and no cell has an error output.
+- R10: the last code cell ends with `teardown_scratch_django(scratch_db_dir)` on the same scratch directory the
+  setup cell returned, and its committed output contains `Removed scratch database directory:`.
+- R11: no `assert` sits in the setup cell or wraps a write call, because `python -O` drops every `assert`.
+
+R8, R10 and R11, like the helper-call rules, apply only to a notebook that imports Django, the project app or a TOM
+plugin. `solsys_code/tests/test_notebook_helper.py` runs the helper itself, and a test in `test_pre_executed_notebooks.py`
+keeps the two lists above equal to each notebook's `mode`.

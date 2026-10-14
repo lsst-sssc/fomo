@@ -229,7 +229,7 @@ with self.assertRaises(CommandError):
 - `testing-and-coverage.yml` runs `coverage run manage.py test --exclude-tag functional --exclude-tag ephemeris_segfault --parallel`, then `coverage combine` and `coverage xml`
 - Uploads the XML to Codecov
 
-**Parallel runs:** `[tool.coverage.run]` in `pyproject.toml` sets `concurrency = ["multiprocessing"]` and `parallel = true`, so each worker process writes its own `.coverage.*` file and `coverage combine` merges them.
+**Parallel runs:** `[tool.coverage.run]` in `pyproject.toml` sets `concurrency = ["multiprocessing", "thread"]` (`"thread"` keeps coverage's default thread tracing on, which naming only `"multiprocessing"` would switch off) and `parallel = true`, so each worker process writes its own `.coverage.*` file and `coverage combine` merges them.
 
 ## Test Types
 

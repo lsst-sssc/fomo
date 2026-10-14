@@ -122,8 +122,9 @@ ignore = [
 [tool.coverage.run]
 # Django's `--parallel` runs tests in worker processes, so coverage must follow them
 # (multiprocessing) and write one data file per process (parallel); `coverage combine`
-# merges those files before any report.
-concurrency = ["multiprocessing"]
+# merges those files before any report. "thread" keeps the default thread tracing on as
+# well: naming only "multiprocessing" would switch it off (39.1 review IN-01).
+concurrency = ["multiprocessing", "thread"]
 parallel = true
 source = ["solsys_code", "src/fomo", "src/templatetags"]
 omit = ["src/fomo/_version.py", "*/migrations/*", "*/tests/*"]

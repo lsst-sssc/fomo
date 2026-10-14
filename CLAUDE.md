@@ -95,9 +95,10 @@ Tests that need a real browser (`StaticLiveServerTestCase` + Playwright) are tag
 `@tag('functional')` so pre-commit and the CI unit-test matrix can skip them with
 `--exclude-tag functional`; the CI `functional-tests` job runs them with `--tag functional`.
 The unit suite runs in parallel worker processes (`--parallel`, one per CPU). `[tool.coverage.run]` in
-`pyproject.toml` sets `concurrency = ["multiprocessing"]` and `parallel = true`, so each process writes its own
-`.coverage.*` file and `coverage combine` must run before `coverage report`/`html`/`xml`, after a
-`coverage erase` that drops files an interrupted run left behind. Under the test command
+`pyproject.toml` sets `concurrency = ["multiprocessing", "thread"]` and `parallel = true` (`"thread"` keeps
+coverage's thread tracing on alongside the worker processes), so each process writes its own `.coverage.*` file
+and `coverage combine` must run before `coverage report`/`html`/`xml`, after a `coverage erase` that drops files
+an interrupted run left behind. Under the test command
 `src/fomo/settings.py` gives each test process its own `LocMemCache`, so workers never share or clear each
 other's cache, and `MD5PasswordHasher` (Django's documented "speeding up the tests" setting) instead of
 PBKDF2. Both overrides sit in one `if len(sys.argv) > 1 and sys.argv[1] == 'test':` block above the

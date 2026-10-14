@@ -561,6 +561,111 @@ class TestHelperRefusalLeavesNoDatabase(SimpleTestCase):
                 self.assertFalse(other_db.exists(), 'the second database was created')
                 self.assertEqual([p.name for p in Path(tmp).glob(f'{_SCRATCH_PREFIX}*')], [])
 
+    def test_a_settings_module_that_fails_to_import_leaves_no_usable_database(self):
+        """40 round-2 IN-03: the ``if not django_settings.configured`` branch of the disable step.
+
+        A settings module that raises on import (a broken ``local_settings.py``, say) fails the setup
+        before Django's settings exist, so the disable step has to install a dummy-only configuration
+        itself. The original error must propagate unchanged, no alias may reach a database afterwards,
+        and a second setup is refused (that second call meets the configured-but-not-ready refusal).
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            module = 'broken_settings_for_helper_test'
+            (Path(tmp) / f'{module}.py').write_text(
+                "raise ValueError('broken settings module (forced by the test)')\n", encoding='utf-8'
+            )
+            script = (
+                'import os, sys\n'
+                'os.environ.pop("DJANGO_ALLOW_ASYNC_UNSAFE", None)\n'
+                f'sys.path.insert(0, {str(HELPER_PATH.parent)!r})\n'
+                'from fomo_nb_utils import setup_scratch_django\n'
+                'try:\n'
+                f'    setup_scratch_django({str(_REPO_ROOT)!r}, mode="fresh")\n'
+                '    print("SETUP_SUCCEEDED")\n'
+                'except Exception as exc:\n'
+                '    print("SETUP_RAISED", type(exc).__name__, exc)\n'
+                'import django.apps\n'
+                'from django.conf import settings\n'
+                'print("APPS_READY", django.apps.apps.ready)\n'
+                'print("SETTINGS_CONFIGURED", settings.configured)\n'
+                'print("FOMO_DATABASE_PATH_AFTER", repr(os.environ.get("FOMO_DATABASE_PATH")))\n'
+                'from django.db import connections\n'
+                'print("ALIASES", sorted(connections))\n'
+                'for alias in list(connections):\n'
+                '    try:\n'
+                '        with connections[alias].cursor() as cursor:\n'
+                '            cursor.execute("CREATE TABLE written_after_failure (id INTEGER)")\n'
+                '        print("WRITE_SUCCEEDED", alias)\n'
+                '    except Exception as exc:\n'
+                '        print("WRITE_REFUSED", alias, type(exc).__name__)\n'
+                'try:\n'
+                f'    setup_scratch_django({str(_REPO_ROOT)!r}, mode="fresh")\n'
+                '    print("SECOND_SETUP_SUCCEEDED")\n'
+                'except RuntimeError as exc:\n'
+                '    print("SECOND_SETUP_REFUSED", exc)\n'
+            )
+            env = {'TMPDIR': tmp, 'PYTHONPATH': tmp, 'DJANGO_SETTINGS_MODULE': module}
+            result = _run_helper_script(script, env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('SETUP_RAISED ValueError broken settings module (forced by the test)', result.stdout)
+            self.assertIn('APPS_READY False', result.stdout)
+            self.assertIn('SETTINGS_CONFIGURED True', result.stdout)
+            self.assertIn('FOMO_DATABASE_PATH_AFTER None', result.stdout)
+            self.assertIn("ALIASES ['default']", result.stdout)
+            self.assertIn('WRITE_REFUSED default ImproperlyConfigured', result.stdout)
+            self.assertRegex(result.stdout, r'SECOND_SETUP_REFUSED .*restart the kernel')
+            self.assertNotIn('SETUP_SUCCEEDED', result.stdout)
+            self.assertNotIn('WRITE_SUCCEEDED', result.stdout)
+            self.assertNotIn('SECOND_SETUP_SUCCEEDED', result.stdout)
+            self.assertNotIn('Resolved database:', result.stdout)
+            self.assertEqual([p.name for p in Path(tmp).glob(f'{_SCRATCH_PREFIX}*')], [])
+
+    def test_settings_configured_before_the_first_setup_is_refused_before_anything_is_created(self):
+        """40 round-2 IN-03: the ``configured``-only half of the already-set-up refusal, reached directly.
+
+        Settings configured in this interpreter while the app registry is not ready make the helper
+        refuse at once with ``RuntimeError``, before it creates a scratch directory, sets a routing
+        variable or opens a connection. The refusal sits outside the helper's fail-closed block on
+        purpose: the helper only disables a Django setup it started itself, so it leaves a
+        configuration it did not make as it found it. The database that configuration names is never
+        opened (its file is never created), and a second setup is refused the same way.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            caller_db = Path(tmp) / 'caller.sqlite3'
+            script = (
+                'import os, sys\n'
+                'os.environ.pop("DJANGO_ALLOW_ASYNC_UNSAFE", None)\n'
+                'from django.conf import settings\n'
+                "settings.configure(DATABASES={'default': {'ENGINE': 'django.db.backends.sqlite3', "
+                f"'NAME': {str(caller_db)!r}}}}})\n"
+                f'sys.path.insert(0, {str(HELPER_PATH.parent)!r})\n'
+                'from fomo_nb_utils import setup_scratch_django\n'
+                'for attempt in ("FIRST", "SECOND"):\n'
+                '    try:\n'
+                f'        setup_scratch_django({str(_REPO_ROOT)!r}, mode="fresh")\n'
+                '        print(attempt, "SETUP_SUCCEEDED")\n'
+                '    except RuntimeError as exc:\n'
+                '        print(attempt, "SETUP_REFUSED", exc)\n'
+                'import django.apps\n'
+                'print("APPS_READY", django.apps.apps.ready)\n'
+                'print("FOMO_DATABASE_PATH_AFTER", repr(os.environ.get("FOMO_DATABASE_PATH")))\n'
+                'print("ASYNC_UNSAFE_AFTER", repr(os.environ.get("DJANGO_ALLOW_ASYNC_UNSAFE")))\n'
+                'print("DEFAULT_ENGINE_AFTER", settings.DATABASES["default"]["ENGINE"])\n'
+            )
+            result = _run_helper_script(script, {'TMPDIR': tmp})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(result.stdout, r'FIRST SETUP_REFUSED .*already set up or configured.*restart the kernel')
+            self.assertRegex(result.stdout, r'SECOND SETUP_REFUSED .*restart the kernel')
+            self.assertNotIn('SETUP_SUCCEEDED', result.stdout)
+            self.assertIn('APPS_READY False', result.stdout)
+            self.assertIn('FOMO_DATABASE_PATH_AFTER None', result.stdout)
+            self.assertIn('ASYNC_UNSAFE_AFTER None', result.stdout)
+            # The helper leaves a configuration it did not make as it found it.
+            self.assertIn('DEFAULT_ENGINE_AFTER django.db.backends.sqlite3', result.stdout)
+            self.assertNotIn('Resolved database:', result.stdout)
+            self.assertFalse(caller_db.exists(), 'the refused setup opened the configured database')
+            self.assertEqual([p.name for p in Path(tmp).glob(f'{_SCRATCH_PREFIX}*')], [])
+
 
 class TestHelperSnapshotRunsForReal(SimpleTestCase):
     """IN-07 helper-test part (D-11: tests run the real helper): snapshot mode, executed for real.
