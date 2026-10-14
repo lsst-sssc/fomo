@@ -1422,12 +1422,13 @@ class AttributionDecisionView(StaffRequiredMixin, View):
     never trigger a state change, mirroring ``CampaignRunDecisionView``'s own declaration.
 
     Server-side re-validation, on every action that creates an association (T-28-12): before
-    writing, every confirm path calls ``campaign_attribution.is_offered_candidate()`` and
-    aborts with a warning when it returns None -- never trusting that a button or checkbox
-    was only rendered for an eligible row. This is the guard that stops a tampered POST
-    creating an association across a campaign/target boundary, which ROADMAP criterion 3
-    forbids absolutely, mirroring ``CampaignRunDecisionView._resolve_site()``'s existing
-    business-logic bypass guard discipline.
+    writing, every confirm path -- and, since FIX-01 (Phase 41.1), the dismiss path -- calls
+    ``campaign_attribution.is_offered_candidate()`` and aborts with a warning when it returns
+    None -- never trusting that a button or checkbox was only rendered for an eligible row.
+    This is the guard that stops a tampered POST creating an association across a
+    campaign/target boundary, which ROADMAP criterion 3 forbids absolutely, mirroring
+    ``CampaignRunDecisionView._resolve_site()``'s existing business-logic bypass guard
+    discipline.
     """
 
     http_method_names = ['post']
@@ -1594,10 +1595,20 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         not the control). Stores the reason raw -- never bypasses Django's template
         auto-escaping, never string-concatenated into markup (Security Domain, Information
         Disclosure row).
+
+        FIX-01 (Phase 41.1): before writing, the same server-side offer check every confirm
+        path makes -- ``campaign_attribution.is_offered_candidate()``. A pair the queue does not
+        currently offer (a run in another campaign, a nonexistent event, record or run, or a
+        pair already dismissed) gets the confirm path's warning and writes no dismissal row, so
+        a stale or tampered POST can never dismiss a pair it was never shown.
         """
         reason = request.POST.get('reason', '').strip()
         if not reason:
             messages.error(request, 'A reason is required to dismiss a candidate.')
+            return self._redirect(request)
+
+        if campaign_attribution.is_offered_candidate(kind, orphan_pk, run_pk) is None:
+            messages.warning(request, 'This candidate was already confirmed or dismissed by someone else.')
             return self._redirect(request)
 
         defaults = {'dismissed_by': request.user, 'dismissed_at': timezone.now(), 'reason': reason}

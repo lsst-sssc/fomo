@@ -525,6 +525,79 @@ class TestDismissAndUndoDismissal(AttributionViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertIn('This candidate no longer exists.', self._message_strings(response))
 
+    # FIX-01 (Phase 41.1): Dismiss makes the same server-side offer check every confirm path
+    # makes, so a stale or tampered POST cannot dismiss a pair the queue never offered.
+    NOT_OFFERED_WARNING = 'This candidate was already confirmed or dismissed by someone else.'
+
+    def _post_dismiss(self, kind: str, orphan_pk: int, run_pk: int):
+        return self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'dismiss', 'kind': kind, 'orphan_pk': orphan_pk, 'run_pk': run_pk, 'reason': 'Not ours.'},
+        )
+
+    def _assert_refused(self, response):
+        """302 back to the attribution page with the confirm path's warning, and nothing else."""
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urllib.parse.urlsplit(response['Location']).path, reverse('campaigns:attribution'))
+        stored = [(m.level_tag, str(m)) for m in get_messages(response.wsgi_request)]
+        self.assertEqual(stored, [('warning', self.NOT_OFFERED_WARNING)])
+
+    def test_dismiss_of_a_run_in_another_campaign_is_refused_and_writes_nothing(self):
+        event = self._make_event()
+        response = self._post_dismiss('event', event.pk, self.other_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(CalendarEventDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_nonexistent_event_is_refused_and_writes_nothing(self):
+        event = self._make_event()
+        missing_pk = event.pk + 1000
+        self.assertFalse(CalendarEvent.objects.filter(pk=missing_pk).exists())
+        response = self._post_dismiss('event', missing_pk, self.campaign_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(CalendarEventDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_nonexistent_run_is_refused_and_writes_nothing(self):
+        event = self._make_event()
+        missing_run_pk = max(self.campaign_run.pk, self.other_run.pk) + 1000
+        self.assertFalse(CampaignRun.objects.filter(pk=missing_run_pk).exists())
+        response = self._post_dismiss('event', event.pk, missing_run_pk)
+        self._assert_refused(response)
+        self.assertEqual(CalendarEventDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_never_offered_record_pair_is_refused_and_writes_nothing(self):
+        record = self._make_record()
+        response = self._post_dismiss('record', record.pk, self.other_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(ObservationRecordDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_nonexistent_record_is_refused_and_writes_nothing(self):
+        record = self._make_record()
+        missing_pk = record.pk + 1000
+        self.assertFalse(ObservationRecord.objects.filter(pk=missing_pk).exists())
+        response = self._post_dismiss('record', missing_pk, self.campaign_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(ObservationRecordDismissal.objects.count(), 0)
+
+    def test_dismiss_of_an_offered_record_pair_still_writes_one_row(self):
+        record = self._make_record()
+        response = self._post_dismiss('record', record.pk, self.campaign_run.pk)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            ObservationRecordDismissal.objects.filter(observation_record=record, run=self.campaign_run).count(), 1
+        )
+        self.assertIn('Candidate dismissed.', self._message_strings(response))
+
+    def test_dismissing_an_already_dismissed_pair_warns_and_keeps_one_row(self):
+        """The pair is no longer offered once dismissed, so a second Dismiss (a double submit or a
+        stale tab) gets the warning rather than ``Candidate dismissed.``, and the first row stands."""
+        event = self._make_event()
+        first = self._post_dismiss('event', event.pk, self.campaign_run.pk)
+        self.assertIn('Candidate dismissed.', self._message_strings(first))
+        self.client.get(first['Location'])  # follow the redirect so its message is shown (consumed)
+        second = self._post_dismiss('event', event.pk, self.campaign_run.pk)
+        self._assert_refused(second)
+        self.assertEqual(CalendarEventDismissal.objects.filter(event=event, run=self.campaign_run).count(), 1)
+
 
 class TestBulkConfirmGate(AttributionViewTestBase):
     """ATTRIB-02/D-09: confirm_selected accepts only server-verified sole-High-band

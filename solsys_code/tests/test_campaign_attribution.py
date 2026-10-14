@@ -686,6 +686,19 @@ class TestDismissalExclusion(TestCase):
         self.assertIn(self.run_keep.pk, run_pks)
 
 
+class TestCandidatesForEventNeverRaises(TestCase):
+    """STATE decision 39-05 (Phase 41.1): ``candidates_for_event()`` says it never raises, so a
+    value that is not a CalendarEvent -- the empty-string placeholder a template passes for a
+    missing ``event``, or None -- gets ``[]`` instead of the ``ValueError`` the dismissal lookup
+    used to raise."""
+
+    def test_empty_string_placeholder_returns_empty_list(self):
+        self.assertEqual(candidates_for_event(''), [])
+
+    def test_none_returns_empty_list(self):
+        self.assertEqual(candidates_for_event(None), [])
+
+
 class TestOrphanQuerysets(TestCase):
     """RESEARCH.md Pitfall 2: an event with no CalendarEventMeta companion row at all is just
     as much an orphan as one whose companion row exists with run unset."""

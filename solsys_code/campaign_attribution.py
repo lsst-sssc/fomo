@@ -638,8 +638,13 @@ def candidates_for_event(event: CalendarEvent, dismissed_run_ids: set[int] | Non
 
     Returns:
         list[AttributionCandidate]: survivors sorted by descending score then ascending run
-            pk. Never raises.
+            pk; ``[]`` for any value that is not a CalendarEvent. Never raises.
     """
+    # STATE decision 39-05 (Phase 41.1): a template passes the empty-string invalid-variable
+    # placeholder for a missing ``event`` (the create form has none), and the dismissal lookup
+    # below raised ValueError for it -- the same guard high_band_attribution_candidates() has.
+    if not isinstance(event, CalendarEvent):
+        return []
     if dismissed_run_ids is None:
         dismissed_run_ids = set(CalendarEventDismissal.objects.filter(event=event).values_list('run_id', flat=True))
 

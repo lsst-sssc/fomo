@@ -990,7 +990,11 @@ its **Dismissed** heading and stays open while you page through it or sort
 it. It lists who dismissed each pair and offers an Undo button for every row.
 That reason box is required for Dismiss only -- clicking Confirm on the same
 row never asks for one, because a confirmation records the pair itself rather
-than a rejection of it.
+than a rejection of it. Like Confirm, Dismiss is checked again on the server
+before anything is written: if the pair is no longer on offer when you press
+it -- someone else confirmed or dismissed it first, or the page was out of
+date -- you see "This candidate was already confirmed or dismissed by someone
+else." and no dismissal is recorded.
 
 The page keeps your place. Pressing Undo on a Dismissed row brings you back
 to the same page of the Dismissed section, still open and with your band
