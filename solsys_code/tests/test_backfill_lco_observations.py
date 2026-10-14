@@ -16,6 +16,7 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 from solsys_code.allocation_projector import allocation_events
 from solsys_code.campaign_attribution import record_attribution_backlog
 from solsys_code.campaign_reconciler import reconcile_run
+from solsys_code.campaign_system_links import LinkCounts
 from solsys_code.campaign_utils import create_system_link
 from solsys_code.management.commands.backfill_lco_observations import (
     SCHEDULE_LOOKUP_FAILED_KEY,
@@ -25,6 +26,7 @@ from solsys_code.management.commands.backfill_lco_observations import (
     _preserve_observed_site_keys,
     _schedule_lookup_is_needed,
     sweep_proposal,
+    sweep_watched_rows,
 )
 from solsys_code.models import CalendarEventMeta, CampaignRun, CampaignRunObservation, WatchedProposal
 from solsys_code.solsys_code_observatory.models import Observatory
@@ -117,6 +119,7 @@ def _expected_summary(
     targets_added=0,
     system_links=0,
     links_skipped=0,
+    links_failed=0,
 ):
     """Build the exact summary line a run over these counts should produce.
 
@@ -151,7 +154,7 @@ def _expected_summary(
         f'block lookups failed: {block_lookups_failed_value}, '
         f'target list: {list_verb} {list_name!r}, '
         f'{targets_added_label}: {targets_added}, '
-        f'{system_links_label}: {system_links}, links skipped: {links_skipped}'
+        f'{system_links_label}: {system_links}, links skipped: {links_skipped}, links failed: {links_failed}'
     )
 
 
@@ -2163,7 +2166,7 @@ class TestSweepSystemLinks(TestCase):
             f'(proposal + target + window).',
             stdout.getvalue(),
         )
-        self.assertTrue(summary.endswith('would link: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
         self.assertEqual(CampaignRunObservation.objects.count(), links_before)
         self.assertEqual(ObservationRecord.objects.count(), records_before)
         self.assertEqual(stderr.getvalue(), '')
@@ -2181,7 +2184,7 @@ class TestSweepSystemLinks(TestCase):
             f'(proposal + target + window).',
             stdout.getvalue(),
         )
-        self.assertTrue(summary.endswith('would link: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
         self.assertFalse(ObservationRecord.objects.exists())
         self.assertFalse(CampaignRunObservation.objects.exists())
 
@@ -2196,7 +2199,7 @@ class TestSweepSystemLinks(TestCase):
         summary = sweep_proposal('LCO2026A-003', dry_run=True, stdout=stdout, stderr=io.StringIO())
 
         self.assertNotIn('Would system-link', stdout.getvalue())
-        self.assertTrue(summary.endswith('would link: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 0, links skipped: 0, links failed: 0'), summary)
         self.assertFalse(Target.objects.filter(name='Brand New Comet').exists())
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
@@ -2213,7 +2216,7 @@ class TestSweepSystemLinks(TestCase):
         meta = CalendarEventMeta.objects.get(observation_record=record)
         self.assertEqual(meta.run_id, run.pk)
         self.assertIsNone(meta.confirmed_by)
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 0'), summary)
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
     def test_a_second_sweep_writes_no_second_row_and_leaves_confirmed_at_alone(self, mock_make_request):
@@ -2227,7 +2230,7 @@ class TestSweepSystemLinks(TestCase):
 
         self.assertEqual(CampaignRunObservation.objects.count(), 1)
         self.assertEqual(CampaignRunObservation.objects.get().confirmed_at, first.confirmed_at)
-        self.assertTrue(summary.endswith('system links: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
         self.assertNotIn('System-linked', stdout.getvalue())
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
@@ -2235,19 +2238,22 @@ class TestSweepSystemLinks(TestCase):
         """D-01: runs are often created after their records."""
         mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
         first_summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
-        self.assertTrue(first_summary.endswith('system links: 0, links skipped: 0'), first_summary)
+        self.assertTrue(first_summary.endswith('system links: 0, links skipped: 0, links failed: 0'), first_summary)
         self.assertFalse(CampaignRunObservation.objects.exists())
         run = self._make_per_night_run()
 
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         self.assertIn('unchanged: 1', summary)
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 0'), summary)
         self.assertEqual(CampaignRunObservation.objects.get().run_id, run.pk)
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
     def test_a_failing_link_write_is_counted_and_the_sweep_continues(self, mock_make_request):
-        """D-08: the first write raises, the second record still links, the sweep returns."""
+        """D-08: the first write raises, the second record still links, the sweep returns.
+
+        FIX-08 (D-04): the raised write is a failed link, not a skipped check.
+        """
         self._make_per_night_run()
         mock_make_request.return_value = _page_response(
             [_request_group(1, 'Didymos 2026 - ELP', requests=[_request(10), _request(20)])]
@@ -2268,9 +2274,80 @@ class TestSweepSystemLinks(TestCase):
         second = ObservationRecord.objects.get(facility='LCO', observation_id='20')
         self.assertFalse(CampaignRunObservation.objects.filter(observation_record=first).exists())
         self.assertTrue(CampaignRunObservation.objects.filter(observation_record=second).exists())
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 1'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 1'), summary)
         self.assertIn('IntegrityError', stderr.getvalue())
         self.assertNotIn('boom', stderr.getvalue())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_failing_write_is_only_a_failed_link_and_fills_the_passed_counts(self, mock_make_request):
+        """FIX-08 (D-04, adjacency edge): a raised write counts under links failed and nowhere else."""
+        self._make_per_night_run()
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        counts = LinkCounts()
+        stderr = io.StringIO()
+
+        with patch('solsys_code.campaign_system_links.create_system_link', side_effect=IntegrityError('secret')):
+            summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=stderr, link_counts=counts)
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 1'), summary)
+        self.assertEqual(counts, LinkCounts(linked=0, skipped=0, failed=1))
+        self.assertTrue(stderr.getvalue().startswith('Could not system-link '), stderr.getvalue())
+        self.assertNotIn('secret', stderr.getvalue())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_failing_match_check_is_only_a_skipped_link(self, mock_make_request):
+        """FIX-08 (D-04, adjacency edge): a raised match check counts under links skipped and nowhere else."""
+        self._make_per_night_run()
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        counts = LinkCounts()
+
+        with patch('solsys_code.campaign_system_links.find_exact_run', side_effect=RuntimeError('secret')):
+            summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts)
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 1, links failed: 0'), summary)
+        self.assertEqual(counts, LinkCounts(linked=0, skipped=1, failed=0))
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_record_with_no_match_is_counted_nowhere(self, mock_make_request):
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        counts = LinkCounts()
+
+        summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts)
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
+        self.assertEqual(counts, LinkCounts())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_dry_run_tallies_a_would_be_link_as_linked(self, mock_make_request):
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        sweep_proposal('LCO2026A-003')
+        self._make_per_night_run()
+        counts = LinkCounts()
+
+        summary = sweep_proposal(
+            'LCO2026A-003', dry_run=True, stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts
+        )
+
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
+        self.assertEqual(counts, LinkCounts(linked=1, skipped=0, failed=0))
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_sweep_watched_rows_adds_every_rows_links_into_one_counts_object(self, mock_make_request):
+        """FIX-08: the counts ride along as a keyword; the 3-tuple return is unchanged."""
+        self._make_per_night_run()
+        self._make_per_night_run(proposal_code='LCO2026A-004')
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+        WatchedProposal.objects.create(proposal_code='LCO2026A-004')
+        mock_make_request.side_effect = _watched_side_effect(
+            ('LCO2026A-003', {'group_id': 1, 'name': 'Didymos 2026 - ELP', 'requests': [_request(10)]}),
+            ('LCO2026A-004', {'group_id': 2, 'name': 'Didymos 2026 - COJ', 'requests': [_request(20)]}),
+        )
+        counts = LinkCounts()
+
+        result = sweep_watched_rows(dry_run=False, stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts)
+
+        self.assertEqual(result, (2, 0, []))
+        self.assertEqual(counts, LinkCounts(linked=2, skipped=0, failed=0))
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
     def test_bare_invocation_records_the_link_count_on_the_watched_row(self, mock_make_request):
@@ -2283,7 +2360,9 @@ class TestSweepSystemLinks(TestCase):
         call_command('backfill_lco_observations', stdout=io.StringIO(), stderr=io.StringIO())
 
         row.refresh_from_db()
-        self.assertTrue(row.last_run_summary.endswith('system links: 1, links skipped: 0'), row.last_run_summary)
+        self.assertTrue(
+            row.last_run_summary.endswith('system links: 1, links skipped: 0, links failed: 0'), row.last_run_summary
+        )
 
 
 _ABORTED_BLOCK = {'state': 'ABORTED', 'start': '2026-07-01T01:00:00Z', 'end': '2026-07-01T01:40:00Z'}

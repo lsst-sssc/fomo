@@ -30,6 +30,7 @@ import requests
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
+from django.db import IntegrityError
 from django.db.models.signals import post_save
 from django.test import TestCase, override_settings
 from tom_calendar.models import CalendarEvent
@@ -43,6 +44,7 @@ from solsys_code import observation_projector as op
 from solsys_code.allocation_projector import allocation_events
 from solsys_code.calendar_utils import insert_or_create_calendar_event
 from solsys_code.campaign_reconciler import reconcile_run
+from solsys_code.campaign_system_links import LinkCounts
 from solsys_code.campaign_utils import create_system_link
 from solsys_code.models import CampaignRun, WatchedProposal
 from solsys_code.observation_blocks import FomoLCOFacility, select_schedule_block
@@ -1356,13 +1358,15 @@ class TestDiscoveryStep(UnattendedTestBase):
             ['AAA-2026-001', 'BBB-2026-002'],
         )
         self.assertFalse(result.failed)
+        # FIX-08 (empty edge): proposals swept with no link outcome still show all three counts.
+        self.assertEqual(result.summary, 'swept: 2, failed: 0, linked: 0, links skipped: 0, links failed: 0')
 
     @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
     def test_empty_list_is_healthy(self, mock_sweep_proposal):
         result = unattended.step_discovery(dry_run=False)
 
         self.assertFalse(result.failed)
-        self.assertIn('0 watched proposals', result.summary)
+        self.assertEqual(result.summary, '0 watched proposals, nothing to discover')
         mock_sweep_proposal.assert_not_called()
 
     @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
@@ -1387,6 +1391,10 @@ class TestDiscoveryStep(UnattendedTestBase):
         result = unattended.step_discovery(dry_run=False)
 
         self.assertIn('AAA-2026-001', result.summary)
+        # FIX-08 (ordering edge): the codes sit right after the failed count, before the link counts.
+        self.assertEqual(
+            result.summary, 'swept: 1, failed: 1 (AAA-2026-001), linked: 0, links skipped: 0, links failed: 0'
+        )
 
     @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
     def test_dry_run_writes_no_bookkeeping(self, mock_sweep_proposal):
@@ -1449,14 +1457,8 @@ class TestDiscoveryStep(UnattendedTestBase):
         self.assertTrue(any('obs-1' in record for record in discovery_records))
         self.assertTrue(any('obs-2' in record for record in discovery_records))
 
-    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
-    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
-    def test_system_links_reach_the_log_and_leave_the_step_summary_unchanged(
-        self, mock_make_request, mock_get_observation_status
-    ):
-        # ALLOC-06 (37.1-01, D-04 as corrected): no sweep_proposal() mock -- the real sweep
-        # links a matching record, its per-link stdout line reaches the log as its own INFO
-        # record, and the step's own summary keeps its 'swept: N, failed: M' shape.
+    def _real_sweep_fixture(self, mock_make_request, mock_get_observation_status):
+        """One watched proposal whose one request exactly matches one approved container run."""
         mock_get_observation_status.return_value = {
             'state': 'COMPLETED',
             'scheduled_start': '2026-07-01T00:10:00+00:00',
@@ -1476,6 +1478,17 @@ class TestDiscoveryStep(UnattendedTestBase):
             window_end=date(2026, 7, 2),
         )
         mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        return run
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_system_links_reach_the_log_and_the_step_summary_counts_them(
+        self, mock_make_request, mock_get_observation_status
+    ):
+        # ALLOC-06 (37.1-01): no sweep_proposal() mock -- the real sweep links a matching record and
+        # its per-link stdout line reaches the log as its own INFO record. FIX-08 (D-04): the step's
+        # summary now carries the three link counts after 'swept: N, failed: M'.
+        run = self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
 
         with self.assertLogs('solsys_code.unattended', level='INFO') as captured:
             result = unattended.step_discovery(dry_run=False)
@@ -1484,9 +1497,96 @@ class TestDiscoveryStep(UnattendedTestBase):
             record for record in captured.output if 'discovery stdout: System-linked ObservationRecord' in record
         ]
         self.assertEqual(len(link_records), 1, captured.output)
+        self.assertTrue(link_records[0].startswith('INFO:'), link_records[0])
         self.assertIn(f'CampaignRun #{run.pk}', link_records[0])
-        self.assertEqual(result.summary, 'swept: 1, failed: 0')
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, linked: 1, links skipped: 0, links failed: 0')
         self.assertFalse(result.failed)
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_failed_link_write_fails_the_step_and_is_logged_at_warning(
+        self, mock_make_request, mock_get_observation_status
+    ):
+        # FIX-08 (D-05, D-06): only a failed link write fails the step (non-zero tick, failure email);
+        # its captured line is a WARNING carrying the exception class name only (D-17, WR-22).
+        self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
+
+        with (
+            patch('solsys_code.campaign_system_links.create_system_link', side_effect=IntegrityError('secret detail')),
+            self.assertLogs('solsys_code.unattended', level='DEBUG') as captured,
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertTrue(result.failed)
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, linked: 0, links skipped: 0, links failed: 1')
+        failure_records = [r for r in captured.records if 'Could not system-link' in r.getMessage()]
+        self.assertEqual(len(failure_records), 1, captured.output)
+        self.assertEqual(failure_records[0].levelname, 'WARNING')
+        self.assertTrue(failure_records[0].getMessage().endswith(': IntegrityError'), failure_records[0].getMessage())
+        self.assertNotIn('secret detail', '\n'.join(captured.output))
+        self.assertNotIn('DEBUG', [r.levelname for r in captured.records if 'system-link' in r.getMessage()])
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_skipped_link_check_is_counted_and_logged_but_does_not_fail_the_step(
+        self, mock_make_request, mock_get_observation_status
+    ):
+        # FIX-08 (D-05): a skipped check shows only in the counts and the log.
+        self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
+
+        with (
+            patch('solsys_code.campaign_system_links.find_exact_run', side_effect=RuntimeError('secret detail')),
+            self.assertLogs('solsys_code.unattended', level='INFO') as captured,
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertFalse(result.failed)
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, linked: 0, links skipped: 1, links failed: 0')
+        check_records = [r for r in captured.records if 'System link check failed for' in r.getMessage()]
+        self.assertEqual(len(check_records), 1, captured.output)
+        self.assertEqual(check_records[0].levelname, 'WARNING')
+        self.assertNotIn('secret detail', '\n'.join(captured.output))
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_dry_run_summary_says_would_link(self, mock_make_request, mock_get_observation_status):
+        # Open Question 5 (adopted): the dry-run tick uses sweep_proposal()'s own 'would link' label.
+        self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
+
+        result = unattended.step_discovery(dry_run=True)
+
+        self.assertFalse(result.failed)
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, would link: 1, links skipped: 0, links failed: 0')
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
+    def test_only_link_failure_lines_are_raised_to_warning(self, mock_sweep_proposal):
+        # FIX-08 (D-06): the two link-failure prefixes go to WARNING; every other captured line stays INFO.
+        WatchedProposal.objects.create(proposal_code='AAA-2026-001')
+
+        def _write_lines(_proposal, **kwargs):
+            kwargs['stderr'].write(
+                'Skipping request 123: no configuration with a named target.\n'
+                "System link check failed for observation_id='1': TypeError\n"
+                "Could not system-link observation_id='2' to CampaignRun #7: IntegrityError\n"
+            )
+            return 'requestgroups seen: 1'
+
+        mock_sweep_proposal.side_effect = _write_lines
+
+        with self.assertLogs('solsys_code.unattended', level='DEBUG') as captured:
+            unattended.step_discovery(dry_run=False)
+
+        levels = {r.getMessage(): r.levelname for r in captured.records if r.getMessage().startswith('discovery ')}
+        self.assertEqual(
+            levels,
+            {
+                'discovery stderr: Skipping request 123: no configuration with a named target.': 'INFO',
+                "discovery stderr: System link check failed for observation_id='1': TypeError": 'WARNING',
+                "discovery stderr: Could not system-link observation_id='2' to CampaignRun #7: IntegrityError": (
+                    'WARNING'
+                ),
+            },
+        )
 
     @patch('solsys_code.unattended.sweep_watched_rows')
     def test_discovery_step_never_passes_the_recheck_flag(self, mock_sweep_watched_rows):
@@ -1497,6 +1597,8 @@ class TestDiscoveryStep(UnattendedTestBase):
         unattended.step_discovery(dry_run=False)
 
         self.assertEqual(mock_sweep_watched_rows.call_count, 1)
+        # FIX-08: the link counts ride along as a keyword, never parsed back out of a summary string.
+        self.assertIsInstance(mock_sweep_watched_rows.call_args.kwargs['link_counts'], LinkCounts)
         self.assertFalse(mock_sweep_watched_rows.call_args.kwargs.get('recheck_unscheduled', False))
         self.assertNotIn('recheck_unscheduled', mock_sweep_watched_rows.call_args.kwargs)
 

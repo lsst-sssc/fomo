@@ -32,10 +32,13 @@ from tom_targets.models import Target, TargetList
 # (F1, v2.4-INTENT-REVIEW.md).
 from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS
 from solsys_code.campaign_system_links import (
+    OUTCOME_FAILED,
     OUTCOME_LINKED,
     OUTCOME_SKIPPED,
     OUTCOME_WOULD_LINK,
+    LinkCounts,
     attempt_system_link,
+    tally_link_outcome,
 )
 from solsys_code.models import WatchedProposal
 from solsys_code.observation_blocks import FomoLCOFacility, is_request_finished, select_schedule_block
@@ -644,6 +647,7 @@ def sweep_proposal(
     recheck_unscheduled: bool = False,
     stdout: Any = None,
     stderr: Any = None,
+    link_counts: LinkCounts | None = None,
 ) -> str:
     """Backfill ObservationRecords, non-sidereal Targets and an ObservationGroup for every
     request/RequestGroup returned for one LCO proposal, and collect every touched Target
@@ -683,6 +687,9 @@ def sweep_proposal(
             ``io.StringIO()`` so this function is callable with no sink at all).
         stderr: a file-like sink for skip/failure lines (defaults to a fresh
             ``io.StringIO()``).
+        link_counts: an optional counts object every system-link outcome of this sweep is
+            added to (FIX-08), so a caller sweeping several proposals reads one running total
+            without parsing the summary. None (the default) counts nothing beyond the summary.
 
     System links (ALLOC-06): every record the sweep touches -- created, updated or unchanged
     alike, whatever its own status -- is offered to
@@ -691,12 +698,14 @@ def sweep_proposal(
     campaign membership when the proposal is unique in the campaign) and window is linked to it
     and its allocation night retires on this sweep; one stdout line per link names the
     ``observation_id``, the ``CampaignRun`` pk and the match basis. The summary ends with
-    ``system links: N, links skipped: M`` (``would link: N, links skipped: M`` under
-    ``dry_run``); ``links skipped`` counts a match check or write that raised, which never fails
-    the sweep. A target this sweep adds to its own ``<proposal>_targets`` list counts as a
-    campaign member from the NEXT tick, because that list is written after the loop. Under
-    ``dry_run`` an existing record is judged on its stored window and a not-yet-created record on
-    its request window; a would-be-new target is never asked.
+    ``system links: N, links skipped: M, links failed: K`` (``would link: N, ...`` under
+    ``dry_run``). ``links skipped`` counts a record whose match check raised, so it could not be
+    judged; ``links failed`` counts a record that matched a run but whose link write raised
+    (FIX-08, D-04; always 0 under ``dry_run``, which writes nothing). Neither fails the sweep, and
+    a record with no match is counted in neither. A target this sweep adds to its own
+    ``<proposal>_targets`` list counts as a campaign member from the NEXT tick, because that list
+    is written after the loop. Under ``dry_run`` an existing record is judged on its stored window
+    and a not-yet-created record on its request window; a would-be-new target is never asked.
 
     Returns:
         str: a one-line summary of the counts described in the ``Command`` class docstring.
@@ -733,9 +742,11 @@ def sweep_proposal(
     fallback_lookups_needed = 0
     fallback_lookups_skipped = 0
     # ALLOC-06: exact-identity system links written (or, under --dry-run, that would be
-    # written) and link attempts that raised, both reported at the end of the summary.
+    # written), match checks that raised and link writes that raised (FIX-08, D-04), all
+    # reported at the end of the summary.
     system_links = 0
     links_skipped = 0
+    links_failed = 0
     # De-dups the dry-run target counter within this invocation only (see the dry-run
     # branch below): a real run saves the target on the first request in a group and
     # matches it on the second, but a dry run never saves anything, so without this set
@@ -896,6 +907,10 @@ def sweep_proposal(
                         system_links += 1
                     elif link_outcome == OUTCOME_SKIPPED:
                         links_skipped += 1
+                    elif link_outcome == OUTCOME_FAILED:
+                        links_failed += 1
+                    if link_counts is not None:
+                        tally_link_outcome(link_counts, link_outcome)
                 processed_in_group.append(True)
                 continue
 
@@ -952,6 +967,10 @@ def sweep_proposal(
                 system_links += 1
             elif link_outcome == OUTCOME_SKIPPED:
                 links_skipped += 1
+            elif link_outcome == OUTCOME_FAILED:
+                links_failed += 1
+            if link_counts is not None:
+                tally_link_outcome(link_counts, link_outcome)
 
             processed_in_group.append(record)
 
@@ -1004,7 +1023,8 @@ def sweep_proposal(
         f'block lookups failed: {"n/a (dry-run)" if dry_run else block_lookups_failed}, '
         f'target list: {list_verb} {list_name!r}, '
         f'{"targets would add to list" if dry_run else "targets added to list"}: {targets_added}, '
-        f'{"would link" if dry_run else "system links"}: {system_links}, links skipped: {links_skipped}'
+        f'{"would link" if dry_run else "system links"}: {system_links}, links skipped: {links_skipped}, '
+        f'links failed: {links_failed}'
     )
     return summary
 
@@ -1029,6 +1049,7 @@ def sweep_watched_rows(
     recheck_unscheduled: bool = False,
     stdout: TextIO | None = None,
     stderr: TextIO | None = None,
+    link_counts: LinkCounts | None = None,
 ) -> tuple[int, int, list[str]]:
     """Sweep every active ``WatchedProposal`` row through ``sweep_proposal()`` (D-07..D-09).
 
@@ -1051,6 +1072,9 @@ def sweep_watched_rows(
             progress lines to.
         stderr: forwarded to ``sweep_proposal()``, and used to report the class name of
             any per-row failure (D-17) when supplied.
+        link_counts: forwarded to every ``sweep_proposal()`` call, so it ends holding the
+            linked / links skipped / links failed totals over every row (FIX-08). The return
+            value is unchanged; ``unattended.step_discovery()`` passes one and reads it.
 
     Returns:
         tuple[int, int, list[str]]: ``(rows_swept, failed_count, failed_codes)``.
@@ -1072,6 +1096,7 @@ def sweep_watched_rows(
                 recheck_unscheduled=recheck_unscheduled,
                 stdout=stdout,
                 stderr=stderr,
+                link_counts=link_counts,
             )
         except Exception as exc:  # noqa: BLE001 -- the only catch point, D-09
             # D-17: a portal/facility/network exception's message can embed request or
@@ -1190,8 +1215,10 @@ class Command(BaseCommand):
     proposal) and a run window that contains the record's. A match is linked on the spot as a
     system link (no staff confirmation, undoable from the attribution queue), which retires the
     run's allocation night for that block on the same sweep. Re-running writes no second link.
-    The summary ends with 'system links: N, links skipped: M' ('would link' under --dry-run);
-    every link also writes one line naming the observation id, the run and the match basis.
+    The summary ends with 'system links: N, links skipped: M, links failed: K' ('would link' under
+    --dry-run): 'links skipped' counts a record whose match check raised and 'links failed' one that
+    matched but whose link write raised (FIX-08); every link also writes one line naming the
+    observation id, the run and the match basis.
     The similarity scorer is never consulted: an ambiguous or partial match stays in the
     attribution queue for a person to decide.
     """

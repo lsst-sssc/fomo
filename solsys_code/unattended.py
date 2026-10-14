@@ -41,6 +41,7 @@ from tom_observations.models import ObservationRecord
 
 from solsys_code import notifications
 from solsys_code.campaign_reconciler import reconcile_run
+from solsys_code.campaign_system_links import LINK_CHECK_FAILED_PREFIX, LINK_WRITE_FAILED_PREFIX, LinkCounts
 from solsys_code.constants import CRON_INTERVAL_MINUTES as _CRON_INTERVAL_MINUTES
 from solsys_code.constants import DEFAULT_LOCK_DIR as _DEFAULT_LOCK_DIR
 from solsys_code.constants import DEFAULT_LOG_FILE as _DEFAULT_LOG_FILE
@@ -431,9 +432,14 @@ def step_discovery(dry_run: bool) -> StepResult:
     Returns:
         StepResult: ``failed`` is True if any row's sweep raised -- the failing
             proposal code(s) are named in the summary so D-14's failure email can quote
-            them. A zero-row watched list is a healthy tick, never a failure (D-08).
-            When the per-step lock is contended, returns a non-failing ``StepResult``
-            noting the skip instead.
+            them -- or if any system-link write raised (FIX-08, D-05). The summary reads
+            ``swept: N, failed: M[ (codes)], linked: N, links skipped: N, links failed: N``
+            (``would link: N`` in place of ``linked: N`` under ``dry_run``); the ``(codes)``
+            part appears only when a sweep failed, and the three link counts always appear.
+            A skipped link check (the match check raised) shows only in the counts and the
+            log and never fails the step. A zero-row watched list is a healthy tick, never a
+            failure (D-08). When the per-step lock is contended, returns a non-failing
+            ``StepResult`` noting the skip instead.
     """
     # IN-13 (36-REVIEW.md): the query/sweep/bookkeeping/failure-isolation loop itself
     # lives in sweep_watched_rows() -- shared with backfill_lco_observations.Command's
@@ -459,9 +465,17 @@ def step_discovery(dry_run: bool) -> StepResult:
             # ('0 watched proposals, nothing to discover'). Do NOT fix this by lowering
             # the global log level to DEBUG instead -- that activates WR-22 (a caught
             # portal exception's raw message reaching this same log at DEBUG).
+            #
+            # FIX-08 (D-06): a captured line that starts with one of the two system-link failure
+            # prefixes is logged at WARNING instead, so a skipped check or a failed link write stands
+            # out in unattended.log. Those lines carry the exception class name only (D-17), and
+            # nothing here is ever logged at DEBUG (WR-22).
             captured_stdout, captured_stderr = io.StringIO(), io.StringIO()
+            # FIX-08 (D-04): the counts ride along as a keyword through sweep_watched_rows() into every
+            # sweep_proposal() call; they are never parsed back out of a summary string.
+            link_counts = LinkCounts()
             rows_swept, failed_count, failed_codes = sweep_watched_rows(
-                dry_run=dry_run, stdout=captured_stdout, stderr=captured_stderr
+                dry_run=dry_run, stdout=captured_stdout, stderr=captured_stderr, link_counts=link_counts
             )
             for sink_name, sink in (('stdout', captured_stdout), ('stderr', captured_stderr)):
                 captured_text = sink.getvalue()
@@ -472,7 +486,10 @@ def step_discovery(dry_run: bool) -> StepResult:
                 # (grep, logrotate's size accounting, journald's field limits) handles
                 # gracefully.
                 for line in captured_text.splitlines():
-                    logger.info('discovery %s: %s', sink_name, line)
+                    if line.startswith((LINK_CHECK_FAILED_PREFIX, LINK_WRITE_FAILED_PREFIX)):
+                        logger.warning('discovery %s: %s', sink_name, line)
+                    else:
+                        logger.info('discovery %s: %s', sink_name, line)
             if not rows_swept:
                 logger.info('0 watched proposals, nothing to discover')
                 return StepResult(name='discovery', failed=False, summary='0 watched proposals, nothing to discover')
@@ -480,7 +497,17 @@ def step_discovery(dry_run: bool) -> StepResult:
             overall_summary = f'swept: {rows_swept}, failed: {failed_count}'
             if failed_codes:
                 overall_summary += f' ({", ".join(failed_codes)})'
-            return StepResult(name='discovery', failed=failed_count > 0, summary=overall_summary)
+            # FIX-08 (UI-SPEC Surface 7): the three link counts always follow, in this order. A dry run
+            # uses sweep_proposal()'s own 'would link' label and never has a failed write.
+            overall_summary += (
+                f', {"would link" if dry_run else "linked"}: {link_counts.linked}, '
+                f'links skipped: {link_counts.skipped}, links failed: {link_counts.failed}'
+            )
+            # FIX-08 (D-05): only a failed link write fails the step (non-zero tick, failure email); a
+            # skipped check shows only in the counts and the log, as project_sweep's site_lookup_failed does.
+            return StepResult(
+                name='discovery', failed=failed_count > 0 or link_counts.failed > 0, summary=overall_summary
+            )
     except LockContended:
         return StepResult(name='discovery', failed=False, summary='skipped -- lock held')
 
