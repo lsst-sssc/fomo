@@ -1,3 +1,4 @@
+# header-sha256 d2f7e91f92b94cf9dd73e073d55323483233809e42edbd0587bb1bd30b5e3401
 @@ replace upstream 1-1 fomo-body 1-2 @@
 -{% load django_bootstrap5 %}
 +{% load django_bootstrap5 attribution_display_extras calendar_display_extras %}

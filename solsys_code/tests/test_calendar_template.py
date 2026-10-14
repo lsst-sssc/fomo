@@ -11,10 +11,13 @@ legend with click-to-filter infrastructure.
 """
 
 import difflib
+import hashlib
+import importlib.metadata
 import re
 from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from pathlib import Path
+from unittest import mock
 
 import tom_calendar
 from django.contrib.auth.models import User
@@ -968,6 +971,31 @@ class EventModalAttributionHintTest(TestCase):
         self.assertEqual(CalendarEvent.objects.count(), before)
         self.assertFalse(CalendarEvent.objects.filter(title=title).exists())
 
+    def test_staff_save_and_edit_create_post_renders_the_new_events_edit_form(self):
+        """39-REVIEW IN-06: the third way create_event renders event_form.html -- a valid POST carrying
+        ``save_and_edit`` re-renders the pop-up as the new event's edit form (action update), the one path out of
+        the New Event pop-up where the staff hint branch is evaluated."""
+        title = 'Staff save and edit'
+        before = CalendarEvent.objects.count()
+        response = self._signed_in_client(self.staff_user).post(
+            reverse('calendar:create-event'),
+            {
+                'title': title,
+                'start_time': '2026-07-16T10:00',
+                'end_time': '2026-07-16T11:00',
+                'save_and_edit': '1',
+            },
+            headers={'HX-Request': 'true'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['HX-Retarget'], '#cal-modal-body')
+        self.assertEqual(CalendarEvent.objects.count(), before + 1)
+        new_event = CalendarEvent.objects.get(title=title)
+        body = response.content.decode()
+        self.assertIn('<form', body)
+        self.assertIn(f'hx-post="{self._modal_url(new_event)}"', body)
+        self.assertNotIn(f'hx-post="{reverse("calendar:create-event")}"', body)
+
     def test_attribution_tag_returns_empty_list_for_a_non_event(self):
         """G-39-4 (a): the tag's docstring promises it never raises; the create form hands it '' for a missing event."""
         for value in ('', None):
@@ -1018,6 +1046,12 @@ class EventModalAttributionHintTest(TestCase):
         self.assertIn(f'hx-post="{self._modal_url(event)}"', body)
         self.assertNotIn('Possible campaign run match', body)
         self.assertNotIn(f'{reverse("campaigns:attribution")}?band=high', body)
+
+        # 39-REVIEW IN-08: this test's own positive control -- a staff client sees the hint for the same event and
+        # fixture, so the absences above come from the staff gate, not from an event that offers no hint at all.
+        staff_body = self._signed_in_client(self.staff_user).get(self._modal_url(event)).content.decode()
+        self.assertIn('Possible campaign run match', staff_body)
+        self.assertIn(f'{reverse("campaigns:attribution")}?band=high', staff_body)
 
 
 class TemplateCommentSyntaxSweepTest(SimpleTestCase):
@@ -2071,8 +2105,15 @@ def normalized_upstream_diff(upstream_lines: list[str], body_lines: list[str]) -
 
 
 class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
-    """WARN-01 / D-10: event_form.html's header lists exactly the blocks that differ from the installed upstream."""
+    """WARN-01 / D-10: event_form.html's header lists exactly the blocks that differ from the installed upstream.
 
+    The pinned snapshot starts with the header's sha256 (39-REVIEW WR-02), so it cannot be regenerated past a header
+    that was not updated, nor the header edited without regenerating it; and the snapshot test first checks the
+    installed tomtoolkit is the version the snapshot is named for (39-REVIEW WR-03).
+    """
+
+    # The upstream release event_form.html and its snapshot are diffed against (the snapshot file is named for it).
+    PINNED_TOMTOOLKIT = '3.1.0'
     TEMPLATE = Path(__file__).resolve().parents[2] / 'src/templates/tom_calendar/partials/event_form.html'
     SNAPSHOT = Path(__file__).resolve().parent / 'data' / 'event_form_vs_tomtoolkit_3_1_0.diff'
     # Per header item: literals that must occur in a differing region and in that item's own header text.
@@ -2108,7 +2149,14 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
 
     @classmethod
     def current_diff(cls) -> str:
-        return normalized_upstream_diff(cls._upstream_lines(), cls._body_lines())
+        """The snapshot text: a ``# header-sha256 <hex>`` line binding the header list, then the body diff."""
+        header_hash = hashlib.sha256(cls._header().encode()).hexdigest()
+        return f'# header-sha256 {header_hash}\n' + normalized_upstream_diff(cls._upstream_lines(), cls._body_lines())
+
+    @classmethod
+    def _pinned_body_diff(cls) -> str:
+        """The pinned snapshot without its header-hash line: the body diff alone."""
+        return cls.SNAPSHOT.read_text().split('\n', 1)[1]
 
     @classmethod
     def _differing_regions(cls, upstream: list[str], body: list[str]) -> list[str]:
@@ -2135,7 +2183,7 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
         self.assertTrue(source.startswith('{% comment %}'))
         header = self._header()
         for needed in (
-            'tomtoolkit 3.1.0',
+            f'tomtoolkit {self.PINNED_TOMTOOLKIT}',
             'tom_calendar/templates/tom_calendar/partials/event_form.html',
             'FOMO override of the upstream tom_calendar partial',
         ):
@@ -2185,24 +2233,62 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
         """The body's full diff against upstream is pinned, so any new difference fails until the header is updated.
 
         difflib merges the card and decoration blocks into one inserted region, so the anchor rule above cannot see an
-        unlisted line inside it (39-REVIEW WR-02); this snapshot can.
+        unlisted line inside it (39-REVIEW WR-02); this snapshot can. Its first line is the header's sha256, so the
+        header and the snapshot can only change together (WR-02). The installed tomtoolkit is checked first, so an
+        upstream upgrade fails with its own message rather than one blaming FOMO's body (WR-03).
         """
+        installed = importlib.metadata.version('tomtoolkit')
+        self.assertEqual(
+            installed,
+            self.PINNED_TOMTOOLKIT,
+            f'tomtoolkit {installed} is installed but event_form.html is pinned against {self.PINNED_TOMTOOLKIT}: the '
+            "installed upstream tomtoolkit changed, not FOMO's body. Re-diff the override against the new upstream "
+            'partial (T-27-20), update the header, and add a snapshot named for the new version.',
+        )
         self.assertTrue(self.SNAPSHOT.exists(), f'pinned snapshot missing at {self.SNAPSHOT}')
         self.maxDiff = None
         self.assertEqual(
             self.current_diff(),
             self.SNAPSHOT.read_text(),
-            "event_form.html's body now differs from tomtoolkit 3.1.0 in a way the pinned snapshot does not record; "
-            "update the header's numbered list, then regenerate the snapshot with: python manage.py shell -c "
+            f"event_form.html's body or header now differs from what the pinned snapshot records (tomtoolkit "
+            f"{self.PINNED_TOMTOOLKIT}); update the header's numbered list, then regenerate the snapshot (its first "
+            'line is the header hash) with: python manage.py shell -c '
             '"from solsys_code.tests.test_calendar_template import EventFormHeaderMatchesUpstreamTest as T; '
             'T.SNAPSHOT.write_text(T.current_diff())"',
         )
+
+    def test_an_edited_header_no_longer_matches_the_pinned_snapshot(self):
+        """39-REVIEW WR-02: the snapshot's first line is the header's sha256, so the header list and the snapshot can
+        only change together -- editing the header without regenerating the snapshot fails, and so does the reverse."""
+        pinned = self.SNAPSHOT.read_text()
+        self.assertRegex(pinned.split('\n', 1)[0], r'^# header-sha256 [0-9a-f]{64}$')
+        self.assertEqual(self.current_diff(), pinned)
+
+        header = self._header()
+        edited = header.replace('tomtoolkit 3.1.0', 'tomtoolkit 3.1.0 (an edited header)', 1)
+        self.assertNotEqual(edited, header)
+        with mock.patch.object(type(self), '_header', return_value=edited):
+            edited_diff = self.current_diff()
+        self.assertNotEqual(edited_diff, pinned)
+        # Only the hash line moved: the body diff itself is unchanged.
+        self.assertEqual(edited_diff.split('\n', 1)[1], pinned.split('\n', 1)[1])
+
+    def test_a_different_installed_tomtoolkit_fails_naming_upstream_not_fomo(self):
+        """39-REVIEW WR-03: the snapshot pins tomtoolkit 3.1.0, so another installed version fails first with a
+        message that blames the upstream upgrade, not FOMO's body."""
+        with mock.patch('importlib.metadata.version', return_value='3.1.1'):
+            with self.assertRaises(AssertionError) as caught:
+                self.test_body_diff_matches_pinned_snapshot()
+        message = str(caught.exception)
+        self.assertIn('upstream', message)
+        self.assertIn('3.1.1', message)
+        self.assertIn("not FOMO's body", message)
 
     def test_snapshot_detects_an_unlisted_line_inside_an_anchored_region(self):
         """A line inserted beside an anchored line passes the anchor rule yet changes the diff (39-REVIEW WR-02)."""
         upstream = self._upstream_lines()
         body = self._body_lines()
-        pinned = self.SNAPSHOT.read_text()
+        pinned = self._pinned_body_diff()
         self.assertEqual(normalized_upstream_diff(upstream, body), pinned)
 
         index = next(i for i, line in enumerate(body) if 'cal-event-card' in line)
