@@ -508,7 +508,8 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         border on its other three sides. Bootstrap 4's ``border-left`` is inert there, so the marker
         once rendered nothing. Bootstrap's reboot gives table rows ``border-style: solid``, which is
         why the marker starts with ``border-0``. A non-High candidate row of the same orphan has no
-        4px left border."""
+        4px left border; 40 round-1 WR-03 requires that second run to be a candidate and finds each
+        row by its ``data-candidate-run`` attribute, so the check cannot fall through to another table."""
         staff = get_user_model().objects.create_user(username='bs5-marker-staff', password='pw', is_staff=True)
         campaign = TargetList.objects.create(name='BS5 Marker Campaign')
         target = NonSiderealTargetFactory.create()
@@ -542,15 +543,20 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         CalendarEventMeta.objects.create(event=event, is_verified=False, run=None)
         bands = {c.run.pk: c.band for c in candidates_for_event(event)}
         self.assertEqual(bands.get(high_run.pk), BAND_HIGH, f'fixture bands {bands}')
-        self.assertNotEqual(bands.get(other_run.pk, 'none'), BAND_HIGH, f'fixture bands {bands}')
+        # 40 round-1 WR-03: the second run must BE a candidate, scoring below High, or no unmarked
+        # candidate row is rendered and the "no bar" check below would test some other row.
+        self.assertIn(other_run.pk, bands, f'fixture bands {bands}')
+        self.assertNotEqual(bands[other_run.pk], BAND_HIGH, f'fixture bands {bands}')
 
         self._log_in_browser(staff)
         page_errors = []
         self.page.on('pageerror', lambda exc: page_errors.append(str(exc)))
         self.page.goto(f'{self.live_server_url}{reverse("campaigns:attribution")}')
 
-        marked = self.page.locator('tr.border-start').first
+        marked = self.page.locator(f'tr[data-candidate-run="{high_run.pk}"]')
         marked.wait_for(state='attached')
+        self.assertEqual(marked.count(), 1)
+        self.assertEqual(marked.get_attribute('class'), 'border-0 border-start border-4 border-success')
         computed = marked.evaluate(
             """el => {
                 const s = getComputedStyle(el);
@@ -560,10 +566,81 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         )
         self.assertEqual(computed, ['0px', '0px', '0px', '4px', 'solid', 'rgb(25, 135, 84)'])
 
-        # The other candidate row of the same orphan (no marker class) has no 4px left bar.
-        unmarked = self.page.locator('table.table tbody tr:not(.bg-light):not(.border-start)').first
+        # The other candidate row of the same orphan, located by its own run, has no 4px left bar.
+        unmarked = self.page.locator(f'tr[data-candidate-run="{other_run.pk}"]')
         unmarked.wait_for(state='attached')
+        self.assertEqual(unmarked.count(), 1)
+        self.assertNotIn('border-start', (unmarked.get_attribute('class') or '').split())
         self.assertNotEqual(unmarked.evaluate('el => getComputedStyle(el).borderLeftWidth'), '4px')
+
+        assert page_errors == []
+
+    def test_attribution_controls_are_44px_tall_on_that_page_only(self):
+        """D-13 (d): on the attribution page, Confirm, Dismiss, the reason input, the band select, Apply
+        filter, Confirm selected, a worklist pager link and the checkbox target are at least 44px tall
+        (the target also 44px wide). The campaign list's ``btn-sm`` stays below 44px: the rule is
+        scoped to ``.attribution-page``. The measured heights are printed for the plan summary."""
+        staff = get_user_model().objects.create_user(username='bs5-44px-staff', password='pw', is_staff=True)
+        campaign = TargetList.objects.create(name='BS5 44px Campaign')
+        target = NonSiderealTargetFactory.create()
+        campaign.targets.add(target)
+        observatory = Observatory.objects.create(obscode='E10', name='Siding Spring', short_name='SSO')
+        run = CampaignRun.objects.create(
+            campaign=campaign,
+            telescope_instrument='FTS/MuSCAT4',
+            window_start=date(2026, 7, 7),
+            window_end=date(2026, 7, 21),
+            site=observatory,
+            telescope_class='',
+        )
+        # 26 orphan events, one group each, so the events worklist has two pages and a pager.
+        for index in range(26):
+            event = CalendarEvent.objects.create(
+                title=f'[QUEUED] 2m0 2M0-SCICAM-MUSCAT (44px {index})',
+                start_time=datetime(2026, 7, 7 + index % 14, 22, 0, tzinfo=dt_timezone.utc),
+                end_time=datetime(2026, 7, 8 + index % 14, 6, 0, tzinfo=dt_timezone.utc),
+                telescope='COJ-2m0',
+                instrument='2M0-SCICAM-MUSCAT',
+                target_list=campaign,
+            )
+            CalendarEventMeta.objects.create(event=event, is_verified=False, run=None)
+        self.assertEqual(candidates_for_event(event)[0].run.pk, run.pk)
+
+        self._log_in_browser(staff)
+        page_errors = []
+        self.page.on('pageerror', lambda exc: page_errors.append(str(exc)))
+        self.page.goto(f'{self.live_server_url}{reverse("campaigns:attribution")}')
+
+        def box(locator):
+            locator.wait_for(state='visible')
+            return locator.evaluate('el => { const r = el.getBoundingClientRect(); return [r.width, r.height]; }')
+
+        worklist = self.page.locator('#bulk-confirm-events')
+        measured = {
+            'Confirm': box(self.page.get_by_role('button', name='Confirm', exact=True).first),
+            'Dismiss': box(self.page.get_by_role('button', name='Dismiss', exact=True).first),
+            'reason input': box(self.page.locator('input[name="reason"]').first),
+            'band select': box(self.page.locator('#band-filter')),
+            'Apply filter': box(self.page.get_by_role('button', name='Apply filter')),
+            'Confirm selected': box(worklist.get_by_role('button', name='Confirm selected')),
+            'pager link': box(self.page.locator('nav[aria-label="Calendar events pages"] a.page-link')),
+            'checkbox target': box(self.page.locator('label.attribution-check-target').first),
+        }
+        print(f'\n41.1-07 measured attribution-page boxes (width, height in px): {measured}')
+        for name, (_width, height) in measured.items():
+            with self.subTest(control=name):
+                self.assertGreaterEqual(height, 44, f'{name} is {height}px tall')
+        self.assertGreaterEqual(measured['checkbox target'][0], 44)
+        # UI E4/E6 overflow backstop: the taller controls add no horizontal page scroll.
+        scroll = self.page.evaluate('[document.documentElement.scrollWidth, document.documentElement.clientWidth]')
+        print(f'41.1-07 attribution page scrollWidth, clientWidth: {scroll}')
+        self.assertLessEqual(scroll[0], scroll[1])
+
+        # Another page: the campaign list's staff banner button is a plain btn-sm, untouched.
+        self.page.goto(f'{self.live_server_url}{reverse("campaigns:list")}')
+        _, other_height = box(self.page.locator('a.btn-sm', has_text='Attribution queue'))
+        print(f'41.1-07 campaign list btn-sm height: {other_height}px')
+        self.assertLess(other_height, 44)
 
         assert page_errors == []
 

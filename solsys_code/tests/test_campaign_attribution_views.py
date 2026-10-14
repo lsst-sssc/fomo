@@ -890,12 +890,13 @@ class TestEvidenceColumns(AttributionViewTestBase):
         # The score is ALSO present -- additional to the evidence, never a replacement.
         self.assertIn(str(candidate.score), content)
         # This candidate is the sole High-band candidate for its orphan, so per the
-        # Checkbox Gate Contract (28-UI-SPEC.md) its leading cell renders a checkbox
-        # instead of the confidence badge -- the row's left-bar marker classes are
-        # the High-band signal here. TestBandFilterAndBanner's
+        # Checkbox Gate Contract (28-UI-SPEC.md) its leading cell renders a checkbox, and since
+        # D-13 (a) (Phase 41.1) the High badge beside it, so the band is named in text as well as
+        # by the row's left-bar marker. TestBandFilterAndBanner's
         # test_checkbox_absent_when_orphan_has_two_high_band_candidates exercises the
-        # non-checkboxable High case where text-bg-success itself renders.
+        # non-checkboxable High case (badge only).
         self.assertIn('class="border-0 border-start border-4 border-success"', content)
+        self.assertIn('<span class="badge text-bg-success">High</span>', content)
 
     def test_non_staff_get_redirects(self):
         url = reverse('campaigns:attribution')
@@ -992,9 +993,9 @@ class TestBandFilterAndBanner(AttributionViewTestBase):
         content = self.client.get(reverse('campaigns:attribution')).content.decode()
         self.assertNotIn(f'value="event:{event.pk}:{self.campaign_run.pk}"', content)
         self.assertNotIn(f'value="event:{event.pk}:{second_run.pk}"', content)
-        # Neither candidate is checkboxable, so both render the confidence badge in the
-        # leading cell instead -- the one case where text-bg-success itself appears.
-        self.assertIn('text-bg-success', content)
+        # Neither candidate is checkboxable, so both render only the confidence badge in the
+        # leading cell (since D-13 (a) a sole-High row shows the same badge beside its checkbox).
+        self.assertEqual(content.count('<span class="badge text-bg-success">High</span>'), 2)
 
     def test_staff_campaign_list_banner_shows_count_and_link(self):
         self._make_event()

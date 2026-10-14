@@ -113,7 +113,7 @@ class _CollapseSectionParser(html.parser.HTMLParser):
 
 
 class _CandidateRowParser(html.parser.HTMLParser):
-    """Collects the ``class`` and ``style`` attributes of every candidate ``tr`` start tag, in
+    """Collects the ``class``, ``style`` and ``data-candidate-run`` attributes of every candidate ``tr`` start tag, in
     document order, on the page's two worklist tables. A candidate row is any ``tr`` that is not a
     ``bg-light`` group header. Feed it only the part of the page before the Dismissed section, so
     the Dismissed and Confirmed tables' own rows are never counted."""
@@ -128,7 +128,13 @@ class _CandidateRowParser(html.parser.HTMLParser):
         attrs_dict = dict(attrs)
         if 'bg-light' in (attrs_dict.get('class') or '').split():
             return
-        self.rows.append({'class': attrs_dict.get('class'), 'style': attrs_dict.get('style')})
+        self.rows.append(
+            {
+                'class': attrs_dict.get('class'),
+                'style': attrs_dict.get('style'),
+                'run': attrs_dict.get('data-candidate-run'),
+            }
+        )
 
 
 class AttributionTemplateSourceTests(SimpleTestCase):
@@ -193,6 +199,67 @@ class AttributionTemplateSourceTests(SimpleTestCase):
             re.search(r'\bdata-(toggle|target|dismiss)=', self.source),
             'the template still carries a Bootstrap 4 plugin data attribute',
         )
+
+    def test_band_filter_applies_only_from_its_button(self):
+        """D-13 (c): the band select no longer submits on change; an Apply filter button sits right
+        after it and the select is ``w-auto`` so the two share the row."""
+        self.assertNotIn('onchange', self.source)
+        band_form = re.search(r'<form method="get"[^>]*>(.*?)</form>', self.source, re.DOTALL)
+        self.assertIsNotNone(band_form, 'no band filter form found')
+        body = band_form.group(1)
+        select_tag = re.search(r'<select\b[^>]*id="band-filter"[^>]*>', body).group(0)
+        self.assertIn('w-auto', select_tag.split('class="', 1)[1].split('"', 1)[0].split())
+        self.assertRegex(
+            body,
+            r'</select>\s*<button type="submit" class="btn btn-sm btn-outline-secondary">Apply filter</button>\s*$',
+        )
+
+    def test_the_page_adds_no_javascript(self):
+        """Prohibition (41.1-07): the band filter loses its handler and nothing replaces it."""
+        self.assertNotIn('<script', self.source)
+        self.assertIsNone(re.search(r'\son[a-z]+=', self.source), 'an inline event handler attribute is present')
+
+    def test_the_44px_rules_are_scoped_to_the_attribution_page(self):
+        """D-13 (d): ``additional_css`` holds exactly the four UI-SPEC rules, every selector inside
+        ``.attribution-page``; there is no bare ``.btn-sm`` rule, and the wrapper div opens the content
+        block and closes at its end."""
+        block = re.search(r'{% block additional_css %}(.*?){% endblock %}', self.source, re.DOTALL)
+        self.assertIsNotNone(block, 'no additional_css block')
+        css = re.sub(r'/\*.*?\*/', '', block.group(1), flags=re.DOTALL)
+        css = re.sub(r'</?style>', '', css)
+        rules = [
+            (
+                tuple(sel.strip() for sel in selectors.split(',')),
+                tuple(decl.strip() for decl in body.split(';') if decl.strip()),
+            )
+            for selectors, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css)
+        ]
+        self.assertEqual(
+            rules,
+            [
+                (
+                    ('.attribution-page .btn-sm',),
+                    ('display: inline-flex', 'align-items: center', 'justify-content: center', 'min-height: 44px'),
+                ),
+                (('.attribution-page .form-control-sm', '.attribution-page .form-select-sm'), ('min-height: 44px',)),
+                (('.attribution-page .page-link',), ('display: flex', 'align-items: center', 'min-height: 44px')),
+                (
+                    ('.attribution-page .attribution-check-target',),
+                    (
+                        'display: inline-flex',
+                        'align-items: center',
+                        'justify-content: center',
+                        'min-width: 44px',
+                        'min-height: 44px',
+                        'margin: 0',
+                    ),
+                ),
+            ],
+        )
+        self.assertIsNone(re.search(r'^\s*\.btn-sm\s*\{', self.source, re.MULTILINE))
+        content = re.search(r'{% block content %}(.*){% endblock %}', self.source, re.DOTALL).group(1).strip()
+        self.assertTrue(content.startswith('<div class="attribution-page">'), content[:80])
+        self.assertTrue(content.endswith('</div>'), content[-80:])
 
     def test_every_campaign_table_names_a_bootstrap_template(self):
         """G-37.1-1-pager: a django-tables2 table with no template_name falls back to the
@@ -650,6 +717,13 @@ class AttributionHighBandMarkerRenderTests(AttributionViewTestBase):
         ]
         self.assertGreaterEqual(len(bands), 4, f'expected the fixture to list four candidates, got {bands}')
         self.assertEqual(len(rows), len(bands), 'candidate rows and candidates differ in number')
+        run_pks = [
+            str(candidate.run.pk)
+            for key in ('event_groups', 'record_groups')
+            for group in response.context[key]
+            for candidate in group.candidates
+        ]
+        self.assertEqual([row['run'] for row in rows], run_pks, 'each candidate row names its run')
         for position, (band, row) in enumerate(zip(bands, rows, strict=True)):
             with self.subTest(position=position, band=band):
                 self.assertIsNone(row['style'], 'a candidate row must not carry an inline style')
@@ -678,3 +752,159 @@ class AttributionHighBandMarkerRenderTests(AttributionViewTestBase):
             _, content, rows = self._get()
             self.assertEqual(rows, [])
             self.assertNotIn('border-start border-4 border-success', content)
+
+
+class _FirstCellParser(html.parser.HTMLParser):
+    """Per candidate ``tr`` (any ``tr`` with ``data-candidate-run``): the start tags inside its first
+    ``td`` as ``(tag, attrs)`` pairs, that cell's text, and every ``input`` carrying an ``aria-label``
+    anywhere in the row."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows: list[dict] = []
+        self._row = None
+        self._cell_index = -1
+
+    def handle_starttag(self, tag, attrs):
+        attrs_dict = dict(attrs)
+        if tag == 'tr':
+            self._row = None
+            if 'data-candidate-run' in attrs_dict:
+                self._row = {'run': attrs_dict['data-candidate-run'], 'first_cell': [], 'text': '', 'labelled': []}
+                self.rows.append(self._row)
+                self._cell_index = -1
+            return
+        if self._row is None:
+            return
+        if tag == 'td':
+            self._cell_index += 1
+            return
+        if self._cell_index == 0:
+            self._row['first_cell'].append((tag, attrs_dict))
+        if tag == 'input' and 'aria-label' in attrs_dict:
+            self._row['labelled'].append(attrs_dict)
+
+    def handle_data(self, data):
+        if self._row is not None and self._cell_index == 0:
+            self._row['text'] += data.strip()
+
+    def handle_endtag(self, tag):
+        if tag == 'tr':
+            self._row = None
+
+
+class AttributionAccessibilityRenderTests(AttributionViewTestBase):
+    """D-13 (a), (b) (41.1-UI-SPEC Surface 4): every High row names its band in text, the sole High
+    candidate's checkbox sits beside that badge inside a 44px target label, and the checkbox and the
+    reason input carry an accessible name built from the run's instrument, its pk and the orphan.
+    GET only -- see the module docstring."""
+
+    def setUp(self):
+        # Same fixture as AttributionHighBandMarkerRenderTests: one sole-High run and one lower-band run.
+        second_site = Observatory.objects.create(obscode='F65', name='Haleakala-Faulkes Telescope North')
+        self.second_run = CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='FTN/MuSCAT3',
+            window_start=date(2026, 7, 12),
+            window_end=date(2026, 7, 21),
+            site=second_site,
+            telescope_class='',
+        )
+        self.event = self._make_event()
+        self.record = self._make_record()
+        self.client.force_login(self.staff_user)
+
+    def _rows(self, data=None):
+        response = self.client.get(reverse('campaigns:attribution'), data or {})
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        parser = _FirstCellParser()
+        parser.feed(content[: content.index(f'id="{DISMISSED_SECTION_ID}"')])
+        candidates = [
+            (group, candidate)
+            for key in ('event_groups', 'record_groups')
+            for group in response.context[key]
+            for candidate in group.candidates
+        ]
+        self.assertEqual(len(parser.rows), len(candidates))
+        return content, list(zip(candidates, parser.rows, strict=True))
+
+    def test_the_sole_high_checkbox_sits_beside_its_high_badge(self):
+        _, rows = self._rows()
+        sole_high = [(g, c, r) for (g, c), r in rows if c.run.pk == g.sole_high_candidate_pk]
+        self.assertEqual(len(sole_high), 2, 'expected one sole-High row per worklist')
+        for group, candidate, row in sole_high:
+            with self.subTest(kind=group.kind):
+                tags = [tag for tag, _ in row['first_cell']]
+                self.assertEqual(tags, ['div', 'label', 'input', 'span'])
+                self.assertEqual(row['first_cell'][0][1].get('class'), 'd-flex align-items-center gap-2')
+                self.assertEqual(row['first_cell'][1][1].get('class'), 'attribution-check-target')
+                checkbox = row['first_cell'][2][1]
+                self.assertEqual((checkbox.get('type'), checkbox.get('name')), ('checkbox', 'candidate_ids'))
+                self.assertEqual(row['first_cell'][3][1].get('class'), 'badge text-bg-success')
+                self.assertEqual(row['text'], 'High')
+                instrument = candidate.run.telescope_instrument
+                self.assertEqual(
+                    checkbox.get('aria-label'),
+                    f'Select for bulk confirm: {instrument} (run {candidate.run.pk}) for {group.identity_label}',
+                )
+
+    def test_other_rows_show_their_band_badge_and_no_checkbox(self):
+        _, rows = self._rows()
+        others = [(g, c, r) for (g, c), r in rows if c.run.pk != g.sole_high_candidate_pk]
+        self.assertGreaterEqual(len(others), 2)
+        expected_badge = {
+            campaign_attribution.BAND_HIGH: ('badge text-bg-success', 'High'),
+            campaign_attribution.BAND_MEDIUM: ('badge text-bg-warning', 'Medium'),
+            campaign_attribution.BAND_LOW: ('badge text-bg-secondary', 'Low'),
+        }
+        for group, candidate, row in others:
+            with self.subTest(kind=group.kind, band=candidate.band):
+                self.assertEqual(row['first_cell'], [('span', {'class': expected_badge[candidate.band][0]})])
+                self.assertEqual(row['text'], expected_badge[candidate.band][1])
+
+    def test_two_high_candidates_both_show_the_badge_and_neither_a_checkbox(self):
+        """UI E4 zero-one-many: a group with two High candidates shows two High badges and no checkbox."""
+        CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='FTN/MuSCAT3',
+            window_start=date(2026, 7, 7),
+            window_end=date(2026, 7, 21),
+            site=self.observatory,
+        )
+        _, rows = self._rows()
+        event_rows = [(c, r) for (g, c), r in rows if g.kind == 'event']
+        high_rows = [r for c, r in event_rows if c.band == campaign_attribution.BAND_HIGH]
+        self.assertEqual(len(high_rows), 2, [c.band for c, _ in event_rows])
+        for row in high_rows:
+            self.assertEqual(row['first_cell'], [('span', {'class': 'badge text-bg-success'})])
+            self.assertEqual(row['text'], 'High')
+
+    def test_the_reason_input_is_named_for_its_candidate(self):
+        """D-13 (b), adopted optional item: each reason input's aria-label names the same run and orphan."""
+        _, rows = self._rows()
+        for (group, candidate), row in rows:
+            with self.subTest(kind=group.kind, run=candidate.run.pk):
+                reasons = [attrs for attrs in row['labelled'] if attrs.get('name') == 'reason']
+                self.assertEqual(len(reasons), 1)
+                self.assertEqual(
+                    reasons[0]['aria-label'],
+                    f'Reason for dismissing: {candidate.run.telescope_instrument} (run {candidate.run.pk}) '
+                    f'for {group.identity_label}',
+                )
+
+    def test_community_text_in_the_labels_is_escaped(self):
+        """T-41.1-20: an instrument or title carrying a quote and a tag is autoescaped in both labels."""
+        CampaignRun.objects.filter(pk=self.campaign_run.pk).update(telescope_instrument='FTS/MuSCAT4 "x" <b>')
+        self.event.title = '[QUEUED] 2m0 <i>"quoted"</i>'
+        self.event.save()
+        content, rows = self._rows()
+        sole = [r for (g, c), r in rows if g.kind == 'event' and c.run.pk == g.sole_high_candidate_pk]
+        self.assertEqual(len(sole), 1, 'the escaped fixture must still list a sole-High event candidate')
+        self.assertIn(
+            f'aria-label="Select for bulk confirm: FTS/MuSCAT4 &quot;x&quot; &lt;b&gt; (run {self.campaign_run.pk})'
+            ' for [QUEUED] 2m0 &lt;i&gt;&quot;quoted&quot;&lt;/i&gt;"',
+            content,
+        )
+        self.assertNotIn('MuSCAT4 "x" <b>', content)
+        self.assertIn('aria-label="Reason for dismissing: FTS/MuSCAT4 &quot;x&quot; &lt;b&gt;', content)

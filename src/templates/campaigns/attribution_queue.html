@@ -2,17 +2,38 @@
 {% load render_table from django_tables2 %}
 {% block title %}Attribution{% endblock %}
 
+{% block additional_css %}
+<style>
+  /* D-13 (d), 41.1-UI-SPEC Surface 4: 44px touch targets on this page only. Every selector sits
+     inside the .attribution-page wrapper the content block opens, so the site-wide .btn-sm and
+     every other page are untouched. Reaches Confirm, Dismiss, Confirm selected, Apply filter, the
+     Undo buttons, the reason input, the band select, every pager link and the checkbox target. */
+  .attribution-page .btn-sm { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+  .attribution-page .form-control-sm,
+  .attribution-page .form-select-sm { min-height: 44px; }
+  .attribution-page .page-link { display: flex; align-items: center; min-height: 44px; }
+  .attribution-page .attribution-check-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; }
+</style>
+{% endblock %}
+
 {% block content %}
+<div class="attribution-page">
 <h4 class="fw-bold mb-4">Attribution</h4>
 
+{% comment %}
+D-13 (c): the band select applies only from the Apply filter button (or Enter), never on change, so
+arrowing through the options with the keyboard changes nothing. The form carries only band, so
+applying a filter starts a fresh view (both worklists and both tables back to page 1, 40-UI-SPEC F5).
+{% endcomment %}
 <form method="get" class="d-flex align-items-center gap-2 mb-4">
   <label class="small fw-bold" for="band-filter">Filter by confidence:</label>
-  <select name="band" id="band-filter" class="form-select form-select-sm" onchange="this.form.submit()">
+  <select name="band" id="band-filter" class="form-select form-select-sm w-auto">
     <option value="" {% if not band %}selected{% endif %}>All</option>
     <option value="high" {% if band == 'high' %}selected{% endif %}>High</option>
     <option value="medium" {% if band == 'medium' %}selected{% endif %}>Medium</option>
     <option value="low" {% if band == 'low' %}selected{% endif %}>Low</option>
   </select>
+  <button type="submit" class="btn btn-sm btn-outline-secondary">Apply filter</button>
 </form>
 
 {% if is_drained %}
@@ -60,7 +81,7 @@ sentence reads cleanly at true completion.
       </td>
     </tr>
     {% for candidate in group.candidates %}
-    <tr class="{% if candidate.band == 'high' %}border-0 border-start border-4 border-success{% elif not forloop.first %}border-top{% endif %}">
+    <tr class="{% if candidate.band == 'high' %}border-0 border-start border-4 border-success{% elif not forloop.first %}border-top{% endif %}" data-candidate-run="{{ candidate.run.pk }}">
       <td>
         {% if candidate.run.pk == group.sole_high_candidate_pk %}
         {% comment %}
@@ -70,9 +91,20 @@ sentence reads cleanly at true completion.
         independently re-checks both conditions on submit via
         campaign_attribution.is_offered_candidate()/_is_sole_high_candidate() and never
         trusts that a checkbox was only rendered for an eligible row.
+
+        D-13 (a), (b) (Phase 41.1): the High badge sits beside the checkbox, so the band is
+        named in text and not only by the green bar; the label gives the checkbox a 44px target
+        and carries no text, so the aria-label (instrument and run pk, never the campaign name,
+        which would cost a query per row) is the checkbox's name. Autoescaped; never add safe.
         {% endcomment %}
-        <input type="checkbox" class="form-check-input" form="bulk-confirm-events"
-               name="candidate_ids" value="event:{{ group.orphan.pk }}:{{ candidate.run.pk }}">
+        <div class="d-flex align-items-center gap-2">
+          <label class="attribution-check-target">
+            <input type="checkbox" class="form-check-input" form="bulk-confirm-events"
+                   name="candidate_ids" value="event:{{ group.orphan.pk }}:{{ candidate.run.pk }}"
+                   aria-label="Select for bulk confirm: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
+          </label>
+          <span class="badge text-bg-success">High</span>
+        </div>
         {% elif candidate.band == 'high' %}
         <span class="badge text-bg-success">High</span>
         {% elif candidate.band == 'medium' %}
@@ -112,7 +144,8 @@ sentence reads cleanly at true completion.
           {% include 'campaigns/partials/attribution_return_state.html' %}
           <button type="submit" name="action" value="confirm" class="btn btn-sm btn-success" formnovalidate>Confirm</button>
           <input type="text" name="reason" class="form-control form-control-sm" required
-                 placeholder="Why doesn't this candidate match? (required)">
+                 placeholder="Why doesn't this candidate match? (required)"
+                 aria-label="Reason for dismissing: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
           <button type="submit" name="action" value="dismiss" class="btn btn-sm btn-danger">Dismiss</button>
         </form>
       </td>
@@ -190,15 +223,21 @@ width is bounded at any page count. Autoescape stays on (the hrefs' & become &am
       </td>
     </tr>
     {% for candidate in group.candidates %}
-    <tr class="{% if candidate.band == 'high' %}border-0 border-start border-4 border-success{% elif not forloop.first %}border-top{% endif %}">
+    <tr class="{% if candidate.band == 'high' %}border-0 border-start border-4 border-success{% elif not forloop.first %}border-top{% endif %}" data-candidate-run="{{ candidate.run.pk }}">
       <td>
         {% if candidate.run.pk == group.sole_high_candidate_pk %}
         {% comment %}
         D-09 checkbox gate: same server-enforced discipline as the events table above --
         see that table's identical comment for the full rationale.
         {% endcomment %}
-        <input type="checkbox" class="form-check-input" form="bulk-confirm-records"
-               name="candidate_ids" value="record:{{ group.orphan.pk }}:{{ candidate.run.pk }}">
+        <div class="d-flex align-items-center gap-2">
+          <label class="attribution-check-target">
+            <input type="checkbox" class="form-check-input" form="bulk-confirm-records"
+                   name="candidate_ids" value="record:{{ group.orphan.pk }}:{{ candidate.run.pk }}"
+                   aria-label="Select for bulk confirm: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
+          </label>
+          <span class="badge text-bg-success">High</span>
+        </div>
         {% elif candidate.band == 'high' %}
         <span class="badge text-bg-success">High</span>
         {% elif candidate.band == 'medium' %}
@@ -226,7 +265,8 @@ width is bounded at any page count. Autoescape stays on (the hrefs' & become &am
           {% include 'campaigns/partials/attribution_return_state.html' %}
           <button type="submit" name="action" value="confirm" class="btn btn-sm btn-success" formnovalidate>Confirm</button>
           <input type="text" name="reason" class="form-control form-control-sm" required
-                 placeholder="Why doesn't this candidate match? (required)">
+                 placeholder="Why doesn't this candidate match? (required)"
+                 aria-label="Reason for dismissing: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
           <button type="submit" name="action" value="dismiss" class="btn btn-sm btn-danger">Dismiss</button>
         </form>
       </td>
@@ -316,5 +356,6 @@ redirect ending in a section fragment is not scrolled under the fixed navbar.
 </h5>
 <div id="attribution-confirmed-section" class="collapse show" style="scroll-margin-top: 5rem;">
   {% render_table confirmed_table %}
+</div>
 </div>
 {% endblock %}
