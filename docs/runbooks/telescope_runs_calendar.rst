@@ -224,8 +224,9 @@ not attempted or cancelled. A
 request with a single block -- like each of the July 2026 Didymos requests --
 is not affected.
 
-The event's title carries a compact marker naming that stage, e.g.
-``[Q] 2m0 3I/ATLAS``. **One module, ``solsys_code/status_vocabulary.py``,
+The event's title carries a compact marker naming that stage, then the
+telescope token, then the target, e.g. ``[Q] LCO-2m0 3I/ATLAS`` (the
+token is described in "The telescope token" below). **One module, ``solsys_code/status_vocabulary.py``,
 defines every marker below, its label and the calendar legend** -- the
 entry titles, the calendar legend and the campaign table's Progress cell
 (see "What does a run's or a campaign's public tally show?" below) all
@@ -314,6 +315,32 @@ terminal ring. The unused marker
 (``[U]``) adds no ring of its own -- it is shown only by that muted chip
 and its ``[U]`` text token, precisely so the signal never depends on
 colour alone.
+
+**The telescope token.** The word between the marker and the target -- also
+stored in the event's ``telescope`` field -- names where the request runs,
+as precisely as FOMO knows it. It takes one of three forms, the first that
+applies:
+
+* **The observed telescope**, once it is stored: an observed record's
+  one-time observed-telescope lookup (see "When would I run the sweep?"
+  below) stores the site and telescope that observed it, e.g.
+  ``[O] CPT-1m0 11P`` or ``[O] FTN 11P``.
+* **The site the request is restricted to**, when the request names one
+  (discovery stores it on the record as ``request_site``): ``LSC-1m0``,
+  ``COJ-1m0``, ``CPT-0m4`` and so on, with ``FTN`` and ``FTS`` for the two
+  2m0 sites (Haleakala and Siding Spring), the same labels the observed
+  telescope uses -- e.g. ``[Q] LSC-1m0 11P``. A site FOMO has no label for
+  reads as its upper-cased site code and the aperture class.
+* **Otherwise ``LCO-`` and the aperture class**, for a request the LCO
+  scheduler may place at any site: ``[Q] LCO-1m0 11P``.
+
+A SOAR record always reads ``SOAR`` (SOAR is a single telescope), and an
+instrument type that names no aperture class is shown as it is. The token
+does not change when the scheduler places a block: the observed-telescope
+lookup runs only once a record is observed, so a placed record still shows
+its restricted site or ``LCO-1m0`` (``[S] LCO-1m0 11P``). The marker, not
+the token, says whether a block was placed. A title is at most 200
+characters; a long target name is cut at the end.
 
 Alongside that status legend, the calendar's colour legend lists each
 proposal code visible in the month in its colour, with entries that have no
@@ -425,7 +452,7 @@ because it makes no portal lookup (so it cannot show an ``[o]`` title that the
 real sweep would write), and it prints ``site_lookups: not attempted (dry run),
 site_lookup_failed: not attempted (dry run)`` for every facility instead of
 two numbers, and a record whose only pending change is the coarse-to-observed
-telescope token (e.g. ``2m0`` to ``FTN``) is reported ``unchanged`` by
+telescope token (e.g. ``LCO-2m0`` to ``FTN``) is reported ``unchanged`` by
 ``--dry-run`` but ``updated`` by the real sweep that follows it. Its
 ``cancelled_unplaced`` count is the number of events the real sweep will
 remove, and a second real sweep reports ``cancelled_unplaced: 0``. Second:
