@@ -388,6 +388,10 @@ class CampaignRun(models.Model):
         choices=RunStatus,
         default=RunStatus.REQUESTED,
         verbose_name='Run status',
+        # FIX-05 (41-CONTEXT D-09): an awarded, ongoing allocation is Planned; no new RunStatus member.
+        help_text=(
+            'Use Planned for an allocation that is awarded and ongoing, such as a semester-long queue allocation.'
+        ),
     )
     # The LEGACY default is what backfills every pre-milestone row -- no RunPython step at
     # all, exactly as 26-DECISION.md Criterion 4 locked. Every NEW write path must set source
@@ -418,6 +422,13 @@ class CampaignRun(models.Model):
         blank=True,
         default='',
         verbose_name='Telescope class allocation',
+        # FIX-03: the edit point says what setting it on a site-resolved run does (the admin also
+        # warns on such a save, CampaignRunAdmin.save_model); the value itself is never cleared.
+        help_text=(
+            'The telescope class this run is allocated on, for example 1m0. On a run that already has a site, '
+            'setting it makes the run one whole-window container at the next reconcile and removes its per-night '
+            'events. Leave blank for a run at one site.'
+        ),
     )
     # Phase 32 (SCHEMA-02, 31-DECISION.md): PROMOTED to the primary identity anchor for
     # adapter-written rows -- the campaign-plus-window natural key is demoted to the
@@ -800,7 +811,12 @@ class WatchedProposal(models.Model):
         null=True,
         blank=True,
         related_name='watched_proposals',
-        verbose_name='Attribute records to',
+        # FIX-04: this owns the observation records the sweep creates; it is not campaign attribution.
+        verbose_name='Owner of discovered records',
+        help_text=(
+            'The user who owns observation records the sweep newly creates for this proposal. Records that '
+            'already exist keep their current owner. This is not the campaign attribution.'
+        ),
     )
     last_run_at = models.DateTimeField(null=True, blank=True, verbose_name='Last swept at')
     last_run_summary = models.TextField(blank=True, default='', verbose_name='Last sweep summary')
