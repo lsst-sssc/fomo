@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 0
+open_count: 1
 waived_count: 2
 fixed_count: 3
-total_count: 5
-last_updated: 2026-09-22T17:47:40.294Z
+total_count: 6
+last_updated: 2026-10-14T17:44:59.884Z
 ---
 
 # Broken Windows Ledger
@@ -20,6 +20,7 @@ last_updated: 2026-09-22T17:47:40.294Z
 | 3 | 37 | unrun-verify | solsys_code/campaign_tally.py |  | Plan 37-04's full-solsys_code-suite regression verify was not re-confirmed this session (background run inconclusive/still-running); orchestrator runs it as the post-merge gate. | fixed |  | 2026-09-19T06:51:00.204Z | 2026-09-22T17:47:40.040Z |
 | 4 | 37 | unrun-verify | solsys_code (full suite) |  | Plan 37-05's plan-level verify command 'python manage.py test solsys_code' (excluding test_views.TestEphemeris) was not re-run this session; the orchestrator runs the full suite as its post-merge gate immediately after this plan returns (per this plan's closeout_discipline instruction). All of this plan's own test_campaign_views/test_campaign_tally tests (127) and inline verify probes passed. | fixed |  | 2026-09-19T07:47:35.888Z | 2026-09-22T17:47:40.123Z |
 | 5 | 37 | deviation | solsys_code/tests/test_bootstrap5_rendering.py |  | Observed a flaky, order-dependent Playwright failure in test_observatory_create_form_submits_to_observatory_url during 37-08's full-suite gate; confirmed transient (passes in isolation, with 37-08's changed test modules, and on an immediate full-suite retry). Logged in 37-status-vocabulary-public-tallies-provenance-blind-gaps/deferred-items.md. | waived | Transient, order-dependent Playwright flake in test_observatory_create_form_submits_to_observatory_url; passes in isolation, on retry, and in the 2026-09-22 full-suite run (1776 tests OK). That test and the observatory views are unchanged in v2.4 (only 33-11's calendar-modal test in the same file was edited). Tracked for follow-up in phase 37 deferred-items.md. | 2026-09-21T04:46:53.397Z | 2026-09-22T17:47:40.294Z |
+| 6 | 41.1 | deviation | solsys_code/campaign_attribution.py |  | 41.1-11: LSC-1m0 (multi-telescope site tokens) get no attribution site tier; LCO_SITE_CODE_TO_OBSCODE holds coj only by design -- developer decision (deferred-items.md) | open |  | 2026-10-14T17:44:59.884Z |  |
 
 ````json
 [
@@ -85,6 +86,19 @@ last_updated: 2026-09-22T17:47:40.294Z
     "recorded_at": "2026-09-21T04:46:53.397Z",
     "resolved_at": "2026-09-22T17:47:40.294Z",
     "milestone": "v2.4"
+  },
+  {
+    "id": 6,
+    "kind": "deviation",
+    "phase": "41.1",
+    "file": "solsys_code/campaign_attribution.py",
+    "line": null,
+    "description": "41.1-11: LSC-1m0 (multi-telescope site tokens) get no attribution site tier; LCO_SITE_CODE_TO_OBSCODE holds coj only by design -- developer decision (deferred-items.md)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-10-14T17:44:59.884Z",
+    "resolved_at": null,
+    "milestone": "v2.5"
   }
 ]
 ````

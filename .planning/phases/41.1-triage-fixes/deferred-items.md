@@ -39,3 +39,18 @@ Out-of-scope findings logged by executors (not fixed in the plan that found them
   from 2026-07-22 and was declared out of scope in 37.1 (T-37.1-17, 37.1-SECURITY.md). Not changed in 41.1-09: the plan
   touches this command only for its link counts and `request_site`. The command is manual (the unattended runner never
   calls it). Suggested fix: write `type(exc).__name__` instead and add a test that the message never appears.
+
+## From 41.1-11 (FIX-12)
+
+- **An `LSC-1m0` event gets no site-tier attribution score (plan truth not met as written; developer decision).**
+  41.1-11's must-have truth and RESEARCH P5 expected the attribution matcher's site tier to fire for an `LSC-1m0`
+  event (a run at LSC matches, a run at another site does not). It does not: `telescope_match_score()` reaches the site
+  tier only through `LCO_SITE_CODE_TO_OBSCODE`, which holds `coj` alone and whose comment forbids adding a site with
+  more than one telescope (`lsc`, `cpt`, `elp`, `tfn`, `ogg` each host a 1m0 and a 0m4, with several MPC obscodes per
+  site). So `LSC-1m0`, `CPT-1m0` and the other multi-telescope request tokens fall through to the aperture-class
+  comparison, scoring `TELESCOPE_MATCH_APERTURE_ONLY` against a matching class whatever the run's site, and their
+  evidence never names an obscode. `COJ-1m0` does reach the site tier. This is not a wrong evidence string, so the
+  matcher was left unchanged (41.1-11 Task 2 pins the actual behavior in
+  `TestRequestTokenTelescopeEvidence`). Adding a site tier for these tokens needs a verified set of obscodes per LCO site
+  (for example a site-code -> obscodes table, read off the live `Observatory` rows) -- a data decision for the
+  developer, suggested for 41.1-14's checkpoint or a follow-up.

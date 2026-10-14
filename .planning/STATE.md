@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-10-PLAN.md
-last_updated: "2026-10-14T17:29:24.557Z"
+stopped_at: Completed 41.1-11-PLAN.md
+last_updated: "2026-10-14T17:46:21.246Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: b085f2fe1b67ba66880b43dc0a07a51882f2a802
+state_head: 9388217758fe9495f44049484c2de6ba08b026e5
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 52
-  percent: 93
+  completed_plans: 53
+  percent: 95
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 11 of 14
+Plan: 12 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 93% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 95% overall)
 
 ## Performance Metrics
 
@@ -93,6 +93,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P08 | 11 min | 3 tasks | 11 files |
 | Phase 41.1 P09 | 12min | 3 tasks | 13 files |
 | Phase 41.1 P10 | 10min | 3 tasks | 13 files |
+| Phase 41.1 P11 | 17min | 3 tasks | 11 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -186,6 +187,9 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: FIX-15: status_vocabulary.is_part_observed() (WINDOW_EXPIRED and parameters['took_data'] is True) is the one predicate the title rule and classify_record() share, so [o] on the calendar and PART_OBSERVED in the tally never disagree
 - [Phase 41.1]: FIX-15: the sweep's took-data lookup (resolve_observed_site, before the successful-terminal check) runs once per WINDOW_EXPIRED record with both stored times; a stored True or False is final, a failed lookup is retried, and it counts under site_lookups / site_lookup_failed (A5)
 - [Phase 41.1]: FIX-15: PART_OBSERVED counts in nights_failed (UI-SPEC F5) and TALLY_CACHE_KEY_VERSION is v3; campaign_gap._CLAIMING_DISPLAY_STATES is unchanged (Open Question 3, left for Phase 42)
+- [Phase 41.1]: FIX-12 (D-11): title token order is observed site (observed/completed-no-block, unchanged) > restricted site via SITE_TELESCOPE_MAP (LSC-1m0, FTN/FTS per A2; else <SITE>-<class>) > LCO-<class>; SOAR stays SOAR (A3); calendar_utils.request_telescope_label()
+- [Phase 41.1]: FIX-12 F4 (41.1-11): campaign_attribution.py unchanged -- LCO-1m0 falls through to the aperture class; LSC-1m0 and other multi-telescope site tokens get no site tier since LCO_SITE_CODE_TO_OBSCODE holds coj only; a site-to-obscodes table is a developer decision (deferred-items.md)
+- [Phase 41.1]: 41.1-11 notebook: project_observation_calendar_demo makes no portal request -- a stand-in answers the sweep's block lookup ('no block') and make_request is patched to raise; [o] is shown on rolled-back throwaway records
 
 ### Pending Todos
 
@@ -260,8 +264,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T17:29:24.473Z
-**Stopped at:** Completed 41.1-10-PLAN.md
+**Last session:** 2026-10-14T17:46:21.172Z
+**Stopped at:** Completed 41.1-11-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
