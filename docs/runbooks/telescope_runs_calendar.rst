@@ -1101,6 +1101,14 @@ new prefix without creating duplicate events or losing any data.
    tick, because both re-titling sweeps run every tick (see "How do I run
    everything unattended?" below).
 
+**Which run status for an awarded allocation that is still running?** Use
+**Planned**. Planned covers an allocation that is awarded and ongoing, such
+as a semester-long queue allocation; there is no separate "awarded" or "in
+progress" status, and none is planned (Phase 41.1, FIX-05). The admin's
+**Run status** field says the same under the dropdown. Move the run on to
+**Observed** (or **Cancelled**/**Weather/Technical Failure**) once the
+allocation is over.
+
 Can I correct a run's source?
 ----------------------------------
 
@@ -1175,6 +1183,27 @@ The correction itself does not trigger the delete -- it happens on the
 renders correctly once a sweep runs afterward; run
 ``reconcile_campaign_runs --dry-run`` first and its ``would_delete_legacy``
 count shows what the real sweep will delete.
+
+**Setting a telescope class on a run that already has a site turns it into
+one whole-window entry.** *Telescope class allocation* (``telescope_class``)
+is for a class-wide allocation with no single site -- "LCO 1m0 network
+time", for example. It is easy to read it as "this is a 1m0 proposal" and
+set it on a run whose site has already resolved, but a run with both a site
+and a telescope class becomes one whole-window container at the next
+reconcile, and its per-night events are removed (as described just above).
+Nothing refuses that save, and the class is never cleared for you: a
+telescope class and a resolved site can legitimately sit on the same run.
+Since Phase 41.1 (FIX-03) the edit point says so: the field's help text
+under the dropdown explains it, and when a save in the Django admin changes
+the run's telescope class or site and leaves it with both set, the admin
+shows a yellow warning after saving: "This run now has both a site and a
+telescope class. At the next reconcile it becomes one whole-window container
+and its per-night events are removed. Clear the telescope class to keep
+per-night events." An unrelated edit to a run that already has both stays
+quiet. To keep the per-night events, clear the telescope class (set it back
+to blank) before the next reconcile. Resolving a site from the approval
+page's "Sites Needing Review" queue keeps the run's telescope class and
+does not show this warning; the warning is only for an edit in the admin.
 
 **The cost:** if a ``web`` run's source really is wrong, correcting it now
 needs a shell or a data migration. This is the same restriction the CSV
@@ -2275,10 +2304,17 @@ Adding a proposal to watch
 Go to **Django admin -> Solsys code -> Watched proposals**, add a row with
 the LCO/SOAR proposal code, and leave **Active** checked. That is the
 whole of what widening discovery requires -- no redeploy, and no
-command-line argument. **TargetList name override** and **Attribute
-records to** are optional per-row overrides (they default to the same
-``<code>_targets`` naming and unattributed records the sibling
+command-line argument. **TargetList name override** and **Owner of
+discovered records** are optional per-row overrides (they default to the
+same ``<code>_targets`` naming and unowned records the sibling
 command-line ``--target-list``/``--username`` flags already produce).
+**Owner of discovered records** (relabelled in Phase 41.1, FIX-04, so it no
+longer reads like campaign attribution) only sets the owner of the observation records the
+sweep newly creates for this proposal. Records that already exist keep
+their current owner, so changing it applies going forward; to re-own past
+records, change them by hand in the Django shell. It is not the campaign
+attribution -- linking a record to a campaign run happens on the
+attribution page, and this field has no part in it.
 Unchecking **Active** narrows discovery just as immediately, and the row's
 history (``Last swept at``/``Last sweep summary``) is kept for reference.
 

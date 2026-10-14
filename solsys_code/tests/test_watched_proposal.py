@@ -55,3 +55,29 @@ class TestWatchedProposalModel(TestCase):
 
         self.assertIn('KEY2026B-004', text)
         self.assertIn('active', text)
+
+
+class TestWatchedProposalOwnerLabel(TestCase):
+    """41.1-05 FIX-04: `attributed_to` reads as the owner of the records the sweep creates, not as
+    the campaign attribution, and the relabel changes nothing about what it stores."""
+
+    HELP_TEXT = (
+        'The user who owns observation records the sweep newly creates for this proposal. Records that '
+        'already exist keep their current owner. This is not the campaign attribution.'
+    )
+
+    def test_label_and_help_text_are_the_plain_text_sentences(self):
+        field = WatchedProposal._meta.get_field('attributed_to')
+
+        self.assertEqual(field.verbose_name, 'Owner of discovered records')
+        self.assertEqual(field.help_text, self.HELP_TEXT)
+
+    def test_field_stays_optional_and_keeps_its_stored_owner(self):
+        field = WatchedProposal._meta.get_field('attributed_to')
+        self.assertTrue(field.null)
+        self.assertTrue(field.blank)
+
+        user = User.objects.create_user(username='current-owner')
+        row = WatchedProposal.objects.create(proposal_code='KEY2026B-004', attributed_to=user)
+        row.refresh_from_db()
+        self.assertEqual(row.attributed_to, user)
