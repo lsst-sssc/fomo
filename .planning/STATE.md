@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-06-PLAN.md
-last_updated: "2026-10-14T16:26:34.070Z"
+stopped_at: Completed 41.1-07-PLAN.md
+last_updated: "2026-10-14T16:43:14.024Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: b8d56aa40c45b7c4ae6d8da67b6aad682011e9b3
+state_head: 6c23ba49fd6ed260578b95f40f7dc0b4ec1ea40a
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 48
-  percent: 86
+  completed_plans: 49
+  percent: 88
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 7 of 14
+Plan: 8 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 86% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 88% overall)
 
 ## Performance Metrics
 
@@ -89,6 +89,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P04 | 14 min | 3 tasks | 12 files |
 | Phase 41.1 P05 | 10 min | 3 tasks | 17 files |
 | Phase 41.1 P06 | 22min | 3 tasks | 13 files |
+| Phase 41.1 P07 | 12min | 3 tasks | 10 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -172,6 +173,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-06: FIX-01 Dismiss of a pair not on offer reuses the confirm path's warning and writes no dismissal row; a second Dismiss of an already-dismissed pair now warns
 - [Phase 41.1]: 41.1-06: the event_form snapshot's first line is the header sha256 and its test asserts tomtoolkit 3.1.0 first (39 WR-02, WR-03)
 - [Phase 41.1]: 41.1-06: the stale-tab CSRF test logs out through /accounts/logout/ because Client.logout() also drops the CSRF cookie
+- [Phase 41.1]: 41.1-07: worklist pages are read from the validated return state, so a dropped value (even 0) renders page 1 and the pager agrees; an in-pattern page past the end renders the last page with rows
+- [Phase 41.1]: 41.1-07: data-candidate-run sits after class on each candidate tr, so the notebook's <tr class="..." regex still matches the High row
 
 ### Pending Todos
 
@@ -246,8 +249,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T16:26:34.000Z
-**Stopped at:** Completed 41.1-06-PLAN.md
+**Last session:** 2026-10-14T16:43:13.955Z
+**Stopped at:** Completed 41.1-07-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
