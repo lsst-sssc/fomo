@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 14/14 plans executed (sequential: nearly every plan edits the operator runbook)
+**Plans**: 18 plans: 14 executed, plus 4 gap-closure plans (41.1-15..18) from 41.1-VERIFICATION.md (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -526,6 +526,18 @@ Plans:
 
 **Wave 14** *(blocked on Wave 13 completion)*
 - [x] 41.1-14-PLAN.md — Supervised rollout (D-02): backup, migrate, dry-run counts, blocking approval, one real tick, cron restored
+
+**Wave 15** *(gap closure, blocked on Wave 14 completion)*
+- [ ] 41.1-15-PLAN.md — Gap closure (gaps 2 and 3): start date within 5 years of today and an overflow-safe clamp, no throttle (GC-01: CR-01, WR-02); the shared run link's row highlight on the cells under Bootstrap 5.3 with a darker link (WR-04); staff table page, size and sort sanitised (GC-03: WR-01) (FIX-09, FIX-13)
+
+**Wave 16** *(gap closure, blocked on Wave 15 completion)*
+- [ ] 41.1-16-PLAN.md — Gap closure: a staff-confirmed event of a cancelled-unplaced request is kept and re-marked [C] (GC-02: WR-03); projector notebook re-executed (FIX-14)
+
+**Wave 17** *(gap closure, blocked on Wave 16 completion)*
+- [ ] 41.1-17-PLAN.md — Gap closure (gap 1): MPC-verified LCO telescope table approved at a blocking checkpoint, the (site, class) attribution site tier, COJ-1m0 re-checked; gap analysis left on the legacy table (FIX-12)
+
+**Wave 18** *(gap closure, blocked on Wave 17 completion)*
+- [ ] 41.1-18-PLAN.md — Gap closure: the approved LCO telescope Observatory rows on the developer database, allocation reads the table, lifecycle notebook re-executed once for 41.1-15 and 41.1-17 (FIX-12, FIX-09, FIX-13)
 
 **UI hint**: yes
 
