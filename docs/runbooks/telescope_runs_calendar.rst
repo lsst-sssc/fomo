@@ -964,15 +964,22 @@ small, visually subordinate chip after the evidence, there for staff to
 sanity-check the banding while the matcher is new, not to be read on its
 own. Each row is also tagged with a named confidence band -- **High**,
 **Medium** or **Low** -- and the band filter at the top of the page
-narrows either worklist to one band at a time. A High-band candidate row
-is also marked with a green bar down its left edge, so the strongest
-candidates stand out while you scan a long list.
+narrows either worklist to one band at a time: choose a band and press
+**Apply filter** (or Enter). Choosing an option alone changes nothing, so
+you can move through the options with the keyboard; applying a filter
+starts a fresh view, with both worklists and both tables back on page 1.
+Every High-band candidate row shows the **High** badge, and is also marked
+with a green bar down its left edge, so the strongest candidates stand out
+while you scan a long list.
 
 **The checkbox gate.** A checkbox appears on a candidate row only when it
 is a High-band candidate *and* the only High-band candidate for its
-orphan -- if two candidates for the same orphan are both High, neither
-gets a checkbox, and a staff member must pick one explicitly with the
-per-row Confirm button instead. The server re-checks both conditions
+orphan, with the **High** badge beside it -- if two candidates for the
+same orphan are both High, both show the badge but neither gets a
+checkbox, and a staff member must pick one explicitly with the per-row
+Confirm button instead. A screen reader announces each checkbox by the
+run's instrument, the run number and the orphan it would be confirmed
+for. The server re-checks both conditions
 again when a bulk "Confirm selected" submission arrives, never trusting
 that a checkbox was only rendered for an eligible row. A checkbox is
 therefore a shortcut for a decision a human would make unhesitatingly for
@@ -996,16 +1003,21 @@ it -- someone else confirmed or dismissed it first, or the page was out of
 date -- you see "This candidate was already confirmed or dismissed by someone
 else." and no dismissal is recorded.
 
-The page keeps your place. Pressing Undo on a Dismissed row brings you back
+The page keeps your place. Each worklist shows 25 orphans a page; when it
+has more, a **Previous** / **Page n of m** / **Next** pager sits under its
+"Confirm selected" button, and paging one worklist leaves the other
+worklist's page alone. Pressing Undo on a Dismissed row brings you back
 to the same page of the Dismissed section, still open and with your band
 filter, so you can work down the list pressing Undo on the next row without
 re-opening the section or re-paging. Every other action on the page --
 Confirm, Dismiss, Confirm selected, and Undo in the Confirmed section --
-likewise keeps the band filter and each table's page and sort. If the row you
-acted on was the only one left on its page, you land on the
-last page that still has rows rather than on an empty page or back on page 1.
-The page, sort and filter are carried in the page's own forms and checked
-again by the server, so a hand-edited value is ignored rather than followed.
+likewise keeps the band filter, both worklists' pages, and each table's page,
+page size and sort: a Confirm pressed on page 2 of a worklist returns you to
+page 2 of it. If the row you acted on was the only one left on its page, you
+land on the last page that still has rows rather than on an empty page or back
+on page 1. The pages, page sizes, sorts and filter are carried in the page's
+own forms and links and checked again by the server, so a hand-edited value is
+ignored rather than followed.
 The confirmation prompts on the two Undo buttons are plain browser dialogs;
 cancel one and nothing changes.
 
