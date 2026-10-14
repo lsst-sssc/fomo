@@ -12,6 +12,7 @@ code handles (CLAUDE.md convention).
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
+from django.contrib.auth.models import User
 from django.test import TestCase
 from tom_calendar.models import CalendarEvent
 from tom_observations.models import ObservationGroup, ObservationRecord
@@ -19,6 +20,7 @@ from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import observation_projector as op
+from solsys_code.calendar_utils import insert_or_create_calendar_event
 from solsys_code.models import CalendarEventMeta, CampaignRun
 
 
@@ -124,6 +126,34 @@ class TestStageFor(_ObservationProjectorTestBase):
         )
         facility = op.facility_for(record)
         self.assertEqual(op.stage_for(record, facility), 'inconsistent')
+
+    def test_cancelled_unplaced_stage(self) -> None:
+        record = self._make_record('stagefor-cancelled-unplaced', status='CANCELED')
+        facility = op.facility_for(record)
+        self.assertEqual(op.stage_for(record, facility), 'cancelled-unplaced')
+
+    def test_cancelled_boundary_both_times_neither_or_one(self) -> None:
+        """FIX-14 boundary: CANCELED with both stored times is terminal-negative, with
+        neither is cancelled-unplaced, with exactly one is inconsistent (the half-set test
+        runs first)."""
+        block_start = datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc)
+        block_end = datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc)
+        cases = [
+            ('boundary-both', block_start, block_end, 'terminal-negative'),
+            ('boundary-neither', None, None, 'cancelled-unplaced'),
+            ('boundary-start-only', block_start, None, 'inconsistent'),
+            ('boundary-end-only', None, block_end, 'inconsistent'),
+        ]
+        for observation_id, start, end, expected in cases:
+            with self.subTest(observation_id=observation_id):
+                record = self._make_record(observation_id, status='CANCELED', scheduled_start=start, scheduled_end=end)
+                self.assertEqual(op.stage_for(record, op.facility_for(record)), expected)
+
+    def test_other_failed_states_without_a_block_stay_terminal_negative(self) -> None:
+        for status in ('WINDOW_EXPIRED', 'FAILURE_LIMIT_REACHED', 'NOT_ATTEMPTED'):
+            with self.subTest(status=status):
+                record = self._make_record(f'stagefor-{status.lower()}', status=status)
+                self.assertEqual(op.stage_for(record, op.facility_for(record)), 'terminal-negative')
 
 
 class TestTitleAndToken(_ObservationProjectorTestBase):
@@ -499,6 +529,109 @@ class TestProjectRecordWrites(_ObservationProjectorTestBase):
         soar_url = op.event_url(soar_record, soar_facility)
         self.assertEqual(lco_url, soar_url)
         self.assertEqual(CalendarEvent.objects.filter(url=lco_url).count(), 1)
+
+
+class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
+    """FIX-14 in project_record(): a cancelled request that never held a block has no event.
+
+    Fixtures are created with the post_save receiver connected, so a record created
+    CANCELED already went through the new rule; ``_seed_old_event()`` writes the event the
+    projector drew before FIX-14 directly.
+    """
+
+    def _seed_old_event(self, record: ObservationRecord) -> CalendarEvent:
+        facility = op.facility_for(record)
+        fields, _stage = op.event_fields_for(record, facility)
+        event, _action = insert_or_create_calendar_event({'url': op.event_url(record, facility)}, fields)
+        op.write_event_meta(event, record)
+        return event
+
+    def test_creating_a_cancelled_unplaced_record_mints_no_event(self) -> None:
+        record = self._make_record('cu-create', status='CANCELED')
+        url = op.event_url(record, op.facility_for(record))
+        self.assertFalse(CalendarEvent.objects.filter(url=url).exists())
+        self.assertEqual(op.project_record(record), ('unchanged', 'cancelled-unplaced'))
+        self.assertFalse(CalendarEvent.objects.filter(url=url).exists())
+
+    def test_project_record_removes_the_old_event_and_its_companion_row(self) -> None:
+        record = self._make_record('cu-remove', status='CANCELED')
+        event = self._seed_old_event(record)
+
+        self.assertEqual(op.project_record(record), ('removed', 'cancelled-unplaced'))
+
+        self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        self.assertEqual(op.project_record(record), ('unchanged', 'cancelled-unplaced'))
+
+    def test_a_staff_confirmed_event_is_kept_exactly_as_it_is(self) -> None:
+        record = self._make_record('cu-confirmed', status='CANCELED')
+        event = self._seed_old_event(record)
+        staff = User.objects.create_user(username='cu-confirmer')
+        confirmed_at = datetime(2026, 10, 1, 12, 0, tzinfo=dt_timezone.utc)
+        CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff, confirmed_at=confirmed_at)
+        event.refresh_from_db()
+        before = (event.title, event.start_time, event.end_time, event.modified)
+
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.start_time, event.end_time, event.modified), before)
+        meta = CalendarEventMeta.objects.get(event=event)
+        self.assertEqual(meta.confirmed_by, staff)
+        self.assertEqual(meta.confirmed_at, confirmed_at)
+
+    def test_only_the_records_own_url_is_touched(self) -> None:
+        """Adjacency: an ALLOC: and a RUN: event and another record's event on the same night
+        survive the removal."""
+        night_start = datetime(2026, 9, 1, tzinfo=dt_timezone.utc)
+        night_end = datetime(2026, 9, 2, tzinfo=dt_timezone.utc)
+        alloc_event = CalendarEvent.objects.create(
+            url='ALLOC:1:2026-09-01', title='[A] 2m0 allocation', start_time=night_start, end_time=night_end
+        )
+        run_event = CalendarEvent.objects.create(
+            url='RUN:1', title='classical run', start_time=night_start, end_time=night_end
+        )
+        neighbour = self._make_record('cu-neighbour', status='PENDING')
+        neighbour_url = op.event_url(neighbour, op.facility_for(neighbour))
+        neighbour_event = CalendarEvent.objects.get(url=neighbour_url)
+        record = self._make_record('cu-adjacent', status='CANCELED')
+        self._seed_old_event(record)
+
+        self.assertEqual(op.project_record(record), ('removed', 'cancelled-unplaced'))
+
+        for event in (alloc_event, run_event, neighbour_event):
+            self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists(), event.url)
+        self.assertEqual(CalendarEvent.objects.count(), 3)
+
+    def test_other_failed_states_without_a_block_keep_their_marked_event(self) -> None:
+        """The FIX-14 exception is CANCELED only: every other terminal-negative record is still
+        drawn with its marker."""
+        for status, marker in (
+            ('WINDOW_EXPIRED', '[X] '),
+            ('FAILURE_LIMIT_REACHED', '[F] '),
+            ('NOT_ATTEMPTED', '[F] '),
+        ):
+            with self.subTest(status=status):
+                record = self._make_record(f'cu-keep-{status.lower()}', status=status)
+                self.assertEqual(op.project_record(record), ('unchanged', 'terminal-negative'))
+                event = CalendarEvent.objects.get(url=op.event_url(record, op.facility_for(record)))
+                self.assertTrue(event.title.startswith(marker))
+
+    def test_blank_observation_id_is_unprojectable_and_deletes_nothing(self) -> None:
+        """Every blank id maps to the same bare listing URL, so a cancelled-unplaced record
+        with no id must never delete at that URL (the CR-01 guard)."""
+        record = self._make_record('placeholder', status='CANCELED')
+        bare_url = op.facility_for(record).get_observation_url('')
+        other = CalendarEvent.objects.create(
+            url=bare_url,
+            title='another blank-id event',
+            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+        )
+        record.observation_id = ''
+
+        self.assertEqual(op.project_record(record), ('unprojectable', 'ValueError'))
+        self.assertTrue(CalendarEvent.objects.filter(pk=other.pk).exists())
 
 
 class TestMetaLinks(_ObservationProjectorTestBase):

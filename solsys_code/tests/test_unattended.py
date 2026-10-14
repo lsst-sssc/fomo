@@ -1293,6 +1293,18 @@ class TestProjectSweepStep(UnattendedTestBase):
         self.assertIn('site_lookup_failed: not attempted (dry run)', result.summary)
         self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
 
+    def test_summary_uses_the_shared_formatter_in_both_modes(self):
+        """FIX-06/Open Question 4: the step's summary is format_sweep_counters()'s line, so
+        a real run prints site-lookup numbers and a dry run says they were not attempted."""
+        self._make_record('sweep-formatter')
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                counters = op.project_queryset(
+                    ObservationRecord.objects.filter(facility__in=op.PROJECTED_FACILITIES), dry_run=True
+                )['counters']
+                result = unattended.step_project_sweep(dry_run=dry_run)
+                self.assertEqual(result.summary, f'failed: 0 | {op.format_sweep_counters(counters, dry_run=dry_run)}')
+
     @patch('solsys_code.unattended.project_queryset')
     def test_unprojectable_row_is_a_failure(self, mock_project_queryset):
         mock_project_queryset.return_value = {

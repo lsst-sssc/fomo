@@ -13,6 +13,7 @@ from io import StringIO
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
 from django.db.models.signals import post_save
 from django.test import TestCase
@@ -316,6 +317,119 @@ class TestCancelledUnplaced(_CancelledUnplacedTestBase):
         summary = _parse_summary(out.getvalue())
         self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
         self.assertEqual(summary['LCO']['unchanged'], 1)
+
+    def test_a_staff_confirmed_event_is_kept_and_counted_in_both_modes(self) -> None:
+        event = self._make_cancelled_unplaced('cancelled-unplaced-confirmed')
+        staff = User.objects.create_user(username='sweep-confirmer')
+        CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff)
+        event.refresh_from_db()
+        before = (event.title, event.start_time, event.end_time, event.modified)
+
+        for args in (('--dry-run',), ()):
+            with self.subTest(args=args):
+                out = StringIO()
+                call_command('project_observation_calendar', *args, stdout=out, stderr=StringIO())
+                summary = _parse_summary(out.getvalue())
+                self.assertEqual(summary['LCO']['cancelled_unplaced_kept'], 1)
+                self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
+                event.refresh_from_db()
+                self.assertEqual((event.title, event.start_time, event.end_time, event.modified), before)
+        self.assertEqual(CalendarEventMeta.objects.get(event=event).confirmed_by, staff)
+
+    def test_dry_run_and_real_counts_agree_then_a_second_sweep_reports_zero(self) -> None:
+        """Precision and idempotency: the counter counts events removed (or a dry run would
+        remove), so for one database state both runs report the same integer."""
+        for index in range(3):
+            self._make_cancelled_unplaced(f'cancelled-unplaced-precision-{index}')
+
+        dry_out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=dry_out, stderr=StringIO())
+        self.assertEqual(CalendarEvent.objects.count(), 3)
+        real_out = StringIO()
+        call_command('project_observation_calendar', stdout=real_out, stderr=StringIO())
+        again_out = StringIO()
+        call_command('project_observation_calendar', stdout=again_out, stderr=StringIO())
+
+        self.assertEqual(_parse_summary(dry_out.getvalue())['LCO']['cancelled_unplaced'], 3)
+        self.assertEqual(_parse_summary(real_out.getvalue())['LCO']['cancelled_unplaced'], 3)
+        self.assertEqual(_parse_summary(again_out.getvalue())['LCO']['cancelled_unplaced'], 0)
+        self.assertEqual(CalendarEvent.objects.count(), 0)
+
+    def test_the_sweep_touches_only_the_records_own_url(self) -> None:
+        """Adjacency: an ALLOC: event and another record's event on the same night survive."""
+        alloc_event = CalendarEvent.objects.create(
+            url='ALLOC:1:2026-09-01',
+            title='[A] 2m0 allocation',
+            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+        )
+        self._make_record('cancelled-unplaced-neighbour', status='PENDING')
+        self._make_cancelled_unplaced('cancelled-unplaced-adjacent')
+
+        call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+
+        neighbour = ObservationRecord.objects.get(observation_id='cancelled-unplaced-neighbour')
+        neighbour_url = op.event_url(neighbour, op.facility_for(neighbour))
+        self.assertTrue(CalendarEvent.objects.filter(pk=alloc_event.pk).exists())
+        self.assertTrue(CalendarEvent.objects.filter(url=neighbour_url).exists())
+        self.assertEqual(CalendarEvent.objects.count(), 2)
+
+
+class TestSweepSummaryLine(_ProjectObservationCalendarTestBase):
+    """The shared summary formatter: key order, and FIX-06's dry-run site-lookup wording."""
+
+    def _segments(self, output: str) -> list[str]:
+        line = next(line for line in output.splitlines() if line.startswith('Done'))
+        return line.split(' | ')[1:]
+
+    def test_every_facility_segment_lists_the_counters_in_sweep_counter_keys_order(self) -> None:
+        self._make_record('order-lco', facility='LCO')
+        for args in (('--dry-run',), ()):
+            with self.subTest(args=args):
+                out = StringIO()
+                call_command('project_observation_calendar', *args, stdout=out, stderr=StringIO())
+                segments = self._segments(out.getvalue())
+                self.assertEqual([segment.split(': ', 1)[0] for segment in segments], ['LCO', 'SOAR'])
+                for segment in segments:
+                    keys = re.findall(r'(\w+): ', segment.split(': ', 1)[1] + ', ')
+                    self.assertEqual(tuple(keys), op.SWEEP_COUNTER_KEYS, segment)
+
+    def test_real_run_prints_site_lookup_numbers(self) -> None:
+        self._make_record('fix06-real', facility='LCO')
+        out = StringIO()
+        call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        output = out.getvalue()
+        self.assertNotIn('not attempted', output)
+        for segment in self._segments(output):
+            self.assertRegex(segment, r'site_lookups: \d+, site_lookup_failed: \d+$')
+
+    def test_dry_run_says_both_site_lookup_counters_were_not_attempted_for_every_facility(self) -> None:
+        self._make_record('fix06-dry', facility='LCO')
+        out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=out, stderr=StringIO())
+        segments = self._segments(out.getvalue())
+        self.assertEqual(len(segments), 2)
+        for segment in segments:
+            self.assertTrue(
+                segment.endswith('site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run)'),
+                segment,
+            )
+
+    def test_format_sweep_counters_wording(self) -> None:
+        counters = {'LCO': dict.fromkeys(op.SWEEP_COUNTER_KEYS, 0)}
+        counters['LCO'].update(cancelled_unplaced=2, site_lookups=1)
+        self.assertEqual(
+            op.format_sweep_counters(counters, dry_run=False),
+            'LCO: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 2, '
+            'cancelled_unplaced_kept: 0, site_lookups: 1, site_lookup_failed: 0',
+        )
+        self.assertEqual(
+            op.format_sweep_counters(counters, dry_run=True),
+            'LCO: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 2, '
+            'cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), '
+            'site_lookup_failed: not attempted (dry run)',
+        )
+        self.assertEqual(op.format_sweep_counters({}, dry_run=True), '')
 
 
 class TestFailureIsolation(_ProjectObservationCalendarTestBase):

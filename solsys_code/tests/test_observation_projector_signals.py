@@ -20,6 +20,7 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.models import ObservationGroup, ObservationRecord
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
+from solsys_code import observation_projector
 from solsys_code.allocation_projector import allocation_events
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.models import CalendarEventMeta, CampaignRun, CampaignRunObservation
@@ -87,6 +88,29 @@ class TestPostSaveReceiver(ObservationProjectorSignalsTestCase):
         meta = CalendarEventMeta.objects.get(event=event)
         self.assertEqual(meta.observation_record_id, self.record.pk)
         self.assertTrue(meta.is_verified)
+
+    def test_saving_a_queued_record_as_cancelled_with_no_block_removes_its_event(self) -> None:
+        """FIX-14 on the post_save path: a request cancelled before any block was placed loses
+        its [Q] event and companion row on its own save; a second save mints nothing."""
+        url = LCOFacility().get_observation_url(self.record.observation_id)
+        event = CalendarEvent.objects.get(url=url)
+        real_project_record = observation_projector.project_record
+        results = []
+
+        def spy(record):
+            result = real_project_record(record)
+            results.append(result)
+            return result
+
+        with patch.object(observation_projector, 'project_record', side_effect=spy):
+            self.record.status = 'CANCELED'
+            self.record.save()
+            self.record.save()
+
+        self.assertEqual(results, [('removed', 'cancelled-unplaced'), ('unchanged', 'cancelled-unplaced')])
+        self.assertFalse(CalendarEvent.objects.filter(url=url).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(observation_record=self.record).exists())
 
 
 class TestUpdateObservationStatusPath(ObservationProjectorSignalsTestCase):
