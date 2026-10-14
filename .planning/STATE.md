@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-11-PLAN.md
-last_updated: "2026-10-14T17:46:21.246Z"
+stopped_at: Completed 41.1-12-PLAN.md
+last_updated: "2026-10-14T18:03:36.076Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 9388217758fe9495f44049484c2de6ba08b026e5
+state_head: 4b56e016e4115f4214eb6b26440ee5ea6b067902
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 53
-  percent: 95
+  completed_plans: 54
+  percent: 96
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
-Plan: 12 of 14
+Plan: 13 of 14
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 95% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 96% overall)
 
 ## Performance Metrics
 
@@ -94,6 +94,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P09 | 12min | 3 tasks | 13 files |
 | Phase 41.1 P10 | 10min | 3 tasks | 13 files |
 | Phase 41.1 P11 | 17min | 3 tasks | 11 files |
+| Phase 41.1 P12 | 18min | 3 tasks | 9 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -190,6 +191,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: FIX-12 (D-11): title token order is observed site (observed/completed-no-block, unchanged) > restricted site via SITE_TELESCOPE_MAP (LSC-1m0, FTN/FTS per A2; else <SITE>-<class>) > LCO-<class>; SOAR stays SOAR (A3); calendar_utils.request_telescope_label()
 - [Phase 41.1]: FIX-12 F4 (41.1-11): campaign_attribution.py unchanged -- LCO-1m0 falls through to the aperture class; LSC-1m0 and other multi-telescope site tokens get no site tier since LCO_SITE_CODE_TO_OBSCODE holds coj only; a site-to-obscodes table is a developer decision (deferred-items.md)
 - [Phase 41.1]: 41.1-11 notebook: project_observation_calendar_demo makes no portal request -- a stand-in answers the sweep's block lookup ('no block') and make_request is patched to raise; [o] is shown on rolled-back throwaway records
+- [Phase 41.1]: FIX-13: the campaign table instrument cell picks its link from the row type -- model rows (staff) to the admin change page, .values() dict rows (public) to #run-<pk>; blank text reads 'Run <pk>'
+- [Phase 41.1]: FIX-10: rollup['unused_by_proposal'] drives one line per proposal code above the campaign table; a rendered run drops its [U] when its code has a line and it has no allocation events of its own; TALLY_CACHE_KEY_VERSION stays v3 (the list is live, cached as [])
 
 ### Pending Todos
 
@@ -264,8 +267,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T17:46:21.172Z
-**Stopped at:** Completed 41.1-11-PLAN.md
+**Last session:** 2026-10-14T18:03:36.000Z
+**Stopped at:** Completed 41.1-12-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
