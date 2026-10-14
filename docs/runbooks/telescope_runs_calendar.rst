@@ -2711,20 +2711,30 @@ after logging in the browser simply opens that address, which changes
 nothing -- the delete and todo addresses refuse a plain visit, and the
 create and edit addresses show a bare, unstyled copy of the event form.
 Do not use that copy: its Save saves nothing and silently discards what
-was typed; go back to the calendar page and make the change there.
+was typed; go back to the calendar page and make the change there. In this
+second case the login page may also say "You do not have permission to
+access this page. Please login as a user with the correct permissions or
+contact your PI." That message comes from the TOM Toolkit and here only
+means the form had expired: signing in again is all that is needed, and
+there is no one to contact.
 
 Before chasing a missing attribution, first confirm the pop-up opens at
 all: clicking a calendar entry opens the pop-up through the Bootstrap 5
 modal API, because the TOM Toolkit 3.x base page this site is built on
-loads the Bootstrap 5 bundle, htmx and Alpine and no jQuery. These are two
-different faults with two different fixes. A pop-up that opens but shows
+loads the Bootstrap 5 bundle, htmx and Alpine and no jQuery. These are three
+different faults with three different fixes. A pop-up that opens but shows
 no Attributed campaign run block means the entry carries no attribution
 link -- the situation the rest of this section covers. A pop-up that does
 not open at all, on any entry, or -- when logged in -- on a day cell or the "+ New Event" button,
 is a client-side JavaScript fault in the calendar page, not a missing
 attribution. Exactly that fault was found and fixed in Phase 33
 (UAT G-33-2); if it recurs, report it as a front-end regression and check
-the browser console, rather than looking for a missing campaign link.
+the browser console, rather than looking for a missing campaign link. A
+pop-up that opens but stays empty (no form and no event card) usually means
+the server answered with an error rather than the page: check the server
+log for a 500 on ``/calendar/create/`` or ``/calendar/update/<id>/`` before
+looking at the browser console. Exactly that happened to a staff account's
+New Event pop-up in Phase 39 (UAT G-39-4).
 
 **That "View campaign ↗" link carries the run's row anchor but no page
 number.** The campaign run table paginates at 25 rows, sorted by window
