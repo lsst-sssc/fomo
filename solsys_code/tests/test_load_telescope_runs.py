@@ -507,6 +507,23 @@ class TestLoadTelescopeRuns(TestCase):
             self.assertTrue(out.splitlines()[0].endswith(', comments: 2'), out)
             self.assertEqual(CampaignRun.objects.count(), 2)
 
+    def test_bare_proposal_code_line_is_reported_and_skipped(self):
+        """FIX-07 (UI E10): a line that starts with a bare proposal code is reported on stderr with
+        its line number and the bracket fix, counted as skipped, writes nothing, and the next good
+        line still loads."""
+        path, tmpdir_ctx = self._write_schedule_file(
+            ['KEY2026B-004 NTT EFOSC2 allocation 9-13 July', 'Magellan-Baade IMACS 17-18 July']
+        )
+        with tmpdir_ctx:
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            call_command('load_telescope_runs', path, stdout=stdout_buf, stderr=stderr_buf)
+            err = stderr_buf.getvalue()
+            self.assertIn('Line 1: The line starts with a bare proposal code ("KEY2026B-004").', err)
+            self.assertIn('for example [KEY2026B-004]', err)
+            self.assertEqual(_parse_run_summary(stdout_buf.getvalue()), (2, 1, 0, 0, 1))
+            self.assertFalse(CampaignRun.objects.filter(telescope_instrument='NTT/EFOSC2').exists())
+            self.assertTrue(CampaignRun.objects.filter(telescope_instrument='Magellan-Baade/IMACS').exists())
+
     def test_partial_night_bon_to_hhmm_sets_end_time(self):
         """INGEST-WIN-01: a BoN-HHMM window line sets end_time to HHMM UTC on d+1 morning."""
         path, tmpdir_ctx = self._write_schedule_file(['Magellan-Clay Lightspeed 18-20 July BoN-0626'])

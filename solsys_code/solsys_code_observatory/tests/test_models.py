@@ -123,6 +123,25 @@ class TestObservatory(TestCase):
         self.assertAlmostEqual(earth_location.lat.deg, -30.244600455, places=6)
         self.assertAlmostEqual(earth_location.height.to_value('m'), 2683.57596, places=6)
 
+    def test_earth_location_from_matches_to_earth_location(self):
+        """39.1 IN-06: the shared builder gives the same EarthLocation as to_earth_location()."""
+        rubin = Observatory(
+            obscode='X05',
+            name='Simonyi Survey Telescope, Rubin Observatory',
+            lat=-30.244600455,
+            lon=-70.749420000,
+            altitude=2683.57596,
+        )
+        built = Observatory.earth_location_from(rubin.lon, rubin.lat, rubin.altitude)
+        from_model = rubin.to_earth_location()
+        self.assertEqual(
+            (built.x.to_value('m'), built.y.to_value('m'), built.z.to_value('m')),
+            (from_model.x.to_value('m'), from_model.y.to_value('m'), from_model.z.to_value('m')),
+        )
+        self.assertAlmostEqual(built.lon.deg, -70.749420000, places=6)
+        self.assertAlmostEqual(built.lat.deg, -30.244600455, places=6)
+        self.assertAlmostEqual(built.height.to_value('m'), 2683.57596, places=6)
+
     def test_to_earth_location_raises_for_space_based_site(self):
         """A satellite Observatory (no fixed position on Earth) must raise an actionable
         ValueError naming the obscode, not a bare TypeError from None * u.deg."""

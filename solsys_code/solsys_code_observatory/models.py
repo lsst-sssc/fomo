@@ -185,7 +185,25 @@ class Observatory(models.Model):
                 'MPC sites (e.g. 250 HST, 258 Gaia, C51 NEOWISE) have no fixed location on '
                 'Earth; see Observatory.SATELLITE_OBSTYPE for handling that site type separately.'
             )
-        return EarthLocation(lon=self.lon * u.deg, lat=self.lat * u.deg, height=self.altitude * u.m)
+        return Observatory.earth_location_from(self.lon, self.lat, self.altitude)
+
+    @staticmethod
+    def earth_location_from(lon: float, lat: float, altitude: float) -> EarthLocation:
+        """Builds an astropy EarthLocation from a geodetic position.
+
+        The one place an Observatory position becomes an EarthLocation: to_earth_location() and
+        telescope_runs._cached_crossings() (which caches on the plain floats, because an
+        EarthLocation is not a safe cache key) both call it, so the two can never diverge.
+
+        Args:
+            lon: longitude in degrees east.
+            lat: latitude in degrees.
+            altitude: height above the ellipsoid in metres.
+
+        Returns:
+            EarthLocation: the geodetic location.
+        """
+        return EarthLocation(lon=lon * u.deg, lat=lat * u.deg, height=altitude * u.m)
 
     def ObservatoryXYZ(self) -> tuple[float, float, float]:
         """Converts the observatory location to geocentric coordinates (in units of Earth radii)

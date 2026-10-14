@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import astropy.units as u
 import numpy as np
-from astropy.coordinates import AltAz, EarthLocation, get_sun
+from astropy.coordinates import AltAz, get_sun
 from astropy.time import Time
 
 from solsys_code.solsys_code_observatory.models import Observatory
@@ -233,24 +233,48 @@ def _find_crossing(
     # missed. The earlier 1-minute grid had the same weakness at a smaller scale. It only arises
     # where the sun's altitude extremum grazes the threshold, near the polar-day/night boundary,
     # and sun_event() raises a clear ValueError whenever the crossing count is not 2.
-    n_steps = int(round(search_hours * 60 / coarse_step_min))
-    # Closed [0, search_hours] window: n_steps + 1 samples, in seconds from the anchor.
-    offsets = np.arange(0, n_steps + 1) * coarse_step_min * 60.0
+    window_s = search_hours * 3600.0
+    # Closed [0, search_hours] window, in seconds from the anchor (39.1 IN-02): ceil so a step that
+    # does not divide the window still reaches its end, then clamp the last sample onto that end
+    # (np.unique drops a repeated last offset should the clamp ever make one). For the default 10-minute
+    # step over 24 h the offsets are the same 145 samples as before.
+    n_steps = int(np.ceil(search_hours * 60 / coarse_step_min))
+    offsets = np.unique(np.minimum(np.arange(0, n_steps + 1) * coarse_step_min * 60.0, window_s))
     alt = _solar_altitude(anchor + offsets * u.s, location) - threshold_deg
-    brackets = np.nonzero(alt[:-1] * alt[1:] < 0)[0]
+
+    # Bracket every crossing (39.1 IN-03). The sign test is inclusive so a sample exactly on the
+    # threshold still brackets its crossing; a pair with both ends on the threshold brackets nothing.
+    on_threshold = alt == 0
+    is_bracket = (alt[:-1] * alt[1:] <= 0) & ~(on_threshold[:-1] & on_threshold[1:])
+    # An interior sample on the threshold ends one bracket and starts the next. Keep only the bracket
+    # it starts, so the crossing is reported once, and neither when the altitude only touches the
+    # threshold there without changing sign.
+    shared = is_bracket[:-1] & is_bracket[1:] & on_threshold[1:-1]
+    touch = shared & (alt[:-2] * alt[2:] > 0)
+    is_bracket[:-1] &= ~shared
+    is_bracket[1:] &= ~touch
+    brackets = np.nonzero(is_bracket)[0]
     if brackets.size == 0:
         return []
 
     lo = offsets[brackets]
     hi = offsets[brackets + 1]
     lo_val = alt[brackets]
+    hi_val = alt[brackets + 1]
+    # A bracket with an end exactly on the threshold has its crossing at that end: collapse it there
+    # and mark it settled so the bisection leaves it alone.
+    settled = (lo_val == 0) | (hi_val == 0)
+    lo = np.where(hi_val == 0, hi, lo)
+    hi = np.where(lo_val == 0, lo, hi)
     for _ in range(_BISECTION_STEPS):
         mid = (lo + hi) / 2
         mid_val = _solar_altitude(anchor + mid * u.s, location) - threshold_deg
+        # A midpoint exactly on the threshold is the crossing: both ends move to it and stay (IN-03).
+        settled = settled | (mid_val == 0)
         # A sign change between the lower end and the midpoint keeps the crossing in [lo, mid].
-        crossing_in_lower_half = mid_val * lo_val < 0
+        crossing_in_lower_half = (mid_val * lo_val < 0) | settled
         hi = np.where(crossing_in_lower_half, mid, hi)
-        lo = np.where(crossing_in_lower_half, lo, mid)
+        lo = np.where(crossing_in_lower_half & ~settled, lo, mid)
         lo_val = np.where(crossing_in_lower_half, lo_val, mid_val)
     # Lower bracket ends, as before; brackets are found in ascending order so these are chronological.
     return [anchor + float(x) * u.s for x in lo]
@@ -295,8 +319,9 @@ def _cached_crossings(
     (Magellan-Clay and Magellan-Baade) share one entry. Exceptions are never cached: a call that
     raises stores nothing.
 
-    ``EarthLocation`` is not a safe cache key, so it is rebuilt here from the key's floats exactly
-    as ``Observatory.to_earth_location()`` builds it. The returned ``Time`` objects are mutable
+    ``EarthLocation`` is not a safe cache key, so it is rebuilt here from the key's floats with
+    ``Observatory.earth_location_from()``, the same builder ``Observatory.to_earth_location()`` uses
+    (39.1 IN-06). The returned ``Time`` objects are mutable
     (``Time.format`` can be set in place), so callers MUST ``.copy()`` what they hand out.
 
     Args:
@@ -310,7 +335,7 @@ def _cached_crossings(
     Returns:
         tuple[Time, ...]: UTC crossing times in chronological order (possibly empty).
     """
-    location = EarthLocation(lon=lon * u.deg, lat=lat * u.deg, height=altitude * u.m)
+    location = Observatory.earth_location_from(lon, lat, altitude)
     anchor = _local_noon_utc(date, timezone)
     return tuple(_find_crossing(anchor, location, threshold, search_hours=24))
 
@@ -503,6 +528,37 @@ def _resolve_proposal(line: str) -> tuple[str | None, str]:
     return proposal, remainder
 
 
+def _reject_bare_proposal_code(line: str) -> None:
+    """Refuses a line whose leading token is a bare (unbracketed) proposal code (FIX-07).
+
+    A schedule line starts with its telescope. A leading token that contains a digit and is
+    neither a SITES key nor the start of one (case-insensitive) is a proposal code typed without
+    its brackets -- ESO '117.2A2N.001', LCO 'KEY2026B-004', Gemini 'GS-2026A-FT-115' -- which
+    would otherwise be read as the telescope, shifting every later token and failing with a
+    status error that points at the wrong word. This separates codes from telescope names only
+    because no SITES key contains a digit; a telescope name with a digit would need it revisited.
+
+    Args:
+        line: the run line with any bracketed [proposal] token already removed.
+
+    Raises:
+        ValueError: if the leading token is a bare proposal code; the message says how to fix it.
+    """
+    tokens = line.split()
+    if not tokens:
+        return
+    token = tokens[0]
+    if not any(char.isdigit() for char in token):
+        return
+    lowered = token.lower()
+    if any(key.lower().startswith(lowered) for key in SITES):
+        return
+    raise ValueError(
+        f'The line starts with a bare proposal code ("{token}"). Put the proposal code in brackets, '
+        f'for example [{token}], so it is not read as a telescope.'
+    )
+
+
 def _resolve_status(line: str) -> tuple[str, str]:
     """Extracts and validates the status word/phrase from a run line (D-04/05/06).
 
@@ -573,14 +629,16 @@ def parse_run_line(line: str) -> ParsedRun:
             no date range can be found, a genuine cross-month range is present
             (PR-REVIEW-F2: not yet supported -- rejected at parse time instead
             of being parsed into a ParsedRun the loader always rejects), the
-            trailing window token is present but malformed, or the bracketed
-            proposal token is empty, duplicated, or unbalanced.
+            trailing window token is present but malformed, the bracketed
+            proposal token is empty, duplicated, or unbalanced, or the line
+            starts with a bare (unbracketed) proposal code (FIX-07).
     """
     stripped = line.strip()
     if not stripped:
         raise ValueError('parse_run_line() received an empty line')
 
     proposal, stripped = _resolve_proposal(stripped)
+    _reject_bare_proposal_code(stripped)
     status, remainder = _resolve_status(stripped)
 
     # Date range: try month-after-range ('Jul 8-12') first, then check for a
