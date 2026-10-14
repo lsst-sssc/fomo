@@ -511,6 +511,44 @@ def coarse_telescope_label(instrument_type: str, facility_name: str) -> str:
     return instrument_type
 
 
+# FIX-12: the aperture classes a request token can carry; any other coarse label is a raw
+# instrument type and is shown unchanged.
+_APERTURE_CLASSES = frozenset({'0m4', '1m0', '2m0', '4m0'})
+
+
+def request_telescope_label(request_site: str | None, instrument_type: str, facility_name: str) -> str:
+    """Return the request's telescope token, used before an observed site is stored (FIX-12, D-11).
+
+    A SOAR record keeps its single-site label ``'SOAR'`` (assumption A3, never ``'LCO-4m0'``).
+    Otherwise the aperture class comes from ``coarse_telescope_label()``; a label that is not
+    one of ``0m4``/``1m0``/``2m0``/``4m0`` is a raw instrument type and is returned unchanged.
+    A request restricted to a site (``parameters['request_site']``, written by discovery) reads
+    ``SITE_TELESCOPE_MAP[(site, class)]`` when the pair is known -- ``'LSC-1m0'``, and
+    ``'FTN'``/``'FTS'`` for the two 2m0 sites, the same labels the observed token uses
+    (assumption A2) -- else ``f'{SITE}-{class}'`` with the site upper-cased. An unrestricted
+    request reads ``f'LCO-{class}'``.
+
+    Args:
+        request_site: the request's site restriction (e.g. ``'lsc'``), or None/blank when the
+            request may run at any site.
+        instrument_type: the record's extracted instrument type (e.g. ``'1M0-SCICAM-SINISTRO'``).
+        facility_name: the record's facility string (``'LCO'``/``'SOAR'``).
+
+    Returns:
+        str: the token, e.g. ``'LSC-1m0'``, ``'FTS'``, ``'XYZ-1m0'``, ``'LCO-0m4'``, ``'SOAR'``
+            or the raw instrument type. Never raises.
+    """
+    if facility_name.upper() == 'SOAR':
+        return SITE_TELESCOPE_MAP[('sor', '4m0')]
+    aperture_class = coarse_telescope_label(instrument_type, facility_name)
+    if aperture_class not in _APERTURE_CLASSES:
+        return aperture_class
+    if isinstance(request_site, str) and request_site.strip():
+        site = request_site.strip()
+        return SITE_TELESCOPE_MAP.get((site.lower(), aperture_class), f'{site.upper()}-{aperture_class}')
+    return f'LCO-{aperture_class}'
+
+
 def coerce_schedule_datetime(value: datetime | str | None) -> datetime | None:
     """Coerce a schedule field value to an aware UTC datetime, whatever shape it arrives in.
 

@@ -159,12 +159,13 @@ class TestStageFor(_ObservationProjectorTestBase):
 class TestTitleAndToken(_ObservationProjectorTestBase):
     """title_for()/telescope_token(): the D-01 marker+token form and PROJ-06's cell budget."""
 
-    def test_soar_token_is_4m0_regardless_of_instrument_string(self) -> None:
+    def test_soar_token_is_soar_regardless_of_instrument_string(self) -> None:
+        """FIX-12 (A3): a SOAR record keeps the single-site label, never 'LCO-4m0'."""
         record = self._make_record('title-soar-token', facility='SOAR', instrument_type='SOAR_GHTS_REDCAM')
         facility = op.facility_for(record)
         fields, _stage = op.event_fields_for(record, facility)
-        self.assertEqual(fields['telescope'], '4m0')
-        self.assertIn('4m0', fields['title'])
+        self.assertEqual(fields['telescope'], 'SOAR')
+        self.assertTrue(fields['title'].startswith('[Q] SOAR '))
 
     def test_telescope_field_equals_title_token_for_every_stage(self) -> None:
         cases = [
@@ -186,7 +187,7 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
                 facility = op.facility_for(record)
                 fields, _stage = op.event_fields_for(record, facility)
                 self.assertIn(fields['telescope'], fields['title'])
-                self.assertEqual(fields['telescope'], '2m0')
+                self.assertEqual(fields['telescope'], 'LCO-2m0')
 
     def test_instrument_field_equals_extracted_instrument_not_the_aperture_label(self) -> None:
         record = self._make_record('token-instrument', instrument_type='2M0-SCICAM-MUSCAT')
@@ -967,9 +968,9 @@ class TestObservedToken(_ObservationProjectorTestBase):
         self.assertEqual(fields['telescope'], 'SOAR')
         self.assertTrue(fields['title'].startswith('[O] SOAR '))
 
-    def test_observed_stage_with_no_stored_site_keeps_coarse_token(self) -> None:
-        """A successful-terminal record whose lookup has not (yet) succeeded keeps the coarse
-        aperture token under its [O] marker (D-07) -- never a stage regression."""
+    def test_observed_stage_with_no_stored_site_keeps_request_token(self) -> None:
+        """A successful-terminal record whose lookup has not (yet) succeeded keeps its request
+        token under its [O] marker (D-07, FIX-12) -- never a stage regression."""
         record = self._make_record(
             'observed-token-fallback',
             status='COMPLETED',
@@ -979,8 +980,8 @@ class TestObservedToken(_ObservationProjectorTestBase):
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
         self.assertEqual(stage, 'observed')
-        self.assertEqual(fields['telescope'], '2m0')
-        self.assertTrue(fields['title'].startswith('[O] 2m0 '))
+        self.assertEqual(fields['telescope'], 'LCO-2m0')
+        self.assertTrue(fields['title'].startswith('[O] LCO-2m0 '))
 
     def test_queued_and_placed_stages_never_read_the_observed_token(self) -> None:
         """Even if 'observed_site'/'observed_telescope' were somehow present, only the
@@ -991,7 +992,7 @@ class TestObservedToken(_ObservationProjectorTestBase):
         facility = op.facility_for(queued)
         fields, stage = op.event_fields_for(queued, facility)
         self.assertEqual(stage, 'queued')
-        self.assertEqual(fields['telescope'], '2m0')
+        self.assertEqual(fields['telescope'], 'LCO-2m0')
 
         placed = self._make_record(
             'observed-token-placed',
@@ -1004,4 +1005,30 @@ class TestObservedToken(_ObservationProjectorTestBase):
         facility = op.facility_for(placed)
         fields, stage = op.event_fields_for(placed, facility)
         self.assertEqual(stage, 'placed')
-        self.assertEqual(fields['telescope'], '2m0')
+        self.assertEqual(fields['telescope'], 'LCO-2m0')
+
+
+class TestRequestSiteToken(_ObservationProjectorTestBase):
+    """FIX-12 read side (D-11): before an observed site is stored, the title token and
+    ``CalendarEvent.telescope`` name the request's restricted site, or ``LCO-<class>`` when
+    the request is not restricted -- never the bare aperture class."""
+
+    def _projected_event(self, record: ObservationRecord) -> CalendarEvent:
+        facility = op.facility_for(record)
+        return CalendarEvent.objects.get(url=op.event_url(record, facility))
+
+    def test_a_site_restricted_queued_request_is_titled_with_its_site(self) -> None:
+        record = self._make_record(
+            'request-site-lsc',
+            instrument_type='1M0-SCICAM-SINISTRO',
+            extra_params={'request_site': 'lsc'},
+        )
+        event = self._projected_event(record)
+        self.assertEqual(event.title, f'[Q] LSC-1m0 {self.target.name}')
+        self.assertEqual(event.telescope, 'LSC-1m0')
+
+    def test_an_unrestricted_queued_request_is_titled_lco_and_its_class(self) -> None:
+        record = self._make_record('request-site-none', instrument_type='1M0-SCICAM-SINISTRO')
+        event = self._projected_event(record)
+        self.assertEqual(event.title, f'[Q] LCO-1m0 {self.target.name}')
+        self.assertEqual(event.telescope, 'LCO-1m0')

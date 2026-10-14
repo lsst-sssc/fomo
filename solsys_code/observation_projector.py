@@ -37,13 +37,13 @@ from tom_observations.models import ObservationGroup, ObservationRecord
 
 from solsys_code.calendar_utils import (
     InstrumentExtractionError,
-    coarse_telescope_label,
     coerce_schedule_datetime,
     derive_telescope,
     extract_instrument,
     insert_or_create_calendar_event,
     preview_calendar_event_action,
     record_time_window,
+    request_telescope_label,
 )
 from solsys_code.models import CalendarEventMeta
 from solsys_code.status_vocabulary import (
@@ -205,20 +205,23 @@ def observed_token(record: ObservationRecord) -> str | None:
 
 # D-07: only these two stages ever read the stored observed-telescope token -- a record
 # still queued or placed has nothing to read yet (the lookup only ever fires at a
-# successful-terminal stage, plan 34-02 Task 3), so it always falls through to the coarse
-# label below.
+# successful-terminal stage, plan 34-02 Task 3), so it always falls through to the request
+# token below.
 _OBSERVED_TOKEN_STAGES = ('observed', 'completed-no-block')
 
 
 def telescope_token(record: ObservationRecord, stage: str, instrument: str) -> str:
     """Return the telescope token used in both the title and CalendarEvent.telescope.
 
-    For an 'observed'/'completed-no-block' record whose observed site has already been
-    resolved (D-07), returns that observed-telescope token instead of the coarse aperture
-    class -- e.g. 'FTN' rather than '2m0'. Every other stage, and a successful-terminal
-    record whose lookup has not (yet) succeeded, keeps the coarse aperture-class label as
-    its standing fallback -- the same label used throughout the record's lifecycle up to
-    that point, so the token never regresses to something coarser once observed.
+    In order (FIX-12, D-11): for an 'observed'/'completed-no-block' record whose observed site
+    has already been resolved (D-07), that observed-telescope token -- e.g. 'FTN'; otherwise
+    the request token from ``calendar_utils.request_telescope_label()``: the site the request
+    is restricted to (``parameters['request_site']``, written by discovery), e.g. 'LSC-1m0', or
+    'LCO-<class>' when it may run at any site ('SOAR' for a SOAR record; a raw instrument type
+    that names no aperture class is kept unchanged). A successful-terminal record whose lookup
+    has not (yet) succeeded keeps the request token it carried up to that point, so the token
+    never regresses to something coarser once observed. The marker, not the token, says
+    whether a block was placed.
 
     Args:
         record: the ObservationRecord being projected.
@@ -227,14 +230,14 @@ def telescope_token(record: ObservationRecord, stage: str, instrument: str) -> s
 
     Returns:
         str: the observed-telescope label when available for 'observed'/'completed-no-block'
-            (D-07), else the coarse aperture-class label
-            (``calendar_utils.coarse_telescope_label()``).
+            (D-07), else the request token (``calendar_utils.request_telescope_label()``).
     """
     if stage in _OBSERVED_TOKEN_STAGES:
         token = observed_token(record)
         if token is not None:
             return token
-    return coarse_telescope_label(instrument, record.facility)
+    request_site = record.parameters.get('request_site') if isinstance(record.parameters, dict) else None
+    return request_telescope_label(request_site, instrument, record.facility)
 
 
 def title_for(record: ObservationRecord, stage: str, token: str, target_name: str, facility: Any) -> str:

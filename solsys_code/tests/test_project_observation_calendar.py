@@ -842,7 +842,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         for record in (none_block_record, unmapped_record):
             facility = op.facility_for(record)
             event = CalendarEvent.objects.get(url=facility.get_observation_url(record.observation_id))
-            self.assertEqual(event.telescope, '2m0')
+            self.assertEqual(event.telescope, 'LCO-2m0')
 
         # Retried on the next sweep -- both succeed this time.
         with patch(
