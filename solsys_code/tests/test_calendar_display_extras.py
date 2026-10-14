@@ -268,6 +268,15 @@ class TelescopeColorTest(TestCase):
         color = telescope_color('NTT')
         self.assertIn(color, TELESCOPE_PALETTE)
 
+    def test_fix12_request_tokens_get_palette_colours(self):
+        # FIX-12 (UI-SPEC F4): the new request tokens are ordinary telescope strings to the
+        # chip colour helpers -- each gets a palette member, never the neutral slot.
+        for token in ('LCO-1m0', 'LSC-1m0'):
+            with self.subTest(token=token):
+                self.assertIn(telescope_color(token), TELESCOPE_PALETTE)
+                self.assertIn(telescope_stripe_color(token), TELESCOPE_STRIPE_PALETTE)
+                self.assertRegex(telescope_color(token), r'^#[0-9a-fA-F]{6}$')
+
 
 def _make_classical_weeks(entries):
     """Build a minimal fake weeks structure from a flat list of (proposal, telescope) tuples."""

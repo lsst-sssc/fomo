@@ -946,3 +946,92 @@ class TestSoleHighCandidateUnderBandFilter(TestCase):
         high_groups = {g.orphan.pk: g for g in event_attribution_backlog(band=BAND_HIGH)}
         self.assertEqual(unfiltered_groups[self.event.pk].sole_high_candidate_pk, self.high_run.pk)
         self.assertEqual(high_groups[self.event.pk].sole_high_candidate_pk, self.high_run.pk)
+
+
+class TestRequestTokenTelescopeEvidence(TestCase):
+    """FIX-12 (UI-SPEC F4, RESEARCH P5): the projector now writes request tokens such as
+    'LCO-1m0' and 'LSC-1m0' to ``CalendarEvent.telescope``, which feeds the attribution
+    queue's ``Telescope:`` evidence. 'LCO' is not a site code, so an 'LCO-<class>' event falls
+    through to the instrument's aperture class; a restricted-site token reaches the site tier
+    only where ``LCO_SITE_CODE_TO_OBSCODE`` holds a verified obscode for that site ('coj'
+    today) -- 'lsc' hosts several telescopes with different obscodes, so an 'LSC-1m0' event
+    never claims a site resolution and falls back to the aperture comparison too."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.campaign = TargetList.objects.create(name='FIX-12 Evidence Campaign')
+        cls.coj = Observatory.objects.create(obscode='E10', name='Siding Spring 2m', short_name='FTS')
+        cls.lsc = Observatory.objects.create(obscode='W85', name='Cerro Tololo 1m dome A', short_name='LSC-1m0')
+        cls.cpt = Observatory.objects.create(obscode='K91', name='Sutherland 1m dome A', short_name='CPT-1m0')
+
+    def _run(self, telescope_instrument, site=None, telescope_class=''):
+        return CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument=telescope_instrument,
+            telescope_class=telescope_class,
+            window_start=None,
+            window_end=None,
+            site=site,
+        )
+
+    def test_lco_token_falls_back_to_the_instrument_class_with_no_site_claim(self):
+        run = self._run('LCO 1m0 network')
+        score, evidence = telescope_match_score(run, 'LCO-1m0', '1M0-SCICAM-SINISTRO')
+        self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+        self.assertEqual(evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
+
+    def test_lco_token_is_never_read_as_a_site_code_even_against_a_sited_run(self):
+        run = self._run('LCO 1m0 network', site=self.coj, telescope_class='1m0')
+        score, evidence = telescope_match_score(run, 'LCO-1m0', '1M0-SCICAM-SINISTRO')
+        self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+        self.assertNotIn('site code', evidence)
+        self.assertNotIn('obscode', evidence)
+
+    def test_lco_token_against_a_different_class_is_an_aperture_mismatch(self):
+        run = self._run('LCO 2m0 network')
+        score, evidence = telescope_match_score(run, 'LCO-1m0', '1M0-SCICAM-SINISTRO')
+        self.assertEqual(score, TELESCOPE_MATCH_NONE)
+        self.assertEqual(evidence, "orphan aperture class '1m0' differs from the run's aperture class '2m0'")
+
+    def test_lsc_token_never_claims_a_site_resolution(self):
+        """'lsc' has no verified obscode in the site-keyed table, so neither a run at LSC nor
+        a run at CPT is told the event resolved to an obscode: both read the aperture class."""
+        for run_site in (self.lsc, self.cpt):
+            with self.subTest(site=run_site.obscode):
+                run = self._run(f'{run_site.short_name} network', site=run_site, telescope_class='1m0')
+                score, evidence = telescope_match_score(run, 'LSC-1m0', '1M0-SCICAM-SINISTRO')
+                self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+                self.assertEqual(evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
+                self.assertNotIn('obscode', evidence)
+
+    def test_a_restricted_token_at_a_verified_site_reaches_the_site_tier(self):
+        """A request restricted to coj 1m0 is titled 'COJ-1m0'; 'coj' is in the verified table,
+        so a run at E10 matches on site and a run at another site does not."""
+        match_score, match_evidence = telescope_match_score(
+            self._run('COJ 1m0', site=self.coj), 'COJ-1m0', '1M0-SCICAM-SINISTRO'
+        )
+        self.assertEqual(match_score, TELESCOPE_MATCH_SITE)
+        self.assertIn("orphan LCO site code 'coj' resolves to obscode E10, matching", match_evidence)
+
+        other_score, other_evidence = telescope_match_score(
+            self._run('CPT 1m0', site=self.cpt), 'COJ-1m0', '1M0-SCICAM-SINISTRO'
+        )
+        self.assertEqual(other_score, TELESCOPE_MATCH_NONE)
+        self.assertIn('which differs from the run', other_evidence)
+
+    def test_the_queue_candidate_carries_the_lco_token_evidence(self):
+        """End to end: an 'LCO-1m0' event's queue candidate shows the aperture evidence."""
+        run = self._run('LCO 1m0 network')
+        event = CalendarEvent.objects.create(
+            title='[Q] LCO-1m0 FIX-12 evidence target',
+            start_time=datetime(2026, 9, 1, 0, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc),
+            telescope='LCO-1m0',
+            instrument='1M0-SCICAM-SINISTRO',
+            target_list=self.campaign,
+        )
+        candidates = candidates_for_event(event)
+        self.assertEqual([c.run.pk for c in candidates], [run.pk])
+        self.assertEqual(
+            candidates[0].telescope_evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'"
+        )

@@ -23,6 +23,7 @@ from solsys_code.calendar_utils import (
     insert_or_create_calendar_event,
     preview_calendar_event_action,
     record_time_window,
+    request_telescope_label,
     resolve_placement_block,
     update_calendar_event_key_and_fields,
 )
@@ -956,3 +957,33 @@ class TestExtractInstrument(TestCase):
             'instrument_type': None,
         }
         self.assertIsNone(extract_instrument(parameters))
+
+
+class TestRequestTelescopeLabel(SimpleTestCase):
+    """FIX-12 (D-11; A2, A3): the request token used before an observed site is stored."""
+
+    def test_every_token_form(self) -> None:
+        cases = [
+            (('lsc', '1M0-SCICAM-SINISTRO', 'LCO'), 'LSC-1m0'),
+            (('coj', '2M0-SPECTRAL-AG', 'LCO'), 'FTS'),
+            (('ogg', '2M0-SCICAM-MUSCAT', 'LCO'), 'FTN'),
+            (('cpt', '0M4-SCICAM-SBIG', 'LCO'), 'CPT-0m4'),
+            (('xyz', '1M0-SCICAM-SINISTRO', 'LCO'), 'XYZ-1m0'),
+            (('LSC', '1M0-SCICAM-SINISTRO', 'LCO'), 'LSC-1m0'),
+            ((None, '0M4-SCICAM-SBIG', 'LCO'), 'LCO-0m4'),
+            (('', '1M0-SCICAM-SINISTRO', 'LCO'), 'LCO-1m0'),
+            (('   ', '1M0-SCICAM-SINISTRO', 'LCO'), 'LCO-1m0'),
+            ((None, 'SOAR_GHTS_REDCAM', 'SOAR'), 'SOAR'),
+            (('lsc', 'SOAR_GHTS_REDCAM', 'SOAR'), 'SOAR'),
+            ((None, 'WEIRD', 'LCO'), 'WEIRD'),
+            (('lsc', 'WEIRD', 'LCO'), 'WEIRD'),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(request_telescope_label(*args), expected)
+
+    def test_a_soar_record_never_reads_lco_4m0(self) -> None:
+        self.assertNotEqual(request_telescope_label(None, 'SOAR_GHTS_REDCAM', 'SOAR'), 'LCO-4m0')
+
+    def test_a_non_string_site_is_treated_as_unrestricted(self) -> None:
+        self.assertEqual(request_telescope_label(7, '1M0-SCICAM-SINISTRO', 'LCO'), 'LCO-1m0')

@@ -1032,3 +1032,61 @@ class TestRequestSiteToken(_ObservationProjectorTestBase):
         event = self._projected_event(record)
         self.assertEqual(event.title, f'[Q] LCO-1m0 {self.target.name}')
         self.assertEqual(event.telescope, 'LCO-1m0')
+
+    def test_an_observed_record_keeps_its_observed_token_over_its_request_site(self) -> None:
+        """The observed-site rule is unchanged: a stored observed site wins over request_site."""
+        record = self._make_record(
+            'request-site-observed-wins',
+            status='COMPLETED',
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            extra_params={'request_site': 'lsc', 'observed_site': 'coj', 'observed_telescope': '2m0a'},
+        )
+        facility = op.facility_for(record)
+        fields, stage = op.event_fields_for(record, facility)
+        self.assertEqual(stage, 'observed')
+        self.assertEqual(fields['telescope'], 'FTS')
+        self.assertTrue(fields['title'].startswith('[O] FTS '))
+
+    def test_a_placed_restricted_request_shows_its_restricted_site(self) -> None:
+        """A placed [S] record has no observed site stored, so it shows its restricted site."""
+        record = self._make_record(
+            'request-site-placed',
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            instrument_type='1M0-SCICAM-SINISTRO',
+            extra_params={'request_site': 'cpt'},
+        )
+        facility = op.facility_for(record)
+        fields, stage = op.event_fields_for(record, facility)
+        self.assertEqual(stage, 'placed')
+        self.assertEqual(fields['telescope'], 'CPT-1m0')
+        self.assertEqual(fields['title'], f'[S] CPT-1m0 {self.target.name}')
+
+    def test_titles_stay_marker_token_target_and_at_most_200_characters(self) -> None:
+        """UI E8: every token form keeps the '{marker} {token} {target}' form within 200 characters."""
+        long_name = 'T' * 190
+        cases = [
+            ('e8-lco', 'LCO', '1M0-SCICAM-SINISTRO', {}, 'LCO-1m0'),
+            ('e8-lsc', 'LCO', '1M0-SCICAM-SINISTRO', {'request_site': 'lsc'}, 'LSC-1m0'),
+            ('e8-fts', 'LCO', '2M0-SPECTRAL-AG', {'request_site': 'coj'}, 'FTS'),
+            ('e8-unknown', 'LCO', '1M0-SCICAM-SINISTRO', {'request_site': 'xyz'}, 'XYZ-1m0'),
+            ('e8-soar', 'SOAR', 'SOAR_GHTS_REDCAM', {}, 'SOAR'),
+            ('e8-observed', 'LCO', '2M0-SCICAM-MUSCAT', {'observed_site': 'ogg', 'observed_telescope': '2m0a'}, 'FTN'),
+        ]
+        for observation_id, facility_name, instrument_type, extra, token in cases:
+            with self.subTest(observation_id=observation_id):
+                record = self._make_record(
+                    observation_id,
+                    status='COMPLETED' if 'observed_site' in extra else 'PENDING',
+                    facility=facility_name,
+                    instrument_type=instrument_type,
+                    extra_params=extra,
+                )
+                facility = op.facility_for(record)
+                stage = op.stage_for(record, facility)
+                self.assertEqual(op.telescope_token(record, stage, instrument_type), token)
+                title = op.title_for(record, stage, token, long_name, facility)
+                marker = '[O]' if 'observed_site' in extra else '[Q]'
+                self.assertLessEqual(len(title), 200)
+                self.assertEqual(title, f'{marker} {token} {long_name}'[:200])
