@@ -141,12 +141,17 @@ class Command(BaseCommand):
     optional --campaign associates every run created or updated from the file with the
     named campaign (a tom_targets.TargetList); when omitted, campaign is left unset (None)
     on every run, matching prior behavior exactly.
+
+    Blank lines are ignored. A line whose first non-blank character is '#' is a comment:
+    it is skipped without a warning and counted as `comments: N` at the end of the first
+    `Done` summary line, not as a processed line (FIX-07).
     """
 
     help = (
         'Load classical telescope run lines from a file and create/update one CampaignRun '
-        'per line; the allocation projector draws the per-night calendar. Optionally '
-        'associate every run with a campaign (tom_targets.TargetList) via --campaign.'
+        'per line; the allocation projector draws the per-night calendar. A line starting '
+        'with # is a comment and is skipped. Optionally associate every run with a campaign '
+        '(tom_targets.TargetList) via --campaign.'
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -226,6 +231,7 @@ class Command(BaseCommand):
         lines_processed = 0
         run_created = run_updated = run_unchanged = run_skipped = 0
         skipped_collision = 0
+        comments = 0
 
         night_created = night_updated = night_unchanged = 0
         night_retired = night_rekeyed = night_blocked = night_skipped = 0
@@ -240,6 +246,13 @@ class Command(BaseCommand):
 
         for line_num, line in enumerate(file_lines, start=1):
             if not line.strip():
+                continue
+            # FIX-07: a line whose first non-blank character is '#' is a comment. It is
+            # counted on its own, never parsed (so it raises no warning) and never part of
+            # `lines processed`, which keeps created + updated + unchanged + skipped (+
+            # skipped_collision) equal to the lines processed.
+            if line.lstrip().startswith('#'):
+                comments += 1
                 continue
             lines_processed += 1
             try:
@@ -393,7 +406,8 @@ class Command(BaseCommand):
             f'updated: {run_updated}, '
             f'unchanged: {run_unchanged}, '
             f'skipped: {run_skipped}, '
-            f'skipped_collision: {skipped_collision}'
+            f'skipped_collision: {skipped_collision}, '
+            f'comments: {comments}'
         )
         self.stdout.write(
             f'{prefix} nights -- created: {night_created}, '

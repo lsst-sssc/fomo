@@ -459,6 +459,54 @@ class TestLoadTelescopeRuns(TestCase):
             self.assertIn('1', err, 'Expected line number in stderr error message')
             self.assertIn('NTT EFOSC2 28 December-2 January', err)
 
+    # FIX-07 (Phase 41.1): a line whose first non-blank character is '#' is a comment.
+    _COMMENTED_SCHEDULE = [
+        '# Didymos runs, hand-kept',
+        'NTT EFOSC2 allocation 9-13 July',
+        '   # an indented comment',
+        'Magellan-Baade IMACS 17-18 July',
+    ]
+
+    def test_comment_lines_are_skipped_counted_and_not_warned(self):
+        """FIX-07: '#' lines (indented or not) are skipped before they are counted as
+        processed, counted under `comments`, and raise no warning; both run lines load."""
+        path, tmpdir_ctx = self._write_schedule_file(self._COMMENTED_SCHEDULE)
+        with tmpdir_ctx:
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            call_command('load_telescope_runs', path, stdout=stdout_buf, stderr=stderr_buf)
+            out = stdout_buf.getvalue()
+            first_line = out.splitlines()[0]
+            self.assertTrue(first_line.startswith('Done. '), first_line)
+            self.assertTrue(first_line.endswith(', skipped_collision: 0, comments: 2'), first_line)
+            self.assertEqual(_parse_run_summary(out), (2, 2, 0, 0, 0))
+            self.assertEqual(stderr_buf.getvalue(), '')
+            self.assertEqual(CampaignRun.objects.count(), 2)
+
+    def test_comment_lines_are_counted_under_dry_run(self):
+        """FIX-07: --dry-run reports the same `comments: 2` on its `Done (dry run).` line."""
+        path, tmpdir_ctx = self._write_schedule_file(self._COMMENTED_SCHEDULE)
+        with tmpdir_ctx:
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            call_command('load_telescope_runs', path, dry_run=True, stdout=stdout_buf, stderr=stderr_buf)
+            first_line = stdout_buf.getvalue().splitlines()[0]
+            self.assertTrue(first_line.startswith('Done (dry run). '), first_line)
+            self.assertTrue(first_line.endswith(', comments: 2'), first_line)
+            self.assertEqual(stderr_buf.getvalue(), '')
+            self.assertEqual(CampaignRun.objects.count(), 0)
+
+    def test_reloading_a_commented_file_reports_every_run_unchanged(self):
+        """FIX-07 edge (concurrency): comment lines are never written, so a second load of
+        the same file reports both runs unchanged and the same `comments: 2`."""
+        path, tmpdir_ctx = self._write_schedule_file(self._COMMENTED_SCHEDULE)
+        with tmpdir_ctx:
+            call_command('load_telescope_runs', path, stdout=io.StringIO(), stderr=io.StringIO())
+            stdout2 = io.StringIO()
+            call_command('load_telescope_runs', path, stdout=stdout2, stderr=io.StringIO())
+            out = stdout2.getvalue()
+            self.assertEqual(_parse_run_summary(out), (2, 0, 0, 2, 0))
+            self.assertTrue(out.splitlines()[0].endswith(', comments: 2'), out)
+            self.assertEqual(CampaignRun.objects.count(), 2)
+
     def test_partial_night_bon_to_hhmm_sets_end_time(self):
         """INGEST-WIN-01: a BoN-HHMM window line sets end_time to HHMM UTC on d+1 morning."""
         path, tmpdir_ctx = self._write_schedule_file(['Magellan-Clay Lightspeed 18-20 July BoN-0626'])
