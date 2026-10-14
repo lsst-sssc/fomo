@@ -195,8 +195,10 @@ too). FOMO does not leave this to TOM's own status call, which ignores
 in-progress, aborted and failed blocks. A request whose block was aborted or
 failed after taking data, with no pending block left or once the request is
 finished, is therefore drawn over that block, with the marker its request state
-gives it (usually ``[X]`` once the window has expired), and only a request with
-no block that counts is drawn over its whole request window.
+gives it (once the window has expired, ``[X]`` until the projector sweep's
+one-time took-data check finds that the block took data, then ``[o]`` Part
+observed; see the marker table below), and only a request with no block that
+counts is drawn over its whole request window.
 
 A record carries one block. Until the scheduler places a new block for a
 request whose block was aborted or failed after taking data, the record stays
@@ -244,10 +246,27 @@ every state, final as of this phase:
    * - ``[O]``
      - Observed -- a successful terminal status.
    * - ``[X]``
-     - Window expired -- drawn over the whole request window when no block
-       counts, or over the block when one started and was aborted or failed
-       after taking data, or, when no block took data, over a placed block
-       that never ran (see the one-block paragraph above).
+     - Window expired -- a request whose window expired without taking data
+       (or whose took-data check has not run yet, see ``[o]``). Drawn over
+       the whole request window when no block counts, or over the block when
+       one started and was aborted or failed after taking data and the check
+       has not run yet, or, when no block took data, over a placed block that
+       never ran (see the one-block paragraph above).
+   * - ``[o]``
+     - Part observed -- a request whose window expired, one of whose blocks
+       took data (at least one of its configurations reports some time
+       completed). A lower-case ``o``, distinct from ``[O]`` Observed. The
+       projector sweep checks this once per record, with one portal lookup
+       of the block the record's stored start came from, for a window-expired
+       record that holds both a scheduled start and end; the answer, yes or
+       no, is stored on the record (``parameters['took_data']``) and never
+       looked up again. The lookup is counted under ``site_lookups``, and one
+       that fails is counted under ``site_lookup_failed``, keeps ``[X]`` and
+       is retried on the next sweep. A window-expired record with no stored
+       block never took data and stays ``[X]``. A ``--dry-run`` makes no
+       portal lookup, so it cannot show ``[o]``: the marker appears after the
+       first real sweep. In the campaign table's Progress cell a part-observed
+       night counts in the existing ``[X/F]`` Expired/failed segment.
    * - ``[C]``
      - Cancelled -- by whichever layer owns the entry: a staff decision on
        a campaign run (the approval queue's "Mark Cancelled" button, see
@@ -289,8 +308,9 @@ calendar page itself: the calendar carries its own status **legend** row,
 listing every marker above beside its meaning, so an operator reading a
 month cell can decode it at a glance. The ring drawn around a month cell
 follows the same vocabulary: a Queued or an Inconsistent record entry is
-ringed, a Scheduled or Observed entry is not, and an expired, cancelled,
-failed or weathered entry carries the terminal ring. The unused marker
+ringed, a Scheduled or Observed entry is not, and an expired (``[X]``),
+part-observed (``[o]``), cancelled, failed or weathered entry carries the
+terminal ring. The unused marker
 (``[U]``) adds no ring of its own -- it is shown only by that muted chip
 and its ``[U]`` text token, precisely so the signal never depends on
 colour alone.
@@ -391,15 +411,18 @@ sweep removed because their request was cancelled before any block was placed
 (such a request has no event, see the ``[C]`` row above);
 ``cancelled_unplaced_kept`` counts those events it left in place because a
 staff member confirmed them; ``site_lookups`` counts a successful
-one-time observed-telescope lookup; ``site_lookup_failed`` counts a lookup
+one-time portal lookup -- the observed-telescope lookup for an observed
+record, or the took-data check for a window-expired record that holds both
+times (see the ``[o]`` row above); ``site_lookup_failed`` counts a lookup
 that has not yet succeeded, retried automatically on the next sweep. Every
 facility lists the counters in this order, and the unattended runner's
 project_sweep step prints the same line.
 
 A ``--dry-run`` pass agrees with a real sweep's counts for every field derived
 from a record's own already-stored state, with two exceptions. First: a dry
-run never performs the one-time observed-site lookup, because it makes no
-portal lookup, so it prints ``site_lookups: not attempted (dry run),
+run never performs the one-time observed-site lookup or the took-data check,
+because it makes no portal lookup (so it cannot show an ``[o]`` title that the
+real sweep would write), and it prints ``site_lookups: not attempted (dry run),
 site_lookup_failed: not attempted (dry run)`` for every facility instead of
 two numbers, and a record whose only pending change is the coarse-to-observed
 telescope token (e.g. ``2m0`` to ``FTN``) is reported ``unchanged`` by

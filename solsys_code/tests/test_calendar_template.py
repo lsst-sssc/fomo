@@ -1460,6 +1460,18 @@ class CalendarStatusLegendRenderTest(TestCase):
             with self.subTest(marker=entry['marker']):
                 self.assertIn(entry['marker'], content)
                 self.assertIn(entry['label'], content)
+        # FIX-15 / UI-SPEC E9: [o] Part observed renders immediately after [X] Window expired and before
+        # [C] Cancelled, as an inert (not filterable) legend entry.
+        expired = content.index('<small class="text-secondary">[X] Window expired</small>')
+        part_observed = content.index('<small class="text-secondary">[o] Part observed</small>')
+        cancelled = content.index('<small class="text-secondary">[C] Cancelled</small>')
+        self.assertLess(expired, part_observed)
+        self.assertLess(part_observed, cancelled)
+        self.assertEqual(content.count('<small class="text-secondary">[', expired + 1, part_observed), 0)
+        self.assertRegex(
+            content,
+            r'<span class="cal-legend-telescope me-3">\s*<small class="text-secondary">\[o\] Part observed</small>',
+        )
 
 
 class EventModalSeriesDecorationTest(TestCase):
