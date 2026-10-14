@@ -53,7 +53,7 @@ findings:
     title: "`teardown_scratch_django()` will delete any directory named `fomo-notebook-db-*`, wherever it is"
   - id: IN-07
     severity: info
-    disposition: deferred
+    disposition: fixed
     title: "Small test and code tidy-ups"
 open: 9
 total: 13
@@ -77,7 +77,7 @@ recorded: 2026-10-11T13:55:46.597Z
 | IN-03 | info | open | - (the review files it under the accepted residual class; recorded for the developer to weigh; heading did not match the parser, row set by hand) |
 | IN-05 | info | fixed | fixed in 40-07 Task 1 (29490c3): the eight schedule files are created with dir=scratch_db_dir, so teardown removes them (not in the current review) |
 | IN-06 | info | fixed | fixed in 40-05 Task 3 (819321e): teardown refuses a directory not directly inside tempfile.gettempdir() or not the one setup created; two refusal tests (not in the current review) |
-| IN-07 | info | deferred | deferred. Partly fixed in 40-05 Task 2 (7cfd78e): re.escape(tmp), a snapshot-mode subprocess test and a forced snapshot failure test. The remaining part, using DISMISSED_TABLE_PREFIX and CONFIRMED_TABLE_PREFIX directly instead of the _DISMISSED_TABLE_PREFIX and _CONFIRMED_TABLE_PREFIX aliases in campaign_views.py, is out of scope this round (developer decision 2026-10-09) and routed to Phase 41.1 at the Phase 41 UAT (gap G-41-2, 2026-10-13) (not in the current review) |
+| IN-07 | info | fixed | fixed in 41.1-07 Task 1 (a43f746): campaign_views.py uses DISMISSED_TABLE_PREFIX and CONFIRMED_TABLE_PREFIX directly and the _DISMISSED_TABLE_PREFIX / _CONFIRMED_TABLE_PREFIX aliases are gone; the rest was fixed in 40-05 Task 2 (7cfd78e): re.escape(tmp), a snapshot-mode subprocess test and a forced snapshot failure test (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
@@ -95,7 +95,7 @@ held those ids, and what happened to them:
 | WR-02 | warning | The resolved-path check covers only the `default` alias | fixed | 40-05 Task 2 (7cfd78e): `check_database_settings` refuses extra aliases and `DATABASE_ROUTERS`; confirmed by the re-review |
 | IN-01 | info | `FOMO_DATABASE_PATH` / `DJANGO_ALLOW_ASYNC_UNSAFE` stay set after teardown or a failed setup | fixed | 40-05 Tasks 1 and 3 (222a25f, 819321e); confirmed by the re-review |
 | IN-02 | info | Committed notebook output publishes the developer's absolute home path | fixed | 40-05 Task 2 (7cfd78e) and 40-07 (29490c3, 8beeb5c, 304022a); the remaining spiceypy stderr line in campaign_lifecycle_demo is third-party output, listed in 40-07-SUMMARY |
-| IN-03 | info | Attribution worklists have no pager, and their page keys are outside the return state | deferred | out of scope for the gap round (developer decision 2026-10-09); routed to Phase 41.1 at the Phase 41 UAT (gap G-41-2, 2026-10-13) |
+| IN-03 | info | Attribution worklists have no pager, and their page keys are outside the return state | fixed | fixed in 41.1-07 Task 1 (a43f746): a Previous / Page n of m / Next pager under each worklist with more than one page, its links built from the validated return state; event_page and record_page join the return state, so a decision posted from worklist page 2 returns to page 2 |
 
 ## ID reuse across rounds (round 3, 2026-10-10)
 
@@ -161,11 +161,11 @@ findings under those ids (as the ledger held them before this review, commit 226
 | CR-01 | critical | IPython's shell is reachable as `InteractiveShell.instance()`, so a notebook can define a shell alias that a later one-line cell runs, with no name R0 or R12 reports | fixed | fixed in 40-17 Task 1 (c78e517) and 40-18 Task 3 (aff2547): R12 lists IPython, ipykernel, traitlets and IPython's shell classes and entry points, so the review's four shell forms are reported on a copy of import_campaign_csv_demo; the docstrings, README and override reason describe each rule by its lists and name unlisted routes as one residual class (D-G16, D-G17) |
 | WR-01 | warning | "a cell has at most one write_bytes problem" is false | fixed | fixed in 40-17 Task 3 (ca1cb7d) and 40-18 Task 3 (aff2547): R6 keeps the first write_bytes text of a cell, so a cell has at most one write_bytes problem, pinned by a method-plus-string-part test |
 | WR-02 | warning | R0 does not see IPython's autocall of an `IPyAutocall` object, so "Python that IPython runs unchanged" overstates the check | fixed | fixed in 40-15 Task 2 (1c830b1) and 40-16 Task 3 (b04f09f): IPyAutocall is an R12 name, and the docstring, README and override reason name IPython's autocall of exit and quit as the rewrite R0 does not see, pinned by a test (D-G13) (not in the current review) |
-| WR-03 | warning | The functional marker test's check that the unmarked row has no bar can pass without testing anything | deferred | the first review's WR-03 (e129b4f), left open by the Phase 40 summaries (40-07, 40-09, 40-11); routed to Phase 41.1 at the Phase 41 UAT (gap G-41-2, 2026-10-13) (not in the current review) |
+| WR-03 | warning | The functional marker test's check that the unmarked row has no bar can pass without testing anything | fixed | fixed in 41.1-07 Task 2 (54e4690): the test requires the second run to be a candidate below High (assertIn) and finds both rows by a new data-candidate-run attribute, so the no-bar check cannot fall through to the Dismissed table |
 | IN-01 | info | `from tempfile import _shutil as sh` then `sh.move(a, b)` reports `_shutil` but not the `move`, though the `_byte_copy_problems` docstring says a name bound to `_shutil` by an import counts | fixed | fixed in 40-17 Task 3 (ca1cb7d) and 40-18 Task 3 (aff2547): _shutil_names follows an import of shutil or _shutil, so from tempfile import _shutil as sh then sh.move is reported |
 | IN-02 | info | `exit -1` does not end the kernel, though the docstring and README say the kernel's autocall objects "end the kernel" and give `exit -1` as the example | fixed | fixed in 40-18 Task 3 (aff2547): no docstring, README or override reason says exit and quit end the kernel; autocall is named as a run-time rewrite R0 does not read (D-G17) |
 | IN-03 | info | The README and docstring still leave out checks the code makes (round-5 IN-01, unchanged) | fixed | fixed in 40-18 Task 3 (aff2547): the README guard paragraph and module docstring list every rule, including the FOMO_DATABASE_PATH keyword check, R8's error output, R10's teardown, R11's setup-cell assert and copy and move read from a shutil name (D-G18) |
-| IN-04 | info | Undo posts a page number computed under `per_page`, but the redirect drops `per_page` | deferred | the first review's IN-04 (e129b4f), left open by the Phase 40 summaries (40-07, 40-09, 40-11); routed to Phase 41.1 at the Phase 41 UAT (gap G-41-2, 2026-10-13) (not in the current review) |
+| IN-04 | info | Undo posts a page number computed under `per_page`, but the redirect drops `per_page` | fixed | fixed in 41.1-07 Task 1 (a43f746): dismissed-per_page and confirmed-per_page (1-3 digits, no leading zero) join the return state, so an Undo from ?dismissed-per_page=5&dismissed-page=2 redirects with both; a per_page alone does not open Dismissed |
 
 ## Routed at the Phase 41 UAT (2026-10-13, gap G-41-2)
 

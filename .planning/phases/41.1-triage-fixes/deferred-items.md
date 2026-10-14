@@ -20,3 +20,12 @@ Out-of-scope findings logged by executors (not fixed in the plan that found them
   had no caller since Phase 35 (`_attributed_nights()`; `skipped_nights` is permanently 0), so the paragraph was already
   stale before FIX-02; after FIX-02 it also contradicts "`detached` is always 0". Needs a rewrite against the current
   `ALLOC:` handoff behavior rather than a one-word fix.
+- **Attribution worklist reason input is narrow (found in 41.1-07 Task 2, pre-existing).** At Playwright's default
+  1280px viewport the per-candidate reason input (`input[name="reason"]`, `attribution_queue.html`) renders about 31px
+  wide: the 7-column worklist table leaves the action cell little room and the `form-control` shrinks inside its
+  `d-flex` form. Measured before this plan's markup (scratch run with the D-13 CSS and the badge removed): about 36px, so
+  the narrowness predates 41.1-07; the High badge beside the sole-High checkbox costs about 4px more. The page has no
+  horizontal scroll (scrollWidth 1280 = clientWidth). The placeholder "Why doesn't this candidate match? (required)" is
+  not readable at that width. Not changed here: outside the UI-SPEC Surface 4 contract (heights only, "the 7-column
+  layout" kept). Suggested fix: give the reason input a `min-width` (for example 12rem) in the page-scoped CSS, or move
+  the action form to its own row under the evidence cells.
