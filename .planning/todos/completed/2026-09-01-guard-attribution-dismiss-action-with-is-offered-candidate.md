@@ -57,3 +57,7 @@ warning; nonexistent pks → no false success message.
 Disposition: fix now → FIX-01, Phase 41.1
 Reason: Correctness bug (D-04): `_dismiss()` writes without the `is_offered_candidate()` check every confirm path makes, so a stale or tampered POST can dismiss a never-offered pair or nonexistent pks.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-01)
+
+Closed: fixed in Phase 41.1 (FIX-01). AttributionDecisionView._dismiss calls is_offered_candidate(kind, orphan_pk, run_pk) after the reason check and, when the pair is not on offer, shows the confirm path's warning and writes no dismissal row (run in another campaign, nonexistent event, record or run, or a pair already dismissed); regression tests are in test_campaign_attribution_views.py TestDismissAndUndoDismissal, and the runbook says Dismiss is checked again on the server. (ccf21ab)
