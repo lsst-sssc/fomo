@@ -255,6 +255,105 @@ class AttributionPagerRenderTests(AttributionViewTestBase):
         self.assertIn('table-responsive', section)
 
 
+class _WorklistPagerParser(html.parser.HTMLParser):
+    """Per ``<nav>`` with an ``aria-label``: the nav's own attributes, its ``ul`` class and each
+    ``li`` as ``(li class, tag of the page-link, href or None, text)``."""
+
+    def __init__(self):
+        super().__init__()
+        self.navs: dict[str, dict] = {}
+        self._nav = None
+        self._item = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs_dict = dict(attrs)
+        if tag == 'nav' and 'aria-label' in attrs_dict:
+            self._nav = {'attrs': attrs_dict, 'ul': None, 'items': []}
+            self.navs[attrs_dict['aria-label']] = self._nav
+        elif self._nav is None:
+            return
+        elif tag == 'ul':
+            self._nav['ul'] = attrs_dict.get('class')
+        elif tag == 'li':
+            self._item = [attrs_dict.get('class'), None, None, '']
+            self._nav['items'].append(self._item)
+        elif tag in ('a', 'span') and self._item is not None and 'page-link' in (attrs_dict.get('class') or ''):
+            self._item[1] = tag
+            self._item[2] = attrs_dict.get('href')
+
+    def handle_data(self, data):
+        if self._item is not None:
+            self._item[3] += data.strip()
+
+    def handle_endtag(self, tag):
+        if tag == 'li':
+            self._item = None
+        elif tag == 'nav':
+            self._nav = None
+
+
+class AttributionWorklistPagerRenderTests(AttributionViewTestBase):
+    """D-15 / 40 round-1 IN-03 (UI-SPEC Surface 5): each worklist with more than one page renders a
+    Previous / Page n of m / Next pager directly after its bulk form, centred, ``mb-4``, its hrefs
+    autoescaped in the page and built from the validated return state. GET only -- see the module
+    docstring."""
+
+    LABELS = ('Calendar events pages', 'Observation records pages')
+
+    def setUp(self):
+        for index in range(26):
+            self._make_event(night_offset=index % 14, title=f'[QUEUED] pager render event {index}')
+            self._make_record(night_offset=index % 14, observation_id=f'PAGER-RENDER-{index}')
+        self.client.force_login(self.staff_user)
+
+    def _render(self, data):
+        response = self.client.get(reverse('campaigns:attribution'), data)
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        parser = _WorklistPagerParser()
+        parser.feed(content)
+        return content, parser.navs
+
+    def test_both_pagers_render_the_surface_5_markup(self):
+        url = reverse('campaigns:attribution')
+        _, navs = self._render({'event_page': '2', 'band': 'high', 'bogus': 'x'})
+        events = navs['Calendar events pages']
+        self.assertEqual(events['attrs'].get('class'), 'mb-4')
+        self.assertEqual(events['ul'], 'pagination justify-content-center')
+        self.assertEqual(
+            events['items'],
+            [
+                ['page-item', 'a', f'{url}?band=high&event_page=1', 'Previous'],
+                ['page-item disabled', 'span', None, 'Page 2 of 2'],
+                ['page-item disabled', 'span', None, 'Next'],
+            ],
+        )
+        records = navs['Observation records pages']
+        self.assertEqual(
+            records['items'],
+            [
+                ['page-item disabled', 'span', None, 'Previous'],
+                ['page-item disabled', 'span', None, 'Page 1 of 2'],
+                ['page-item', 'a', f'{url}?band=high&event_page=2&record_page=2', 'Next'],
+            ],
+        )
+
+    def test_each_pager_sits_after_its_bulk_form_and_escapes_its_ampersands(self):
+        content, _ = self._render({'band': 'high'})
+        events_form = content.index('id="bulk-confirm-events"')
+        events_nav = content.index('aria-label="Calendar events pages"')
+        records_heading = content.index('Observation records awaiting attribution')
+        records_form = content.index('id="bulk-confirm-records"')
+        records_nav = content.index('aria-label="Observation records pages"')
+        dismissed = content.index(f'id="{DISMISSED_SECTION_ID}"')
+        self.assertLess(events_form, events_nav)
+        self.assertLess(events_nav, records_heading)
+        self.assertLess(records_form, records_nav)
+        self.assertLess(records_nav, dismissed)
+        self.assertIn('?band=high&amp;event_page=2', content)
+        self.assertNotIn('?band=high&event_page=2', content)
+
+
 class AttributionCollapseSectionRenderTests(AttributionViewTestBase):
     """G-37.1-1: renders the real page through a GET and parses the section markup a browser
     would receive. GET only -- see the module docstring."""
@@ -363,7 +462,17 @@ class AttributionReturnStateFormTests(AttributionViewTestBase):
     through one include, and every form posting to the decide URL keeps its CSRF token. GET only --
     see the module docstring."""
 
-    STATE_KEYS = ('band', 'dismissed-page', 'dismissed-sort', 'confirmed-page', 'confirmed-sort')
+    STATE_KEYS = (
+        'band',
+        'event_page',
+        'record_page',
+        'dismissed-page',
+        'dismissed-per_page',
+        'dismissed-sort',
+        'confirmed-page',
+        'confirmed-per_page',
+        'confirmed-sort',
+    )
 
     def setUp(self):
         self._make_event()

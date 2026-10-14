@@ -1183,19 +1183,25 @@ class SiteSearchView(View):
 
 _ATTRIBUTION_BANDS = (campaign_attribution.BAND_HIGH, campaign_attribution.BAND_MEDIUM, campaign_attribution.BAND_LOW)
 
-# Phase 40 (WARN-07, D-22): the Dismissed and Confirmed tables' django-tables2 prefixes, used both to
-# build the tables and to name the return-state keys below, so a rename cannot desynchronise them.
-_DISMISSED_TABLE_PREFIX = DISMISSED_TABLE_PREFIX
-_CONFIRMED_TABLE_PREFIX = CONFIRMED_TABLE_PREFIX
+# django-tables2's default field names ('page', 'per_page', 'sort') behind each table's prefix
+# (``DISMISSED_TABLE_PREFIX`` / ``CONFIRMED_TABLE_PREFIX``, imported from ``campaign_tables``, which both
+# builds the tables below and names these keys, so a rename cannot desynchronise them). A test pins these
+# to the constructed tables' own ``prefixed_page_field`` / ``prefixed_per_page_field`` /
+# ``prefixed_order_by_field``.
+_RETURN_STATE_PAGE_KEYS = (f'{DISMISSED_TABLE_PREFIX}page', f'{CONFIRMED_TABLE_PREFIX}page')
+_RETURN_STATE_PER_PAGE_KEYS = (f'{DISMISSED_TABLE_PREFIX}per_page', f'{CONFIRMED_TABLE_PREFIX}per_page')
+_RETURN_STATE_SORT_KEYS = (f'{DISMISSED_TABLE_PREFIX}sort', f'{CONFIRMED_TABLE_PREFIX}sort')
 
-# django-tables2's default field names ('page', 'sort') behind each table's prefix. A test pins these
-# to the constructed tables' own ``prefixed_page_field`` / ``prefixed_order_by_field``.
-_RETURN_STATE_PAGE_KEYS = (f'{_DISMISSED_TABLE_PREFIX}page', f'{_CONFIRMED_TABLE_PREFIX}page')
-_RETURN_STATE_SORT_KEYS = (f'{_DISMISSED_TABLE_PREFIX}sort', f'{_CONFIRMED_TABLE_PREFIX}sort')
+# D-15 / 40 round-1 IN-03: each worklist's own page key (25 groups a page), never shared with the tables.
+_EVENT_PAGE_KEY = 'event_page'
+_RECORD_PAGE_KEY = 'record_page'
+_WORKLIST_GROUPS_PER_PAGE = 25
 
-# ASVS V5: a page is 1-6 ASCII digits with no leading zero (no unbounded ``int()`` on input); a sort is an
-# optional minus and a lower-case column name (django-tables2 ignores an unknown column name itself).
+# ASVS V5: a page is 1-6 ASCII digits with no leading zero (no unbounded ``int()`` on input); a table size
+# (``per_page``, 40 round-1 IN-04) is 1-3 digits with no leading zero; a sort is an optional minus and a
+# lower-case column name (django-tables2 ignores an unknown column name itself).
 _RETURN_PAGE_RE = re.compile(r'[1-9][0-9]{0,5}')
+_RETURN_PER_PAGE_RE = re.compile(r'[1-9][0-9]{0,2}')
 _RETURN_SORT_RE = re.compile(r'-?[a-z_]{1,40}')
 
 # D-25: the section an Undo lands on, keyed by the validated action -- never taken from input. The
@@ -1207,33 +1213,75 @@ _ATTRIBUTION_RETURN_FRAGMENTS = {
 
 
 def attribution_return_state(data) -> dict[str, str]:
-    """D-22: the attribution page's return state -- the band filter and each table's page and
-    sort -- reduced to its validated values.
+    """D-22, D-15: the attribution page's return state -- the band filter, each worklist's page and
+    each table's page, size and sort -- reduced to its validated values.
 
-    The one whitelist shared by the GET render (which writes the state into hidden form inputs)
-    and the POST redirect (which re-reads it, so a tampered form cannot reach the redirect). Only
-    the five named keys survive, in a fixed order, each only when its value matches its pattern;
-    every other key and every other value is dropped silently.
+    The one whitelist shared by the GET render (which writes the state into hidden form inputs and
+    the worklist pager links) and the POST redirect (which re-reads it, so a tampered form cannot
+    reach the redirect). Only the nine named keys survive, in a fixed order, each only when its value
+    fully matches its pattern; every other key and every other value is dropped silently.
 
     Args:
         data: a ``QueryDict`` (``request.GET`` or ``request.POST``) or any mapping with ``.get``.
 
     Returns:
-        dict[str, str]: a subset of ``band``, ``dismissed-page``, ``dismissed-sort``,
-            ``confirmed-page`` and ``confirmed-sort``, in that order.
+        dict[str, str]: a subset of ``band``, ``event_page``, ``record_page``, ``dismissed-page``,
+            ``dismissed-per_page``, ``dismissed-sort``, ``confirmed-page``, ``confirmed-per_page``
+            and ``confirmed-sort``, in that order.
     """
     state: dict[str, str] = {}
     band = data.get('band')
     if band in _ATTRIBUTION_BANDS:
         state['band'] = band
-    for page_key, sort_key in zip(_RETURN_STATE_PAGE_KEYS, _RETURN_STATE_SORT_KEYS, strict=True):
+    for page_key in (_EVENT_PAGE_KEY, _RECORD_PAGE_KEY):
         page = data.get(page_key)
         if page is not None and _RETURN_PAGE_RE.fullmatch(page):
             state[page_key] = page
-        sort = data.get(sort_key)
-        if sort is not None and _RETURN_SORT_RE.fullmatch(sort):
-            state[sort_key] = sort
+    for page_key, per_page_key, sort_key in zip(
+        _RETURN_STATE_PAGE_KEYS, _RETURN_STATE_PER_PAGE_KEYS, _RETURN_STATE_SORT_KEYS, strict=True
+    ):
+        for key, pattern in (
+            (page_key, _RETURN_PAGE_RE),
+            (per_page_key, _RETURN_PER_PAGE_RE),
+            (sort_key, _RETURN_SORT_RE),
+        ):
+            value = data.get(key)
+            if value is not None and pattern.fullmatch(value):
+                state[key] = value
     return state
+
+
+def _worklist_pager(page_obj, page_key: str, return_state: dict[str, str]) -> dict | None:
+    """D-15 / 40 round-1 IN-03: the Previous / Next links of one worklist's pager.
+
+    Each link is the attribution URL plus the validated return state with this worklist's page key
+    set to the target page, re-read through ``attribution_return_state()`` so it keeps the fixed key
+    order, and URL-encoded by Django. It keeps the band, the other worklist's page and the tables'
+    state, carries nothing unvalidated and no fragment (paging lands at the top of the page).
+
+    Args:
+        page_obj: the worklist's ``Page`` from ``Paginator.get_page()``.
+        page_key: ``'event_page'`` or ``'record_page'``.
+        return_state: the validated state from ``attribution_return_state(request.GET)``.
+
+    Returns:
+        dict | None: ``number``, ``num_pages``, ``prev_href`` and ``next_href`` (``None`` at either
+            end), or ``None`` when the worklist fits on one page (no pager is rendered).
+    """
+    if page_obj.paginator.num_pages <= 1:
+        return None
+    url = reverse('campaigns:attribution')
+
+    def href(number: int) -> str:
+        state = attribution_return_state({**return_state, page_key: str(number)})
+        return f'{url}?{urlencode(state)}'
+
+    return {
+        'number': page_obj.number,
+        'num_pages': page_obj.paginator.num_pages,
+        'prev_href': href(page_obj.previous_page_number()) if page_obj.has_previous() else None,
+        'next_href': href(page_obj.next_page_number()) if page_obj.has_next() else None,
+    }
 
 
 def _dismissed_attribution_rows(limit: int = 50) -> list:
@@ -1313,12 +1361,25 @@ class AttributionQueueView(StaffRequiredMixin, TemplateView):
             band = None
         context['band'] = band
 
+        # D-22/D-24: the validated page/size/sort/band state, read once. The tables' Undo forms, the
+        # worklist forms and the worklist pager links all carry it; none of them validates it again.
+        return_state = attribution_return_state(self.request.GET)
+
         # D-01/D-04: two independent worklists, each paginated on its OWN GET parameter
-        # (event_page / record_page) so paging one worklist never resets the other.
+        # (event_page / record_page) so paging one worklist never resets the other. The page is
+        # read from the validated state: a tampered value is dropped and renders page 1, and
+        # ``get_page`` turns an out-of-range page into the last page that has rows (UI E7).
         event_backlog = campaign_attribution.event_attribution_backlog(band=band)
         record_backlog = campaign_attribution.record_attribution_backlog(band=band)
-        context['event_groups'] = Paginator(event_backlog, 25).get_page(self.request.GET.get('event_page'))
-        context['record_groups'] = Paginator(record_backlog, 25).get_page(self.request.GET.get('record_page'))
+        event_groups = Paginator(event_backlog, _WORKLIST_GROUPS_PER_PAGE).get_page(return_state.get(_EVENT_PAGE_KEY))
+        record_groups = Paginator(record_backlog, _WORKLIST_GROUPS_PER_PAGE).get_page(
+            return_state.get(_RECORD_PAGE_KEY)
+        )
+        context['event_groups'] = event_groups
+        context['record_groups'] = record_groups
+        # D-15 / 40 round-1 IN-03: one pager per worklist, None when it fits on one page.
+        context['event_pager'] = _worklist_pager(event_groups, _EVENT_PAGE_KEY, return_state)
+        context['record_pager'] = _worklist_pager(record_groups, _RECORD_PAGE_KEY, return_state)
 
         # D-07/D-14: assembled here as plain, capped, materialized lists -- 28-04 hands these
         # to django_tables2 table classes, which cannot re-sort a query once it's been sliced
@@ -1329,19 +1390,18 @@ class AttributionQueueView(StaffRequiredMixin, TemplateView):
         # D-07/D-14: two independent table instances (distinct prefixes so their pagination
         # never collides with each other or with event_page/record_page above), mirroring
         # ApprovalQueueView's own pending_table/decided_table construction.
-        # D-22/D-24: the validated page/sort/band state is handed to the tables so their Undo forms
-        # post it back; the tables never validate it themselves.
-        return_state = attribution_return_state(self.request.GET)
+        # D-22/D-24: the validated state is handed to the tables so their Undo forms post it back
+        # (including each table's ``per_page``, 40 round-1 IN-04); the tables never validate it.
         dismissed_table = AttributionDismissedTable(
             context['dismissed_rows'],
-            prefix=_DISMISSED_TABLE_PREFIX,
+            prefix=DISMISSED_TABLE_PREFIX,
             request=self.request,
             order_by=(),
             return_state=return_state,
         )
         confirmed_table = AttributionConfirmedTable(
             context['confirmed_rows'],
-            prefix=_CONFIRMED_TABLE_PREFIX,
+            prefix=CONFIRMED_TABLE_PREFIX,
             request=self.request,
             order_by=(),
             return_state=return_state,
@@ -1461,7 +1521,8 @@ class AttributionDecisionView(StaffRequiredMixin, View):
 
     def _redirect(self, request):
         """Redirect back to the attribution page for every action (D-22 to D-27), keeping the
-        staff member's place: the band filter (D-10) and each table's page and sort.
+        staff member's place: the band filter (D-10), each worklist's page (D-15) and each table's
+        page, size and sort.
 
         The path is always ``reverse('campaigns:attribution')``; the query string is only the
         values ``attribution_return_state()`` validates from the POST (T-40-11: no open redirect,

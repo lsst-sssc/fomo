@@ -37,6 +37,7 @@ from solsys_code.campaign_tables import AttributionConfirmedTable, AttributionDi
 from solsys_code.campaign_utils import unlink_event_from_run
 from solsys_code.campaign_views import (
     _RETURN_STATE_PAGE_KEYS,
+    _RETURN_STATE_PER_PAGE_KEYS,
     _RETURN_STATE_SORT_KEYS,
     AttributionQueueView,
     _confirmed_attribution_rows,
@@ -1734,8 +1735,11 @@ class TestAttributionReturnState(AttributionViewTestBase):
             ('band', 'high\r\nSet-Cookie: x=1'),
             *(('dismissed-page', value) for value in ('0', '-1', 'abc', '1e3', '9999999', '\uff11', '')),
             *(('dismissed-sort', value) for value in ('a b', 'x;y', 'dismissed_at,reason', 'Dismissed_at', '-')),
+            *(('event_page', value) for value in ('0', '-1', 'abc', '1234567', '01', '')),
+            *(('record_page', value) for value in ('0', '9999999', '2 ')),
+            *(('dismissed-per_page', value) for value in ('0', '1000', '05', '-5', 'all', '')),
+            *(('confirmed-per_page', value) for value in ('0', '1000', '05')),
             ('next', 'https://evil.example/'),
-            ('confirmed-per_page', '1'),
             ('fragment', 'evil'),
         ]
         for key, value in tampered:
@@ -1764,24 +1768,231 @@ class TestAttributionReturnState(AttributionViewTestBase):
         response = self.client.get(reverse('campaigns:attribution'))
         tables_on_page = (response.context['dismissed_table'], response.context['confirmed_table'])
         self.assertEqual({t.prefixed_page_field for t in tables_on_page}, set(_RETURN_STATE_PAGE_KEYS))
+        self.assertEqual({t.prefixed_per_page_field for t in tables_on_page}, set(_RETURN_STATE_PER_PAGE_KEYS))
         self.assertEqual({t.prefixed_order_by_field for t in tables_on_page}, set(_RETURN_STATE_SORT_KEYS))
 
     def test_attribution_return_state_keeps_only_whitelisted_valid_values(self):
-        """Direct calls: only the five valid keys survive, in the fixed order, whatever the input order."""
+        """Direct calls: only the nine valid keys survive, in the fixed order, whatever the input order
+        (D-15, 40 round-1 IN-03 and IN-04)."""
         query = QueryDict(
-            'confirmed-sort=confirmed_at&bogus=1&band=low&dismissed-page=3&dismissed-sort=-a_b'
-            '&confirmed-page=0&next=http://x'
+            'confirmed-sort=confirmed_at&bogus=1&confirmed-per_page=100&record_page=4&band=low&dismissed-page=3'
+            '&dismissed-sort=-a_b&event_page=2&dismissed-per_page=5&confirmed-page=0&next=http://x'
         )
         state = attribution_return_state(query)
         self.assertEqual(
             list(state.items()),
             [
                 ('band', 'low'),
+                ('event_page', '2'),
+                ('record_page', '4'),
                 ('dismissed-page', '3'),
+                ('dismissed-per_page', '5'),
                 ('dismissed-sort', '-a_b'),
+                ('confirmed-per_page', '100'),
                 ('confirmed-sort', 'confirmed_at'),
             ],
         )
         self.assertEqual(attribution_return_state(QueryDict('')), {})
         self.assertEqual(attribution_return_state(QueryDict('dismissed-page=007&band=')), {})
         self.assertEqual(attribution_return_state(dict(self.FULL_STATE)), self.FULL_STATE)
+
+    def test_all_nine_keys_survive_in_their_fixed_order(self):
+        """D-15: the nine keys, given in reverse order with junk between them, come back in the
+        Surface 5 order."""
+        nine = [
+            ('band', 'medium'),
+            ('event_page', '2'),
+            ('record_page', '3'),
+            ('dismissed-page', '4'),
+            ('dismissed-per_page', '5'),
+            ('dismissed-sort', '-dismissed_at'),
+            ('confirmed-page', '6'),
+            ('confirmed-per_page', '999'),
+            ('confirmed-sort', 'confirmed_at'),
+        ]
+        shuffled = QueryDict(mutable=True)
+        for key, value in reversed(nine):
+            shuffled[key] = value
+            shuffled[f'junk-{key}'] = value
+        self.assertEqual(list(attribution_return_state(shuffled).items()), nine)
+
+    def test_out_of_pattern_worklist_pages_and_per_page_sizes_are_dropped(self):
+        """T-41.1-19: a worklist page is 1-6 digits and a table size is 1-3 digits, neither with a
+        leading zero; anything else is dropped silently."""
+        for key, value in (
+            ('event_page', '0'),
+            ('event_page', '1234567'),
+            ('event_page', '02'),
+            ('record_page', 'x'),
+            ('dismissed-per_page', '0'),
+            ('dismissed-per_page', '1000'),
+            ('dismissed-per_page', '05'),
+            ('confirmed-per_page', '5x'),
+        ):
+            with self.subTest(key=key, value=value):
+                self.assertEqual(attribution_return_state({key: value}), {})
+        self.assertEqual(attribution_return_state({'event_page': '123456'}), {'event_page': '123456'})
+        self.assertEqual(attribution_return_state({'dismissed-per_page': '999'}), {'dismissed-per_page': '999'})
+
+    def test_an_undo_keeps_the_table_size_it_was_posted_under(self):
+        """40 round-1 IN-04: on page 2 of a Dismissed table shown five rows a page, the rendered Undo
+        form posts ``dismissed-per_page=5`` with its page, and the redirect keeps both, so it lands on
+        the same rows."""
+        base = timezone.now()
+        for index in range(7):
+            ObservationRecordDismissal.objects.create(
+                observation_record=self._make_record(observation_id=f'PER-PAGE-{index}'),
+                run=self.campaign_run,
+                dismissed_by=self.staff_user,
+                dismissed_at=base - timedelta(minutes=index),
+                reason=f'Per page {index}',
+            )
+        attribution_url = reverse('campaigns:attribution')
+        page = self.client.get(attribution_url, {'dismissed-per_page': '5', 'dismissed-page': '2'})
+        self.assertEqual(page.context['dismissed_table'].page.number, 2)
+        parser = _SectionFormParser()
+        parser.feed(self._section_html(page.content.decode(), self.DISMISSED_ID))
+        undo_forms = [f for f in parser.forms if f['action'] == reverse('campaigns:attribution_decide')]
+        self.assertEqual(len(undo_forms), 2, undo_forms)
+        form = undo_forms[0]
+        self.assertIn(('dismissed-per_page', '5'), form['hidden'])
+        self.assertIn(('dismissed-page', '2'), form['hidden'])
+
+        response = self.client.post(form['action'], dict(form['hidden']), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        location = urllib.parse.urlsplit(response.redirect_chain[-1][0])
+        self.assertEqual(location.path, attribution_url)
+        self.assertEqual(urllib.parse.parse_qsl(location.query), [('dismissed-page', '2'), ('dismissed-per_page', '5')])
+        self.assertEqual(location.fragment, 'attribution-dismissed-section')
+        self.assertEqual(response.context['dismissed_table'].page.number, 2)
+        self.assertEqual(len(response.context['dismissed_table'].page.object_list), 1)
+
+    def test_a_table_size_alone_does_not_open_the_dismissed_section(self):
+        """IN-04 / UI-SPEC Surface 5: only ``dismissed-page`` or ``dismissed-sort`` opens Dismissed; a
+        ``dismissed-per_page`` alone is carried but leaves the section folded."""
+        self._dismiss_record()
+        response = self.client.get(reverse('campaigns:attribution'), {'dismissed-per_page': '5'})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['dismissed_section_open'])
+        self.assertEqual(response.context['return_state_fields'], [('dismissed-per_page', '5')])
+
+
+class TestAttributionWorklistPager(AttributionViewTestBase):
+    """D-15 / 40 round-1 IN-03: each worklist pages at 25 groups and a staff member stays on the
+    worklist page they acted from. The pager's links are built from the validated return state, so
+    they keep the other worklist's page and the tables' state and drop anything else."""
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+        self.attribution_url = reverse('campaigns:attribution')
+
+    def _make_events(self, count: int) -> list[CalendarEvent]:
+        """``count`` High-band orphan events, one group each (two weeks of nights, distinct titles)."""
+        return [
+            self._make_event(night_offset=index % 14, title=f'[QUEUED] pager event {index}') for index in range(count)
+        ]
+
+    def _make_records(self, count: int) -> list[ObservationRecord]:
+        return [self._make_record(night_offset=index % 14, observation_id=f'PAGER-{index}') for index in range(count)]
+
+    def _href(self, **state) -> str:
+        return f'{self.attribution_url}?{urllib.parse.urlencode(state)}'
+
+    def test_the_pager_context_is_built_from_the_validated_state(self):
+        """26 event groups make two pages. Page 1 has no Previous link and a Next link that keeps
+        every validated key, swaps in ``event_page=2`` and drops the junk key."""
+        self._make_events(26)
+        response = self.client.get(
+            self.attribution_url,
+            {
+                'band': 'high',
+                'record_page': '3',
+                'dismissed-sort': '-dismissed_at',
+                'confirmed-per_page': '5',
+                'x': '1',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        pager = response.context['event_pager']
+        self.assertEqual((pager['number'], pager['num_pages']), (1, 2))
+        self.assertIsNone(pager['prev_href'])
+        expected = {
+            'band': 'high',
+            'event_page': '2',
+            'record_page': '3',
+            'dismissed-sort': '-dismissed_at',
+            'confirmed-per_page': '5',
+        }
+        self.assertEqual(pager['next_href'], self._href(**expected))
+        self.assertNotIn('#', pager['next_href'])
+        self.assertIsNone(response.context['record_pager'])
+
+    def test_page_two_links_back_to_page_one_and_has_no_next(self):
+        self._make_events(26)
+        response = self.client.get(self.attribution_url, {'event_page': '2'})
+        pager = response.context['event_pager']
+        self.assertEqual((pager['number'], pager['num_pages']), (2, 2))
+        self.assertEqual(pager['prev_href'], self._href(event_page='1'))
+        self.assertIsNone(pager['next_href'])
+        self.assertEqual(len(response.context['event_groups'].object_list), 1)
+
+    def test_one_page_renders_no_pager(self):
+        self._make_events(1)
+        self._make_records(1)
+        response = self.client.get(self.attribution_url)
+        self.assertIsNone(response.context['event_pager'])
+        self.assertIsNone(response.context['record_pager'])
+        content = response.content.decode()
+        self.assertNotIn('Calendar events pages', content)
+        self.assertNotIn('Observation records pages', content)
+
+    def test_paging_one_worklist_keeps_the_other_worklists_page(self):
+        """D-15: on events page 2, the records pager's Next keeps ``event_page=2``; the events pager's
+        Previous keeps ``record_page``."""
+        self._make_events(26)
+        self._make_records(26)
+        response = self.client.get(self.attribution_url, {'event_page': '2', 'record_page': '1'})
+        self.assertEqual(response.context['record_pager']['next_href'], self._href(event_page='2', record_page='2'))
+        self.assertEqual(response.context['event_pager']['prev_href'], self._href(event_page='1', record_page='1'))
+
+    def test_an_out_of_range_or_tampered_worklist_page_renders_a_real_page(self):
+        """UI E7 error: ``event_page=99`` renders the last page with rows; a tampered value renders page
+        1 and never reaches a pager link."""
+        self._make_events(26)
+        response = self.client.get(self.attribution_url, {'event_page': '99'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['event_groups'].number, 2)
+        self.assertEqual(len(response.context['event_groups'].object_list), 1)
+        for tampered in ('abc', '0', '1234567', '<script>'):
+            with self.subTest(event_page=tampered):
+                response = self.client.get(self.attribution_url, {'event_page': tampered})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['event_groups'].number, 1)
+                self.assertEqual(response.context['event_pager']['next_href'], self._href(event_page='2'))
+                self.assertNotIn(('event_page', tampered), response.context['return_state_fields'])
+
+    def test_a_confirm_from_worklist_page_two_returns_to_page_two(self):
+        """D-15: the per-candidate form on events page 2 posts ``event_page=2`` and the redirect keeps it."""
+        events = self._make_events(27)
+        page = self.client.get(self.attribution_url, {'event_page': '2'})
+        self.assertIn(('event_page', '2'), page.context['return_state_fields'])
+        orphan = page.context['event_groups'].object_list[0].orphan
+        self.assertIn(orphan, events)
+
+        response = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {
+                'action': 'confirm',
+                'kind': 'event',
+                'orphan_pk': orphan.pk,
+                'run_pk': self.campaign_run.pk,
+                'event_page': '2',
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.redirect_chain[-1][0], self._href(event_page='2'))
+        self.assertEqual(response.context['event_groups'].number, 2)
+        self.assertEqual(CalendarEventMeta.objects.get(event=orphan).run, self.campaign_run)

@@ -137,6 +137,31 @@ form without nesting.
   <button type="submit" class="btn btn-primary btn-sm">Confirm selected</button>
 </form>
 
+{% comment %}
+D-15 / 40 round-1 IN-03 (41.1-UI-SPEC Surface 5): this worklist's pager, only when it has more than
+one page. Its links come from AttributionQueueView's _worklist_pager(): the validated return state
+with this worklist's page swapped in, URL-encoded, no fragment -- so paging keeps the band, the other
+worklist's page and both tables' state. Previous / Page n of m / Next, never numbered links, so its
+width is bounded at any page count. Autoescape stays on (the hrefs' & become &amp;).
+{% endcomment %}
+{% if event_pager %}
+<nav aria-label="Calendar events pages" class="mb-4">
+  <ul class="pagination justify-content-center">
+    {% if event_pager.prev_href %}
+    <li class="page-item"><a class="page-link" href="{{ event_pager.prev_href }}">Previous</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ event_pager.number }} of {{ event_pager.num_pages }}</span></li>
+    {% if event_pager.next_href %}
+    <li class="page-item"><a class="page-link" href="{{ event_pager.next_href }}">Next</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Next</span></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+
 {% else %}
 <div class="text-center text-muted p-4 bg-light mb-4">
   <h5 class="fw-bold mb-2">No calendar events awaiting attribution</h5>
@@ -221,6 +246,27 @@ rather than wrapping it.
   {% include 'campaigns/partials/attribution_return_state.html' %}
   <button type="submit" class="btn btn-primary btn-sm">Confirm selected</button>
 </form>
+
+{% comment %}
+See the events worklist's pager comment above.
+{% endcomment %}
+{% if record_pager %}
+<nav aria-label="Observation records pages" class="mb-4">
+  <ul class="pagination justify-content-center">
+    {% if record_pager.prev_href %}
+    <li class="page-item"><a class="page-link" href="{{ record_pager.prev_href }}">Previous</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ record_pager.number }} of {{ record_pager.num_pages }}</span></li>
+    {% if record_pager.next_href %}
+    <li class="page-item"><a class="page-link" href="{{ record_pager.next_href }}">Next</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Next</span></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
 
 {% else %}
 <div class="text-center text-muted p-4 bg-light mb-4">
