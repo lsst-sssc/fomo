@@ -1,8 +1,8 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "UAT test 2 of Phase 41 (G-41-2): review findings routed 'to Phase 41 triage' have no owning phase; developer: 'I want all of these items to go into Phase 41.1'"
 created: 2026-10-13T17:10:00Z
-updated: 2026-10-13T18:05:00Z
+updated: 2026-10-14T19:46:08Z
 goal: find_root_cause_only
 symptoms_prefilled: true
 ---

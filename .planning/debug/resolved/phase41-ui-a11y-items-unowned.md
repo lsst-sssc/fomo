@@ -1,8 +1,8 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "UAT test 5 of Phase 41 (G-41-5): Phase 40 accessibility items (40-UI-SPEC.md F6, 40-UI-REVIEW.md btn-sm note) were routed to Phase 41 but are not in the Phase 41.1 scope list; developer: 'Include those 2 UI things from Phase 40 in 41.1's scope'"
 created: 2026-10-13T20:30:00Z
-updated: 2026-10-13T21:10:00Z
+updated: 2026-10-14T19:46:08Z
 goal: find_root_cause_only
 symptoms_prefilled: true
 ---
