@@ -27,3 +27,7 @@ In the convergence step, a stale bare container whose url is the run's OWN `run_
 Disposition: fix now → FIX-02, Phase 41.1
 Reason: Correctness bug hit live (D-04: run 1, event 418): re-classifying a run from container to per-night leaves the reconciler's own RUN:{pk} container on the calendar, and the attribution queue re-offers it at HIGH band.
 Decided: 2026-10-12 (Phase 41 triage)
+
+## Closed (2026-10-14, Phase 41.1 FIX-02)
+
+Closed: fixed in Phase 41.1 (FIX-02). The reconciler now deletes a re-classified run's own unconfirmed RUN:{pk} container (counted in legacy_deleted, detached stays 0, the attribution queue no longer offers it), keeps a staff-confirmed one (detach_declined) and leaves one attributed to another run alone (blocked), in the real and dry-run paths; round-trip test, command wording, notebook and runbook updated. (f5f73a0, 990cd02, 6355d97)
