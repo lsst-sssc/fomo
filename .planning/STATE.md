@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
-status: executing
-stopped_at: Completed 41.1-13-PLAN.md
-last_updated: "2026-10-14T18:21:21.707Z"
+status: verifying
+stopped_at: Completed 41.1-14-PLAN.md
+last_updated: "2026-10-14T19:29:43.043Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 88152f964a8523e6f860993cbefe61595e759711
+state_head: 6ae775d0ee3f51ea2311058ad3456086981ffd43
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 56
-  completed_plans: 55
-  percent: 98
+  completed_plans: 56
+  percent: 100
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 Phase: 41.1 (Triage Fixes) — EXECUTING
 Plan: 14 of 14
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([██████████] 100% overall)
 
 ## Performance Metrics
 
@@ -96,6 +96,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P11 | 17min | 3 tasks | 11 files |
 | Phase 41.1 P12 | 18min | 3 tasks | 9 files |
 | Phase 41.1 P13 | 17min | 3 tasks | 11 files |
+| Phase 41.1 P14 | 63min | 3 tasks | 2 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -196,6 +197,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: FIX-10: rollup['unused_by_proposal'] drives one line per proposal code above the campaign table; a rendered run drops its [U] when its code has a line and it has no allocation events of its own; TALLY_CACHE_KEY_VERSION stays v3 (the list is live, cached as [])
 - [Phase 41.1]: 41.1-13 FIX-09: the gap window starts at the form's start date (default today, any date); clamp_date_range(start, requested_end) anchors the 90-day default, 180-day cap and floor on it; the page shows Window analysed: YYYY-MM-DD to YYYY-MM-DD
 - [Phase 41.1]: 41.1-13: campaign_lifecycle_demo.ipynb's new Phase 41.1 page reads use a private LocMemCache; the scratch notebooks' shared /tmp file cache is deferred (deferred-items.md)
+- [Phase 41.1]: 41.1-14: the developer approved the one real tick (run-tick, 2026-10-14T19:16:34Z); A2, the placed-[S] token and A7 stand as accepted defaults
+- [Phase 41.1]: 41.1-14: the developer wants the attribution site tier for LSC/CPT/ELP/TFN/OGG tokens fixed inside Phase 41.1 by a gap-closure plan after phase verification (evidence in 41.1-ROLLOUT.md site_tier_evidence); no code changed in 41.1-14
 
 ### Pending Todos
 
@@ -271,8 +274,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T18:21:21.632Z
-**Stopped at:** Completed 41.1-13-PLAN.md
+**Last session:** 2026-10-14T19:29:38.118Z
+**Stopped at:** Completed 41.1-14-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
