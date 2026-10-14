@@ -552,7 +552,8 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
     `legacy_deleted`), keeps one a staff member confirmed (`detach_declined`), and leaves one
     attributed to a different run alone (`blocked`) -- detaching it only moved a container
     that marks nothing into the attribution queue, where it was re-offered to the same run at
-    HIGH band (run 1, event 418, live)."""
+    HIGH band (run 1, event 418, live). See `TestStaleOwnContainerOutcomes`, below, for the
+    kept, left-alone, boundary and exactly-one-counter cases."""
 
     def test_second_reconcile_deletes_the_superseded_allocation_night_and_restore_on_third(self):
         run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 2))
@@ -752,6 +753,172 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
         remade = CalendarEvent.objects.get(url=container_url)
         self.assertEqual(CalendarEventMeta.objects.get(event=remade).run_id, run.pk)
         self.assertFalse(CalendarEvent.objects.filter(url=night_url).exists())
+
+
+class TestStaleOwnContainerOutcomes(CampaignReconcilerTestBase):
+    """FIX-02 (Phase 41.1): every outcome for a run's own stale bare `RUN:{pk}` container after
+    the run is re-classified from the whole-window container back to per-night nights.
+
+    Unconfirmed and unattributed shapes are deleted (`legacy_deleted`), a staff-confirmed one
+    is kept (`detach_declined`), one a staff member attributed to a different run is left
+    alone (`blocked`), each container lands in exactly one of those three counters, the dry
+    run reports the same three numbers, and nothing outside the run's own `RUN:{pk}` url is
+    touched by this rule."""
+
+    NIGHT = date(2026, 8, 1)
+
+    def _reclassified_run(self, telescope_instrument: str = 'FTN/MuSCAT3') -> tuple[CampaignRun, CalendarEvent]:
+        """A class-wide container run reconciled once, then re-classified to per-night nights
+        by clearing `telescope_class`; its `RUN:{pk}` container is now stale. Pass a distinct
+        `telescope_instrument` to build more than one in a test (one run per campaign,
+        telescope/instrument and window)."""
+        run = self._make_run(
+            telescope_class=CampaignRun.TelescopeClass.ONE_M0,
+            telescope_instrument=telescope_instrument,
+            window_start=self.NIGHT,
+            window_end=self.NIGHT,
+        )
+        reconcile_run(run)
+        container_event = CalendarEvent.objects.get(url=f'RUN:{run.pk}')
+        run.telescope_class = ''
+        run.save(update_fields=['telescope_class'])
+        return run, container_event
+
+    def _counted_outcome(self, result) -> tuple[int, int, int]:
+        return result.legacy_deleted, result.detach_declined, result.blocked
+
+    def test_container_with_no_companion_row_is_deleted(self):
+        run, container_event = self._reclassified_run()
+        CalendarEventMeta.objects.filter(event=container_event).delete()
+
+        result = reconcile_run(run)
+
+        self.assertEqual(self._counted_outcome(result), (1, 0, 0))
+        self.assertEqual(result.detached, 0)
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_event.pk).exists())
+
+    def test_container_whose_companion_row_has_no_run_is_deleted(self):
+        run, container_event = self._reclassified_run()
+        CalendarEventMeta.objects.filter(event=container_event).update(run=None)
+
+        result = reconcile_run(run)
+
+        self.assertEqual(self._counted_outcome(result), (1, 0, 0))
+        self.assertEqual(result.detached, 0)
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_event.pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=container_event.pk).exists())
+
+    def test_confirmed_container_is_kept_and_declined_on_every_reconcile(self):
+        run, container_event = self._reclassified_run()
+        staffer = User.objects.create(username='fix02-confirmer')
+        CalendarEventMeta.objects.filter(event=container_event).update(
+            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)
+        )
+
+        for _sweep in range(3):
+            result = reconcile_run(run)
+
+            self.assertEqual(self._counted_outcome(result), (0, 1, 0))
+            self.assertEqual(result.detached, 0)
+            meta = CalendarEventMeta.objects.get(event=container_event)
+            self.assertEqual(meta.run_id, run.pk)
+            self.assertEqual(meta.confirmed_by_id, staffer.pk)
+
+    def test_unattributed_container_carrying_a_stray_confirmation_is_declined(self):
+        """A companion row with `run` unset but `confirmed_by` set (only reachable by a direct
+        admin edit) is still a human stamp: kept and declined, never deleted."""
+        run, container_event = self._reclassified_run()
+        staffer = User.objects.create(username='fix02-stray-confirmer')
+        CalendarEventMeta.objects.filter(event=container_event).update(
+            run=None, confirmed_by=staffer, confirmed_at=datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)
+        )
+
+        result = reconcile_run(run)
+
+        self.assertEqual(self._counted_outcome(result), (0, 1, 0))
+        self.assertTrue(CalendarEvent.objects.filter(pk=container_event.pk).exists())
+
+    def test_container_attributed_to_a_different_run_is_left_alone_and_blocked(self):
+        run, container_event = self._reclassified_run()
+        other_run = self._make_run(telescope_instrument='Other Telescope/Instrument')
+        CalendarEventMeta.objects.filter(event=container_event).update(run=other_run)
+        title_before = container_event.title
+
+        for _sweep in range(2):
+            result = reconcile_run(run)
+
+            self.assertEqual(self._counted_outcome(result), (0, 0, 1))
+            self.assertEqual(result.detached, 0)
+            container_event.refresh_from_db()
+            self.assertEqual(container_event.url, f'RUN:{run.pk}')
+            self.assertEqual(container_event.title, title_before)
+            self.assertEqual(CalendarEventMeta.objects.get(event=container_event).run_id, other_run.pk)
+
+    def test_each_stale_container_lands_in_exactly_one_counter_and_dry_run_agrees(self):
+        """Precision and dry-run parity: for the deleted, kept and left-alone cases the
+        container adds exactly one to `legacy_deleted + detach_declined + blocked`, and the dry
+        run reports the same three numbers as the real run while writing nothing."""
+        staffer = User.objects.create(username='fix02-precision-confirmer')
+        other_run = self._make_run(telescope_instrument='Other Telescope/Instrument')
+        cases = {
+            'own unconfirmed': ({}, (1, 0, 0)),
+            'confirmed': (
+                {'confirmed_by': staffer, 'confirmed_at': datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)},
+                (0, 1, 0),
+            ),
+            'other run': ({'run': other_run}, (0, 0, 1)),
+        }
+        for label, (meta_update, expected) in cases.items():
+            with self.subTest(label):
+                run, container_event = self._reclassified_run(telescope_instrument=f'FTN/MuSCAT3 {label}')
+                if meta_update:
+                    CalendarEventMeta.objects.filter(event=container_event).update(**meta_update)
+                event_count_before = CalendarEvent.objects.count()
+
+                preview = reconcile_run(run, dry_run=True)
+
+                self.assertEqual(CalendarEvent.objects.count(), event_count_before)
+                self.assertTrue(CalendarEvent.objects.filter(pk=container_event.pk).exists())
+
+                result = reconcile_run(run)
+
+                self.assertEqual(self._counted_outcome(result), expected)
+                self.assertEqual(sum(self._counted_outcome(result)), 1)
+                self.assertEqual(self._counted_outcome(preview), self._counted_outcome(result))
+
+    def test_rule_never_deletes_anything_outside_the_runs_own_container_url(self):
+        """Boundary: only the event whose url equals `run_container_url(run)` is in scope. Another
+        run's `RUN:{pk}` container, an `ALLOC:` night and a per-night `RUN:{pk}:{date}` event of
+        another run all survive, and the re-classified run's own fresh `ALLOC:` night is kept."""
+        run, container_event = self._reclassified_run()
+        other_container_run = self._make_run(
+            telescope_class=CampaignRun.TelescopeClass.TWO_M0,
+            telescope_instrument='FTS/Spectral',
+            window_start=self.NIGHT,
+            window_end=self.NIGHT,
+        )
+        other_night_run = self._make_run(
+            telescope_instrument='Other Telescope/Instrument', window_start=self.NIGHT, window_end=self.NIGHT
+        )
+        reconcile_run(other_container_run)
+        reconcile_run(other_night_run)
+        other_container = CalendarEvent.objects.get(url=f'RUN:{other_container_run.pk}')
+        other_alloc_night = CalendarEvent.objects.get(url=f'ALLOC:{other_night_run.pk}:{self.NIGHT.isoformat()}')
+        other_dated = CalendarEvent.objects.create(
+            title='Another run per-night artifact',
+            url=f'RUN:{other_night_run.pk}:{self.NIGHT.isoformat()}',
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+        )
+        CalendarEventMeta.objects.create(event=other_dated, run=other_night_run)
+        survivors = [other_container.pk, other_alloc_night.pk, other_dated.pk]
+
+        result = reconcile_run(run)
+
+        self.assertEqual(result.legacy_deleted, 1)
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_event.pk).exists())
+        self.assertEqual(CalendarEvent.objects.filter(pk__in=survivors).count(), 3)
+        self.assertTrue(CalendarEvent.objects.filter(url=f'ALLOC:{run.pk}:{self.NIGHT.isoformat()}').exists())
 
 
 class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):

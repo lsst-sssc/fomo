@@ -343,7 +343,8 @@ class TestRealDataShapeScenario(ReconcileCampaignRunsTestBase):
 
 class TestSummaryCounters(ReconcileCampaignRunsTestBase):
     """WR-01/WR-03 (33-REVIEW.md) plus D-05/D-07/D-16 (Phase 35): the sweep surfaces
-    `detached` (a `RUN:`-namespace event released to the attribution queue) and the two
+    `detached` (a `RUN:`-namespace event released to the attribution queue -- always 0 since
+    FIX-02, Phase 41.1, which deletes a run's own stale container instead) and the two
     counters 35-01 added, `retired` and `rekeyed`, in both the real-run and dry-run summary
     lines.
 
@@ -428,12 +429,45 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         call_command('reconcile_campaign_runs', stdout=out, stderr=err)
 
         self.assertIn(f'Run pk={run.pk}', out.getvalue())
-        self.assertIn('leftover per-night event(s) deleted', out.getvalue())
+        self.assertIn('leftover calendar event(s) deleted', out.getvalue())
         summary = _parse_summary(out.getvalue())
         self.assertEqual(summary['legacy_deleted'], 1)
         self.assertEqual(summary['detached'], 0)
         self.assertFalse(CalendarEvent.objects.filter(pk=legacy_pk).exists())
         self.assertFalse(CalendarEventMeta.objects.filter(event_id=legacy_pk).exists())
+
+    def test_real_sweep_reports_a_deleted_own_container_without_calling_it_per_night(self):
+        """FIX-02 (Phase 41.1): a reconciled container run whose `telescope_class` is cleared
+        loses its own `RUN:{pk}` container on the next sweep. The per-run `legacy_deleted` line
+        must be true for that container too, so it no longer says every deleted entry was
+        per-night, and nothing is reported as released into the attribution queue."""
+        night = date(2026, 8, 1)
+        run = self._make_run(window_start=night, window_end=night, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        call_command('reconcile_campaign_runs', stdout=StringIO())
+        container_pk = CalendarEvent.objects.get(url=f'RUN:{run.pk}').pk
+        run.telescope_class = ''
+        run.save(update_fields=['telescope_class'])
+
+        dry_out = StringIO()
+        call_command('reconcile_campaign_runs', '--dry-run', stdout=dry_out, stderr=StringIO())
+        self.assertEqual(_parse_summary(dry_out.getvalue())['would_delete_legacy'], 1)
+        self.assertTrue(CalendarEvent.objects.filter(pk=container_pk).exists())
+
+        out = StringIO()
+        err = StringIO()
+        call_command('reconcile_campaign_runs', stdout=out, stderr=err)
+
+        lines = [line for line in out.getvalue().splitlines() if line.startswith(f'Run pk={run.pk}: 1 leftover')]
+        self.assertEqual(len(lines), 1, out.getvalue())
+        self.assertIn('leftover calendar event(s) deleted', lines[0])
+        self.assertIn('whole-window entry', lines[0])
+        self.assertNotIn('per-night', lines[0])
+        self.assertNotIn('released back into the attribution queue', err.getvalue())
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['legacy_deleted'], 1)
+        self.assertEqual(summary['detached'], 0)
+        self.assertEqual(summary['detach_declined'], 0)
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_pk).exists())
 
     def test_dry_run_previews_the_would_delete_legacy_count_and_writes_nothing(self):
         """Test 6 (Task 1): the dry-run and real summary lines both name `legacy_deleted`
@@ -538,7 +572,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         call_command('reconcile_campaign_runs', '--dry-run', stdout=out)
 
         output = out.getvalue()
-        self.assertIn(f'Run pk={run.pk}: 1 leftover per-night event(s) would be deleted', output)
+        self.assertIn(f'Run pk={run.pk}: 1 leftover calendar event(s) would be deleted', output)
         self.assertNotIn('event(s) deleted --', output)
 
     def test_real_sweep_reports_declined_for_a_human_confirmed_superseded_row(self):
@@ -637,7 +671,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         self.assertEqual(summary['legacy_deleted'], 0)
         self.assertNotIn('night(s) retired', out.getvalue())
         self.assertNotIn('event(s) detached', err.getvalue())
-        self.assertNotIn('leftover per-night event(s) deleted', out.getvalue())
+        self.assertNotIn('leftover calendar event(s) deleted', out.getvalue())
 
     def test_retired_and_legacy_deleted_are_both_reported_in_the_same_sweep(self):
         """The realistic mixed sweep this phase's summary line exists to surface: one

@@ -92,20 +92,20 @@ class ReconcileResult(NamedTuple):
     """Classical nights left untouched because a non-``RUN:`` event is already attributed
     to this run for that night (D-01, ANNOT-01) -- the reconciler wrote nothing for them."""
     detached: int = 0
-    """Companion rows the sweep actually released during the stale/superseded detach step
-    (CR-03, 33-REVIEW.md WR-03). By construction (Task 1, 33-10) a released row never had
-    ``confirmed_by`` set -- a human-confirmed attribution is never counted here, see
-    ``detach_declined`` instead. Includes both a re-classified run's old-family events
-    (29-REVIEW.md CR-01) and a classical night that became attributed through a non-``RUN:``
-    event after this reconciler had already minted its own event for it: that superseded
-    event is detached, never deleted, back into Phase 28's attribution queue."""
+    """Companion rows the sweep released back into Phase 28's attribution queue. Always 0
+    since FIX-02 (Phase 41.1): the last detach -- a re-classified run's own stale ``RUN:{pk}``
+    container -- is now deleted and counted under ``legacy_deleted``, because detaching it only
+    moved an entry that marks nothing into the staff worklist, where the same run was offered it
+    again at HIGH band (run 1, event 418, live). Kept in this result and in the reconcile
+    command's summary line so anything that reads the field keeps working."""
     detach_declined: int = 0
-    """Superseded or stale companion rows -- and, since Phase 35 plan 35-23, an allocation
-    night's own retirement -- the sweep deliberately did NOT release/delete because
+    """Stale companion rows -- a re-classified run's own ``RUN:{pk}`` container (FIX-02, Phase
+    41.1), a leftover ``RUN:{pk}:{date}`` or ``ALLOC:`` night, and, since Phase 35 plan 35-23,
+    an allocation night's own retirement -- the sweep deliberately did NOT delete because
     ``confirmed_by`` is set (UAT decision, 2026-09-09 ``## Decisions``: option B -- a human
-    decision outranks an automated sweep). Exists so an operator is told a release was
-    declined rather than left to infer it from an unchanged ``detached`` -- silence and
-    'nothing to release' are otherwise indistinguishable. A re-mint the sweep declined to
+    decision outranks an automated sweep). Exists so an operator is told a delete was
+    declined rather than left to infer it from an unchanged ``legacy_deleted`` -- silence and
+    'nothing to delete' are otherwise indistinguishable. A re-mint the sweep declined to
     perform is a SEPARATE cause and is counted under ``remint_declined`` instead (35-23,
     WR-06/CR-04) -- one counter carrying both meanings made both printed messages false for
     one of them, so the two are kept apart."""
@@ -125,15 +125,21 @@ class ReconcileResult(NamedTuple):
     """Legacy ``RUN:{pk}:{night}`` events re-keyed in place into the ``ALLOC:`` namespace,
     keeping their primary key, start_time and end_time (D-16, Phase 35)."""
     legacy_deleted: int = 0
-    """Date-bearing ``RUN:{pk}:{date}`` events left over from the retired per-night key
-    family, belonging to a run that now dispatches to the whole-window container, deleted
-    as one-time cutover churn (D-16, Phase 35 Task 1). Deliberately a DELETE, not a
-    DETACH: the whole per-night form of this module's own ``RUN:`` namespace retires in
-    this phase, so every one of its events is either re-keyed by the allocation projector
-    (a per-night-dispatched run's own takeover, counted under ``rekeyed``) or removed here
-    -- there is no third outcome that leaves the calendar coherent. The
-    detach-never-delete rule (CR-01) continues to govern the bare ``RUN:{pk}`` container
-    key, still counted under ``detached``/``detach_declined``."""
+    """``CalendarEvent`` rows of this run's own namespace deleted because the run no longer uses
+    the calendar form they belong to -- one per deleted event, from three origins:
+
+    - a run's own ``RUN:{pk}`` whole-window container after the run went back to one entry per
+      night (FIX-02, Phase 41.1);
+    - a ``RUN:{pk}:{date}`` night of the retired per-night key family, left on a run that now
+      dispatches to the whole-window container (D-16, Phase 35 Task 1);
+    - an ``ALLOC:{pk}:{night}`` night left on a run re-classified into the whole-window
+      container (CR-02, 35-REVIEW.md).
+
+    Deliberately a DELETE, not a DETACH: none of these entries marks anything that will happen,
+    and detaching only moves it into the attribution queue. A staff-confirmed entry is kept
+    (``detach_declined``) and one a staff member attributed to a different run is left alone
+    (counted in ``blocked`` for the two ``RUN:`` origins), so each stale ``RUN:`` entry lands in
+    exactly one of the three counters."""
     skipped_reason: str | None = None
 
 

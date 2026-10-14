@@ -103,11 +103,15 @@ class Command(BaseCommand):
                     f'Run pk={run.pk}: {result.rekeyed} legacy RUN:-keyed night(s) {verb} into ALLOC: in place'
                 )
             if result.legacy_deleted:
+                # FIX-02 (Phase 41.1): this counter now covers a run's own whole-window container
+                # after the run went back to one entry per night, as well as nightly entries
+                # left behind when a run moved to a single whole-window entry -- so the line
+                # names the change in either direction rather than claiming one of them.
                 verb = 'would be deleted' if dry_run else 'deleted'
                 self.stdout.write(
-                    f'Run pk={run.pk}: {result.legacy_deleted} leftover per-night event(s) {verb} -- these were '
-                    'left over from the retired per-night key form, and this run now keeps a single '
-                    'whole-window entry'
+                    f'Run pk={run.pk}: {result.legacy_deleted} leftover calendar event(s) {verb} -- left over '
+                    'from a calendar form this run no longer uses (it changed between one entry per night '
+                    'and a single whole-window entry)'
                 )
             if result.blocked:
                 self.stderr.write(f'Run pk={run.pk}: {result.blocked} event(s) blocked -- owned by someone else')
@@ -116,10 +120,12 @@ class Command(BaseCommand):
                 # comes from another writer attributed to this run -- not a failure.
                 self.stdout.write(f'Run pk={run.pk}: {result.skipped_nights} night(s) skipped -- covered elsewhere')
             if result.detached:
-                # WR-10: name both causes this counter counts -- a night superseded by
+                # WR-10: name both causes this counter counted -- a night superseded by
                 # another attributed entry, or events left over from a key family this run
-                # no longer belongs to. After 33-10 Task 1 a released row never carried a
-                # human confirmation, so this no longer claims a stamp was cleared.
+                # no longer belongs to. Since FIX-02 (Phase 41.1) reconcile_run() never
+                # detaches (a run's own stale container is deleted and counted in
+                # legacy_deleted), so this line no longer prints; it stays so the summary keeps
+                # its `detached` field for anything that parses it.
                 self.stderr.write(
                     f'Run pk={run.pk}: {result.detached} event(s) released back into the attribution queue -- '
                     'superseded by another attributed entry, or left over from a key family this run no longer '
