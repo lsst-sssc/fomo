@@ -8,11 +8,12 @@ at all).
 
 from datetime import date
 
+from crispy_forms.utils import render_crispy_form
 from django import forms
 from django.test import TestCase
 from tom_targets.models import TargetList
 
-from solsys_code.campaign_forms import CampaignRunSubmissionForm
+from solsys_code.campaign_forms import CampaignGapAnalysisForm, CampaignRunSubmissionForm
 
 CONTACT_PERSON = 'Jane Coordinator'
 CONTACT_EMAIL = 'jane@example.org'
@@ -182,3 +183,54 @@ class CampaignRunSubmissionFormObsDateWindowTest(TestCase):
         form = CampaignRunSubmissionForm(data=self._minimal_data(obs_date='2027-05-11 -- 2027-04-20'))
         self.assertFalse(form.is_valid())
         self.assertIn('obs_date', form.errors)
+
+
+class CampaignGapAnalysisFormStartDateTest(TestCase):
+    """FIX-09 (D-09, 41.1-UI-SPEC.md Surface 3): the gap analysis start-date field."""
+
+    START_HELP = 'YYYY-MM-DD. Defaults to today. A past date analyses a window that has already happened.'
+    END_HELP = 'YYYY-MM-DD. Defaults to 90 days after the start date; at most 180 days after it.'
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.campaign = TargetList.objects.create(name='Didymos')
+
+    def test_unbound_form_prefills_start_with_today_per_request(self):
+        """The initial is the `date.today` callable (evaluated per request, not at import)."""
+        form = CampaignGapAnalysisForm(campaign=self.campaign)
+        field = form.fields['start_date']
+        # `datetime.date` is a C type whose `today` cannot be patched, so pin the callable itself:
+        # holding the callable (not a date) is what makes every request see its own today.
+        # (A bound built-in method is a fresh object on each access, so compare with ==, not `is`.)
+        self.assertTrue(callable(field.initial))
+        self.assertEqual(field.initial, date.today)
+        self.assertEqual(form.get_initial_for_field(field, 'start_date'), date.today())
+
+    def test_start_date_is_optional_and_accepts_past_and_future_dates(self):
+        for value in ('', '2026-07-01', '2030-01-01'):
+            with self.subTest(value=value):
+                form = CampaignGapAnalysisForm(data={'start_date': value}, campaign=None)
+                form.is_valid()
+                self.assertNotIn('start_date', form.errors)
+
+    def test_invalid_start_date_gives_the_standard_error(self):
+        form = CampaignGapAnalysisForm(data={'start_date': 'not-a-date'}, campaign=None)
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors['start_date'], ['Enter a valid date.'])
+
+    def test_labels_and_help_texts(self):
+        form = CampaignGapAnalysisForm(campaign=self.campaign)
+        self.assertEqual(form.fields['start_date'].label, 'Start date (optional)')
+        self.assertEqual(form.fields['start_date'].help_text, self.START_HELP)
+        self.assertEqual(form.fields['end_date'].label, 'End date (optional)')
+        self.assertEqual(form.fields['end_date'].help_text, self.END_HELP)
+        self.assertFalse(form.fields['start_date'].required)
+
+    def test_rendered_form_lists_target_site_start_end_in_order_with_help_texts(self):
+        html = render_crispy_form(CampaignGapAnalysisForm(campaign=self.campaign))
+        positions = [html.index(f'id="id_{name}"') for name in ('target', 'site', 'start_date', 'end_date')]
+        self.assertEqual(positions, sorted(positions))
+        self.assertLess(positions[-1], html.index('Update Results'))
+        self.assertIn(self.START_HELP, html)
+        self.assertIn(self.END_HELP, html)
+        self.assertIn(f'value="{date.today().isoformat()}"', html)

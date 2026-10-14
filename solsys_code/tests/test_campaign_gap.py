@@ -40,7 +40,11 @@ from solsys_code.models import CampaignRun
 from solsys_code.observation_projector import receiver_on_record_save
 from solsys_code.solsys_code_observatory.models import Observatory
 
-TEST_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+# 39.1 IN-04: a LOCATION of its own, so this module's locmem cache is never the same store as
+# another test module's (locmem caches with the same LOCATION share one dict in a process).
+TEST_CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'campaign-gap-tests'}
+}
 
 
 class TestClampDateRange(TestCase):
@@ -67,6 +71,25 @@ class TestClampDateRange(TestCase):
     def test_past_start_anchors_the_default_window(self):
         """FIX-09 (D-09): the window starts at the requested start, which may be in the past."""
         self.assertEqual(clamp_date_range(date(2026, 7, 1), None), (date(2026, 7, 1), date(2026, 9, 29)))
+
+    def test_future_start_defaults_to_90_days_after_it(self):
+        """FIX-09: a future start gets the same 90-day default, counted from that start."""
+        start = date(2027, 3, 1)
+        self.assertEqual(clamp_date_range(start, None), (start, start + timedelta(days=DEFAULT_WINDOW_DAYS)))
+
+    def test_any_start_caps_the_end_at_180_days_after_it(self):
+        """FIX-09 / T-41.1-36: no start date widens the window beyond 180 days."""
+        for start in (date(2026, 7, 1), date(2027, 3, 1), date(2020, 1, 1)):
+            with self.subTest(start=start):
+                self.assertEqual(
+                    clamp_date_range(start, start + timedelta(days=500)),
+                    (start, start + timedelta(days=MAX_WINDOW_DAYS)),
+                )
+
+    def test_end_before_start_is_floored_at_start(self):
+        """FIX-09 (WR-02 kept): an end before the start is floored at the start."""
+        start = date(2026, 7, 10)
+        self.assertEqual(clamp_date_range(start, date(2026, 7, 1)), (start, start))
 
 
 class TestBuildGapCacheKey(TestCase):
@@ -851,6 +874,75 @@ class TestGapAnalysisView(TestCase):
         self.assertEqual((called_args[3], called_args[4]), (date(2026, 7, 1), date(2026, 7, 31)))
         self.assertContains(response, 'Window analysed: 2026-07-01 to 2026-07-31')
         self.assertContains(response, 'Last computed: sentinel UTC')
+
+    def _get_with_fixed_result(self, params, result=None):
+        """GET the single-target campaign's gap page with the computation mocked out."""
+        gap_url = reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk})
+        fixed_result = result or {'gap_dates': [], 'claimed_dates': [], 'computed_at': 'sentinel'}
+        with mock.patch('solsys_code.campaign_views.get_or_compute_gap', return_value=fixed_result) as mocked_gap:
+            response = self.client.get(gap_url, params)
+        return response, mocked_gap
+
+    def test_bound_get_without_start_date_starts_today(self):
+        """FIX-09 (UI E3 empty): an old bookmark with no start_date is analysed from today."""
+        response, _ = self._get_with_fixed_result({'site': self.site.pk})
+
+        self.assertEqual(response.status_code, 200)
+        today = date.today()
+        self.assertEqual(response.context['start'], today)
+        self.assertEqual(response.context['end'], today + timedelta(days=DEFAULT_WINDOW_DAYS))
+
+    def test_invalid_start_date_is_a_400_with_the_field_error_and_kept_values(self):
+        """FIX-09 (UI E3 error): bad date text gives the standard field error, HTTP 400, other values kept."""
+        response, mocked_gap = self._get_with_fixed_result(
+            {'site': self.site.pk, 'start_date': 'not-a-date', 'end_date': '2026-07-31'}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        mocked_gap.assert_not_called()
+        self.assertEqual(response.context['form'].errors['start_date'], ['Enter a valid date.'])
+        self.assertContains(response, 'Enter a valid date.', status_code=400)
+        self.assertContains(response, 'value="2026-07-31"', status_code=400)
+        self.assertContains(response, 'value="not-a-date"', status_code=400)
+
+    def test_end_before_start_is_floored_and_named(self):
+        """FIX-09 (UI E3 error): an end before the start is floored at the start, and the page says so."""
+        response, _ = self._get_with_fixed_result(
+            {'site': self.site.pk, 'start_date': '2026-07-10', 'end_date': '2026-07-01'}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.context['start'], response.context['end']), (date(2026, 7, 10), date(2026, 7, 10)))
+        self.assertContains(response, 'Window analysed: 2026-07-10 to 2026-07-10')
+
+    def test_end_beyond_180_days_is_capped_and_named(self):
+        """FIX-09 (UI E3 partial): an end beyond start + 180 days is capped there."""
+        response, _ = self._get_with_fixed_result(
+            {'site': self.site.pk, 'start_date': '2026-07-01', 'end_date': '2027-07-01'}
+        )
+
+        self.assertEqual(response.context['end'], date(2026, 7, 1) + timedelta(days=MAX_WINDOW_DAYS))
+        self.assertContains(response, 'Window analysed: 2026-07-01 to 2026-12-28')
+
+    def test_omitted_end_defaults_to_90_days_after_a_past_start(self):
+        """FIX-09 (UI E3 partial): an omitted end defaults to start + 90 days."""
+        response, _ = self._get_with_fixed_result({'site': self.site.pk, 'start_date': '2026-07-01'})
+
+        self.assertEqual(response.context['end'], date(2026, 9, 29))
+
+    def test_window_with_no_gaps_keeps_the_no_gaps_panel(self):
+        """FIX-09 (UI E3 zero-one-many): the existing No gaps found panel is unchanged."""
+        response, _ = self._get_with_fixed_result({'site': self.site.pk, 'start_date': '2026-07-01'})
+
+        self.assertContains(response, 'No gaps found')
+        self.assertContains(response, 'Try widening the date range (up to 180 days)')
+
+    def test_loading_footnote_is_unchanged(self):
+        """FIX-09 (UI E3 loading): the existing footnote stays; no new loading indicator."""
+        gap_url = reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk})
+        response = self.client.get(gap_url)
+
+        self.assertContains(response, 'Computing observable nights can take up to a minute for a full 180-day window.')
 
     def test_pending_narrowing_alert_shown_for_unnarrowed_space_run(self):
         """D-09: an un-narrowed space-mission run's page shows the distinct

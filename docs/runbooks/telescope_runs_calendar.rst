@@ -3118,11 +3118,23 @@ calendar? The button is disabled, with explanatory text in its place, when
 the campaign has no targets at all, or none of its runs has a resolved
 site -- there is nothing to compute observability against either way.
 
-The page computes over a requested date range: 90 days by default, capped
-at 180 days even if a caller asks for more. The result is cached for one
-hour (``GAP_CACHE_TTL_SECONDS`` in ``solsys_code/campaign_gap.py``); "Last
-computed" on the page names when that cached result was actually
-produced, not the time of the current page load.
+The page computes over a date range that begins on the chosen start date:
+the **Start date** field is pre-filled with today, and any past or future
+date is accepted, so a window that has already happened (for example the
+July 2026 Didymos nights) can be analysed after the fact. A link or
+bookmark with no start date starts today. The range runs 90 days from the
+start by default (when **End date** is left empty) and at most 180 days
+from it: a later end date is cut back to start + 180 days, and an end date
+before the start is moved up to the start. Because the end can be
+adjusted this way, the result names the range it actually covered in a
+"Window analysed: <start> to <end>" line. A date the page cannot read
+(anything other than ``YYYY-MM-DD``) is reported as "Enter a valid date."
+under the field, with the other values kept.
+
+The result is cached for one hour (``GAP_CACHE_TTL_SECONDS`` in
+``solsys_code/campaign_gap.py``), separately for each campaign, target,
+site, start and end; "Last computed" on the page names when that cached
+result was actually produced, not the time of the current page load.
 
 **What claims a night** (so it does NOT show up as a gap):
 
