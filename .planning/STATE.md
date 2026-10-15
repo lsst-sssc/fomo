@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes
 status: executing
-stopped_at: Completed 41.1-14-PLAN.md
-last_updated: "2026-10-14T21:22:09.528Z"
+stopped_at: Completed 41.1-15-PLAN.md
+last_updated: "2026-10-15T00:23:39.426Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 7c6ea44babb0ec3e31a8c001ebd1593964ecdeb0
+state_head: 48a69c0bd949989542a618bb006558eef61973f7
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 60
-  completed_plans: 56
-  percent: 93
+  completed_plans: 57
+  percent: 95
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 ## Current Position
 
-Phase: 41.1 (Triage Fixes) — READY TO EXECUTE
-Plan: 14 of 14
+Phase: 41.1 (Triage Fixes) — EXECUTING
+Plan: 16 of 18
 Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 93% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 95% overall)
 
 ## Performance Metrics
 
@@ -97,6 +97,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P12 | 18min | 3 tasks | 9 files |
 | Phase 41.1 P13 | 17min | 3 tasks | 11 files |
 | Phase 41.1 P14 | 63min | 3 tasks | 2 files |
+| Phase 41.1 P15 | 8 min | 3 tasks | 13 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -199,6 +200,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-13: campaign_lifecycle_demo.ipynb's new Phase 41.1 page reads use a private LocMemCache; the scratch notebooks' shared /tmp file cache is deferred (deferred-items.md)
 - [Phase 41.1]: 41.1-14: the developer approved the one real tick (run-tick, 2026-10-14T19:16:34Z); A2, the placed-[S] token and A7 stand as accepted defaults
 - [Phase 41.1]: 41.1-14: the developer wants the attribution site tier for LSC/CPT/ELP/TFN/OGG tokens fixed inside Phase 41.1 by a gap-closure plan after phase verification (evidence in 41.1-ROLLOUT.md site_tier_evidence); no code changed in 41.1-14
+- [Phase 41.1]: GC-01: no throttle on the gap view; the 5-year start-date bound answers WR-02 (developer decision 2026-10-14)
+- [Phase 41.1]: Table page, size and sort values go through one shared sanitiser (sanitised_table_query) before every RequestConfig (GC-03)
 
 ### Pending Todos
 
@@ -274,8 +277,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-14T19:29:38.118Z
-**Stopped at:** Completed 41.1-14-PLAN.md
+**Last session:** 2026-10-15T00:23:33.887Z
+**Stopped at:** Completed 41.1-15-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

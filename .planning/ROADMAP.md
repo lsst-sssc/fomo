@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 18 plans: 14 executed, plus 4 gap-closure plans (41.1-15..18) from 41.1-VERIFICATION.md (sequential: nearly every plan edits the operator runbook)
+**Plans**: 15/18 plans executed: 14 executed, plus 4 gap-closure plans (41.1-15..18) from 41.1-VERIFICATION.md (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -528,7 +528,7 @@ Plans:
 - [x] 41.1-14-PLAN.md — Supervised rollout (D-02): backup, migrate, dry-run counts, blocking approval, one real tick, cron restored
 
 **Wave 15** *(gap closure, blocked on Wave 14 completion)*
-- [ ] 41.1-15-PLAN.md — Gap closure (gaps 2 and 3): start date within 5 years of today and an overflow-safe clamp, no throttle (GC-01: CR-01, WR-02); the shared run link's row highlight on the cells under Bootstrap 5.3 with a darker link (WR-04); staff table page, size and sort sanitised (GC-03: WR-01) (FIX-09, FIX-13)
+- [x] 41.1-15-PLAN.md — Gap closure (gaps 2 and 3): start date within 5 years of today and an overflow-safe clamp, no throttle (GC-01: CR-01, WR-02); the shared run link's row highlight on the cells under Bootstrap 5.3 with a darker link (WR-04); staff table page, size and sort sanitised (GC-03: WR-01) (FIX-09, FIX-13)
 
 **Wave 16** *(gap closure, blocked on Wave 15 completion)*
 - [ ] 41.1-16-PLAN.md — Gap closure: a staff-confirmed event of a cancelled-unplaced request is kept and re-marked [C] (GC-02: WR-03); projector notebook re-executed (FIX-14)
@@ -613,7 +613,7 @@ Plans:
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
-| 41.1. Triage Fixes (INSERTED) | v2.5 | 14/14 | In Progress | - |
+| 41.1. Triage Fixes (INSERTED) | v2.5 | 15/18 | In Progress | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
