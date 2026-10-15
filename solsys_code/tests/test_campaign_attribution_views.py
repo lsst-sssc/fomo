@@ -635,7 +635,8 @@ class TestBulkConfirmGate(AttributionViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
         self.assertIn(
-            'This candidate was already confirmed or dismissed by someone else.', self._message_strings(response)
+            'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.',
+            self._message_strings(response),
         )
 
         single_response = self.client.post(
@@ -665,7 +666,8 @@ class TestBulkConfirmGate(AttributionViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
         self.assertIn(
-            'This candidate was already confirmed or dismissed by someone else.', self._message_strings(response)
+            'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.',
+            self._message_strings(response),
         )
 
     def test_several_sole_high_candidates_across_different_runs_all_confirm(self):
@@ -2240,7 +2242,7 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
     E10 July run is never eligible. Obscodes come from ``LCO_SITE_CLASS_OBSCODES``."""
 
     INSTRUMENT = '1M0-SCICAM-SINISTRO'
-    REFUSAL = 'This candidate was already confirmed or dismissed by someone else.'
+    GATE_REFUSAL = 'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.'
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -2270,10 +2272,10 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
             site=site,
         )
 
-    def _mm_record(self, observation_id='WR02-VIEW'):
+    def _mm_record(self, observation_id='WR02-VIEW', target=None):
         """A queued LCO record restricted to lsc; bulk_create draws no calendar event for it."""
         record = ObservationRecord(
-            target=self.mm_target,
+            target=self.mm_target if target is None else target,
             user=self.record_owner,
             facility='LCO',
             observation_id=observation_id,
@@ -2297,6 +2299,21 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
             instrument=self.INSTRUMENT,
             target_list=self.mm_campaign,
         )
+
+    def _second_campaign_run(self, name, site):
+        """A second campaign (own target and list) whose only run sits at ``site``; returns (target, run)."""
+        campaign = TargetList.objects.create(name=name)
+        target = NonSiderealTargetFactory.create()
+        campaign.targets.add(target)
+        run = CampaignRun.objects.create(
+            campaign=campaign,
+            telescope_instrument=self.INSTRUMENT,
+            telescope_class='1m0',
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=site,
+        )
+        return target, run
 
     def _page(self):
         response = self.client.get(reverse('campaigns:attribution'))
@@ -2331,7 +2348,7 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         bulk = self._bulk_post('record', record.pk, cpt_run.pk)
         self.assertEqual(bulk.status_code, 302)
         self.assertFalse(self._linked(record, cpt_run))
-        self.assertIn(self.REFUSAL, self._message_strings(bulk))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
 
     def test_a_site_mismatched_sole_high_is_still_confirmable_one_at_a_time(self):
         cpt_run = self._mm_run(self.cpt_site)
@@ -2363,17 +2380,25 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         event_run = self._mm_run(self.observatory)  # E10, listed for ('coj', '2m0')
         event = self._mm_event()
 
+        # IN-01: a group with exactly one matching High candidate, so a True outcome is possible.
+        sole_target, sole_run = self._second_campaign_run('WR-02 sole High campaign', self.lsc_site)
+        sole_record = self._mm_record('WR02-SOLE', target=sole_target)
+
         record_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == record.pk)
+        sole_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == sole_record.pk)
         event_group = next(g for g in event_attribution_backlog() if g.orphan.pk == event.pk)
+        outcomes = []
         for kind, orphan, group, runs in (
             ('record', record, record_group, (lsc_run, cpt_run, event_run)),
             ('event', event, event_group, (lsc_run, cpt_run, event_run)),
+            ('record', sole_record, sole_group, (sole_run,)),
         ):
             for run in runs:
                 with self.subTest(kind=kind, run=run.pk):
-                    self.assertEqual(
-                        _is_sole_high_candidate(kind, orphan.pk, run.pk), group.sole_high_candidate_pk == run.pk
-                    )
+                    outcome = _is_sole_high_candidate(kind, orphan.pk, run.pk)
+                    outcomes.append(outcome)
+                    self.assertEqual(outcome, group.sole_high_candidate_pk == run.pk)
+        self.assertIn(True, outcomes)
 
     def test_a_site_mismatched_sole_high_event_gets_no_checkbox_or_bulk_confirm(self):
         e10_run = self._mm_run(self.observatory)
@@ -2388,7 +2413,7 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         bulk = self._bulk_post('event', event.pk, e10_run.pk)
         self.assertEqual(bulk.status_code, 302)
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
-        self.assertIn(self.REFUSAL, self._message_strings(bulk))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
 
     def test_a_run_moved_to_another_telescope_after_the_render_is_refused_at_post_time(self):
         """Edge FIX-12 concurrency (WR-02): the POST re-scores from the database, nothing is cached."""
@@ -2401,4 +2426,35 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         bulk = self._bulk_post('record', record.pk, lsc_run.pk)
         self.assertEqual(bulk.status_code, 302)
         self.assertFalse(self._linked(record, lsc_run))
-        self.assertIn(self.REFUSAL, self._message_strings(bulk))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_bulk_post_with_a_claimed_and_a_refused_pair_shows_both_messages(self):
+        """IN-03: a gate refusal and a pair no longer offered are told apart in one POST."""
+        refused_run = self._mm_run(self.cpt_site)  # a site-mismatched sole High: offered, refused by the gate
+        refused_record = self._mm_record('WR02-REFUSED')
+        claimed_target, claimed_run = self._second_campaign_run('WR-02 claimed campaign', self.lsc_site)
+        claimed_record = self._mm_record('WR02-CLAIMED', target=claimed_target)
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'record', 'orphan_pk': claimed_record.pk, 'run_pk': claimed_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(self._linked(claimed_record, claimed_run))
+
+        bulk = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {
+                'action': 'confirm_selected',
+                'candidate_ids': [
+                    f'record:{refused_record.pk}:{refused_run.pk}',
+                    f'record:{claimed_record.pk}:{claimed_run.pk}',
+                ],
+            },
+        )
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(refused_record, refused_run))
+        self.assertEqual(CampaignRunObservation.objects.filter(observation_record=claimed_record).count(), 1)
+        messages_shown = self._message_strings(bulk)
+        self.assertIn(self.GATE_REFUSAL, messages_shown)
+        self.assertIn('This candidate was already confirmed or dismissed by someone else.', messages_shown)

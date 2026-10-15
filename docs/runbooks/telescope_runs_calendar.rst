@@ -1132,9 +1132,14 @@ one at a time with its Confirm button. A screen reader announces each
 checkbox by the run's instrument, the run number and the orphan it would
 be confirmed for. The server re-checks all three conditions again when a
 bulk "Confirm selected" submission arrives, never trusting that a checkbox
-was only rendered for an eligible row. A checkbox is therefore a shortcut
-for a decision a human would make unhesitatingly for an unambiguous pair,
-not a bulk guess across ambiguous ones.
+was only rendered for an eligible row. A selected pair that no longer
+passes them -- for example because its run moved to another telescope
+after the page was drawn -- is not confirmed, and you see "Some selected
+candidates are no longer eligible for bulk confirm; confirm them one at a time."
+A pair someone else confirmed or dismissed first still gives "This
+candidate was already confirmed or dismissed by someone else." A checkbox
+is therefore a shortcut for a decision a human would make unhesitatingly
+for an unambiguous pair, not a bulk guess across ambiguous ones.
 
 **What a dismissal means.** Dismissing a candidate records that a
 suggested pair was rejected -- who rejected it, when, and why, from a

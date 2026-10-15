@@ -1056,8 +1056,9 @@ def _sole_high_candidate_pk(candidates: list[AttributionCandidate]) -> int | Non
     overlap (0.40) plus a matching instrument (0.35) reach ``HIGH_BAND_MIN`` with a contradicted
     telescope, so the score cannot keep such a pair out of High; this gate does. The mismatched
     candidate still counts as a High candidate, so a group holding a matching High and a mismatched High
-    still gives no checkbox to either, and it can still be confirmed one at a time. The server-side twin
-    is ``campaign_views._is_sole_high_candidate()``; the two must agree.
+    still gives no checkbox to either, and it can still be confirmed one at a time. The server gate,
+    ``campaign_views._is_sole_high_candidate()``, calls this function on candidates it re-scores at POST
+    time, so the page and the server apply one rule.
 
     Args:
         candidates: the orphan's FULL candidate list (uncapped), already sorted.

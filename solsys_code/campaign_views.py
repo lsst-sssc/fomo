@@ -1585,6 +1585,13 @@ _ATTRIBUTION_KINDS = ('event', 'record')
 # exact string, never re-typed.
 _UNDO_CONFIRMATION_DEFAULT_REASON = 'Undone by staff.'
 
+# IN-03 (round-3 review): the warning for a bulk-confirm pair that is still offered but fails the bulk gate
+# (not High, not the orphan's only High-band candidate, or a site mismatch) -- named once so the view, the
+# tests and the UI contract (41.1-UI-SPEC.md, F9) quote the same string.
+_BULK_CONFIRM_GATE_REFUSAL = (
+    'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.'
+)
+
 
 def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
     """D-09's checkbox gate, re-derived server-side (ASVS V5): True only when ``run_pk`` is
@@ -1592,10 +1599,13 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
     not a site mismatch -- never trusted from the fact that the template only rendered a
     checkbox for a High-band row. Distinct from (and additional to) ``is_offered_candidate()``,
     which only confirms the pair is currently offered at all, not that it is the sole High-band
-    one. The twin of ``campaign_attribution._sole_high_candidate_pk()``; the two apply one rule.
+    one.
 
-    WR-02: a candidate whose Telescope fact is a definite site mismatch (``site_mismatch``) is
-    refused here even when it is the only High-band candidate; it stays confirmable one at a time.
+    The orphan is re-scored from the database at call time and the page's own rule,
+    ``campaign_attribution._sole_high_candidate_pk()``, is applied to that list (IN-02), so the page
+    gate and this server gate cannot drift: there is no second copy of the High count or of the
+    site-mismatch test here. WR-02: a candidate whose Telescope fact is a definite site mismatch is
+    refused even when it is the only High-band candidate; it stays confirmable one at a time.
 
     Args:
         kind: ``'event'`` or ``'record'``.
@@ -1603,8 +1613,8 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
         run_pk: the candidate CampaignRun pk being checked for sole-High status.
 
     Returns:
-        bool: True only when exactly one candidate for this orphan is High-band, its run pk
-            equals ``run_pk`` and it is not a site mismatch. Never raises.
+        bool: True only when ``_sole_high_candidate_pk()`` names ``run_pk`` for the orphan's freshly
+            scored candidates. Never raises.
     """
     if kind == 'event':
         try:
@@ -1619,8 +1629,7 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
             return False
         candidates = campaign_attribution.candidates_for_record(orphan)
 
-    high = [c for c in candidates if c.band == campaign_attribution.BAND_HIGH]
-    return len(high) == 1 and high[0].run.pk == run_pk and not high[0].site_mismatch
+    return campaign_attribution._sole_high_candidate_pk(candidates) == run_pk
 
 
 class AttributionDecisionView(StaffRequiredMixin, View):
@@ -1753,6 +1762,14 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         ONE ``transaction.atomic()`` block -- deliberately never a single combined queryset
         update naming every checked pk at once, which can only set one run for every matched
         row while each checked pair may name a DIFFERENT run (RESEARCH.md Anti-Pattern).
+
+        A pair is written only when all three conditions hold, each re-derived from the database
+        at POST time: it is in the High band, it is the orphan's only High-band candidate, and its
+        Telescope fact is not a site mismatch (the last two through ``_is_sole_high_candidate()``).
+        Two kinds of refusal write nothing and are reported apart (IN-03): a pair that is no longer
+        offered, or whose write is claimed by someone else first, gives "This candidate was already
+        confirmed or dismissed by someone else."; a pair that is still offered but fails the bulk
+        gate gives ``_BULK_CONFIRM_GATE_REFUSAL``, which points to the one-at-a-time confirm.
         """
         parsed = []
         for raw in request.POST.getlist('candidate_ids'):
@@ -1769,18 +1786,22 @@ class AttributionDecisionView(StaffRequiredMixin, View):
             parsed.append((kind, orphan_pk, run_pk))
 
         confirmed_count = 0
-        any_failed = False
+        any_claimed = False
+        any_gate_refused = False
         with transaction.atomic():
             for kind, orphan_pk, run_pk in parsed:
-                # D-09/ASVS V5: re-derive BOTH the offer itself and the High-band-sole-
-                # candidate gate here, server-side -- the checkbox gate is enforced here, not
-                # by the fact that the template only rendered checkboxes on eligible rows.
+                # D-09/ASVS V5: re-derive the offer itself and all three bulk conditions here,
+                # server-side -- the High band, being the orphan's only High-band candidate, and
+                # no site mismatch on the Telescope fact (the gate is enforced here, not by the
+                # fact that the template only rendered checkboxes on eligible rows).
                 candidate = campaign_attribution.is_offered_candidate(kind, orphan_pk, run_pk)
-                if candidate is None or candidate.band != campaign_attribution.BAND_HIGH:
-                    any_failed = True
+                if candidate is None:
+                    any_claimed = True
                     continue
-                if not _is_sole_high_candidate(kind, orphan_pk, run_pk):
-                    any_failed = True
+                if candidate.band != campaign_attribution.BAND_HIGH or not _is_sole_high_candidate(
+                    kind, orphan_pk, run_pk
+                ):
+                    any_gate_refused = True
                     continue
                 outcome = (
                     self._do_confirm_event(request, orphan_pk, run_pk)
@@ -1790,11 +1811,13 @@ class AttributionDecisionView(StaffRequiredMixin, View):
                 if outcome == 'confirmed':
                     confirmed_count += 1
                 else:
-                    any_failed = True
+                    any_claimed = True
 
         if confirmed_count:
             messages.success(request, f'{confirmed_count} candidates confirmed.')
-        if any_failed:
+        if any_gate_refused:
+            messages.warning(request, _BULK_CONFIRM_GATE_REFUSAL)
+        if any_claimed:
             messages.warning(request, 'This candidate was already confirmed or dismissed by someone else.')
         return self._redirect(request)
 
