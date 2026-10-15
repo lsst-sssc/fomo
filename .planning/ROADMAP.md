@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 18/18 plans executed: 14 executed, plus 4 gap-closure plans (41.1-15..18) from 41.1-VERIFICATION.md (sequential: nearly every plan edits the operator runbook)
+**Plans**: 18/20 plans executed: 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, and 2 gap-closure plans (41.1-19..20) from the second (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -538,6 +538,12 @@ Plans:
 
 **Wave 18** *(gap closure, blocked on Wave 17 completion)*
 - [x] 41.1-18-PLAN.md — Gap closure: the approved LCO telescope Observatory rows on the developer database, allocation reads the table, lifecycle notebook re-executed once for 41.1-15 and 41.1-17 (FIX-12, FIX-09, FIX-13)
+
+**Wave 19** *(gap closure round 2, blocked on Wave 18 completion)*
+- [ ] 41.1-19-PLAN.md — Gap closure: the record worklist scores a record with its own telescope token (WR-06, developer decision 2026-10-14); a page size written 010 is read as 10 by the table and its hidden return state, one sort value per table (GC-03 / IN-08); IN-10 comments; IN-09 closed with its reason (FIX-12, FIX-13)
+
+**Wave 20** *(gap closure round 2, blocked on Wave 19 completion)*
+- [ ] 41.1-20-PLAN.md — Gap closure: the gap form's start-date default on the _today seam (IN-07); behavioural no-throttle, allocation-set and fall-through tests (IN-11); WR-05 closed as decided (GC-02 stands, developer decision 2026-10-14); lifecycle notebook re-executed once for the round (FIX-09, FIX-12, FIX-13, FIX-14)
 
 **UI hint**: yes
 
