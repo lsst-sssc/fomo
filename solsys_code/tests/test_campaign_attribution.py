@@ -27,6 +27,7 @@ from solsys_code.campaign_attribution import (
     BAND_LOW,
     BAND_MEDIUM,
     HIGH_BAND_MIN,
+    INSTRUMENT_FAMILY_ONLY_SIMILARITY,
     LCO_OBSCODE_SITE_CLASS,
     LCO_SITE_CLASS_OBSCODES,
     LCO_SITE_CODE_TO_OBSCODE,
@@ -1748,6 +1749,126 @@ class TestRecordTelescopeToken(TestCase):
         staff = User.objects.create_user(username='wr01-staff-sweep', password='pw', is_staff=True)
         self.client.force_login(staff)
         self.assertEqual(self.client.get(reverse('campaigns:attribution')).status_code, 200)
+
+
+class TestInstrumentFamilyEvidence(TestCase):
+    """41.1-23 (developer statement, 2026-10-15; round-3 review WR-02): LCO names every imager
+    ``<class>-SCICAM-<model>``, so the shared family word ``SCICAM`` is partial evidence only and the model
+    name after it decides a full instrument match (``1M0-SCICAM-SINISTRO`` is not ``1M0-SCICAM-SOPHIA``,
+    ``0M4-SCICAM-QHY600`` is not ``0M4-SCICAM-SBIG`` or ``0M4-SCICAM-FLI``). The weights and band cut points
+    are unchanged (attribution design D-11: no single signal rules a pair out)."""
+
+    INSTRUMENT = '1M0-SCICAM-SINISTRO'
+
+    def test_the_same_model_stays_a_full_match(self):
+        for left, right in (
+            ('1M0-SCICAM-SINISTRO', '1M0-SCICAM-SINISTRO'),
+            ('1M0-SCICAM-SINISTRO', 'SINISTRO'),
+            ('1M0-SCICAM-SINISTRO', 'LCO 1m0 / Sinistro'),
+            ('1M0-SCICAM-SINISTRO', 'Y22 1m0-SciCam-Sinistro'),
+            ('0M4-SCICAM-QHY600', '0M4-SCICAM-QHY600'),
+        ):
+            for first, second in ((left, right), (right, left)):
+                with self.subTest(left=first, right=second):
+                    self.assertEqual(instrument_similarity(first, second), 1.0)
+
+    def test_different_models_in_one_family_are_partial_evidence(self):
+        self.assertEqual(INSTRUMENT_FAMILY_ONLY_SIMILARITY, 0.5)
+        for left, right in (
+            ('1M0-SCICAM-SINISTRO', '1M0-SCICAM-SOPHIA'),
+            ('0M4-SCICAM-QHY600', '0M4-SCICAM-SBIG'),
+            ('0M4-SCICAM-QHY600', '0M4-SCICAM-FLI'),
+            ('0M4-SCICAM-SBIG', '0M4-SCICAM-FLI'),
+            ('2M0-SCICAM-MUSCAT', '2M0-SCICAM-SPECTRAL'),
+        ):
+            for first, second in ((left, right), (right, left)):
+                with self.subTest(left=first, right=second):
+                    self.assertEqual(instrument_similarity(first, second), INSTRUMENT_FAMILY_ONLY_SIMILARITY)
+
+    def test_the_cross_class_pair_is_no_longer_a_full_match(self):
+        for first, second in (
+            ('0M4-SCICAM-QHY600', '1M0-SCICAM-SINISTRO'),
+            ('1M0-SCICAM-SINISTRO', '0M4-SCICAM-QHY600'),
+        ):
+            with self.subTest(left=first, right=second):
+                self.assertEqual(instrument_similarity(first, second), INSTRUMENT_FAMILY_ONLY_SIMILARITY)
+
+    def test_strings_with_no_family_word_score_as_before(self):
+        for left, right, expected in (
+            ('FTN/MuSCAT3', 'FTS/MuSCAT4', 0.857),
+            ('NTT/EFOSC2', 'NTT/EFOSC2', 1.0),
+            ('UT1/FORS2', 'VLT/X-shooter', 0.364),
+            ('FTS/MuSCAT4', '2M0-SCICAM-MUSCAT', 0.923),
+            ('2M0-SCICAM-MUSCAT', 'FTS/MuSCAT4', 0.923),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertAlmostEqual(instrument_similarity(left, right), expected, places=3)
+        # A family word alone names no model, so it is only the partial evidence.
+        self.assertEqual(instrument_similarity('SCICAM', 'SCICAM'), INSTRUMENT_FAMILY_ONLY_SIMILARITY)
+
+    def test_a_family_word_on_one_side_only_adds_nothing(self):
+        for first, second in (
+            ('1M0-SCICAM-SINISTRO', 'FTS/MuSCAT4'),
+            ('FTS/MuSCAT4', '1M0-SCICAM-SINISTRO'),
+        ):
+            with self.subTest(left=first, right=second):
+                self.assertAlmostEqual(instrument_similarity(first, second), 0.316, places=3)
+
+    def _event(self, campaign, telescope, instrument):
+        event = CalendarEvent.objects.create(
+            title=f'Hand-entered {telescope}',
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            telescope=telescope,
+            instrument=instrument,
+            target_list=campaign,
+        )
+        CalendarEventMeta.objects.create(event=event, is_verified=False, run=None)
+        return event
+
+    def _campaign_with_run(self, name, telescope_instrument, telescope_class, site=None):
+        campaign = TargetList.objects.create(name=name)
+        campaign.targets.add(NonSiderealTargetFactory.create())
+        run = CampaignRun.objects.create(
+            campaign=campaign,
+            telescope_instrument=telescope_instrument,
+            telescope_class=telescope_class,
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=site,
+        )
+        return campaign, run
+
+    def test_an_lco_0m4_qhy600_orphan_against_a_1m0_sinistro_run_is_medium(self):
+        """The verifier's reproduced case: before this plan it was band high, score 0.75, similarity 1.00."""
+        campaign, run = self._campaign_with_run('FAM 1m0 Campaign', self.INSTRUMENT, '1m0')
+        event = self._event(campaign, 'LCO-0m4', '0M4-SCICAM-QHY600')
+        candidate = {c.run.pk: c for c in candidates_for_event(event)}[run.pk]
+        self.assertEqual(candidate.band, BAND_MEDIUM)
+        self.assertEqual(candidate.score, 0.57)
+        self.assertTrue(candidate.instrument_evidence.endswith('tokenised similarity 0.50'), candidate)
+        self.assertEqual(
+            candidate.telescope_evidence,
+            "orphan aperture class '0m4' differs from the run's aperture class '1m0'",
+        )
+
+        # The same orphan against a site-less 0.4-metre run with the same model is still a High match.
+        campaign_0m4, run_0m4 = self._campaign_with_run('FAM 0m4 Campaign', '0M4-SCICAM-QHY600', '0m4')
+        event_0m4 = self._event(campaign_0m4, 'LCO-0m4', '0M4-SCICAM-QHY600')
+        same_model = {c.run.pk: c for c in candidates_for_event(event_0m4)}[run_0m4.pk]
+        self.assertEqual(same_model.band, BAND_HIGH)
+        self.assertEqual(same_model.score, 0.9)
+
+    def test_a_different_model_at_a_matching_site_stays_high(self):
+        """Attribution design D-11: the instrument is one of three signals and no single signal rules a pair out."""
+        obscode = sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])[0]
+        site = Observatory.objects.create(obscode=obscode, name='Cerro Tololo 1m', short_name='LSC-1m0')
+        campaign, run = self._campaign_with_run('FAM Site Campaign', self.INSTRUMENT, '1m0', site=site)
+        event = self._event(campaign, 'LSC-1m0', '1M0-SCICAM-SOPHIA')
+        candidate = {c.run.pk: c for c in candidates_for_event(event)}[run.pk]
+        self.assertEqual(candidate.band, BAND_HIGH)
+        self.assertEqual(candidate.score, 0.82)
+        self.assertTrue(candidate.instrument_evidence.endswith('tokenised similarity 0.50'), candidate)
 
 
 class TestSiteMismatchCheckboxGate(TestCase):

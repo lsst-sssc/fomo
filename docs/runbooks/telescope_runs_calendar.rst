@@ -1058,11 +1058,16 @@ separate facts side by side, never collapsed into one cell: the matched
 telescope, the date overlap between the orphan's window and the run's
 window (stated in words, including the mismatch when there is one), the
 campaign the run belongs to, and the instrument-string similarity between
-the orphan's instrument text and the run's. The numeric score is
-additional to these facts, never a replacement for them -- it renders as a
-small, visually subordinate chip after the evidence, there for staff to
-sanity-check the banding while the matcher is new, not to be read on its
-own. Each row is also tagged with a named confidence band -- **High**,
+the orphan's instrument text and the run's. The instrument fact reads the
+instrument's model name: the LCO family word ``SCICAM``, shared by every
+LCO imager name (``1M0-SCICAM-SINISTRO``, ``0M4-SCICAM-QHY600``), counts
+only as partial evidence, a similarity of 0.50, so a different model under
+the same family -- ``SINISTRO`` against ``SOPHIA``, or ``QHY600`` against
+``SBIG`` -- is not read as the same instrument, and a full match needs the
+same model. The numeric score is additional to these facts, never a
+replacement for them -- it renders as a small, visually subordinate chip
+after the evidence, there for staff to sanity-check the banding while the
+matcher is new, not to be read on its own. Each row is also tagged with a named confidence band -- **High**,
 **Medium** or **Low** -- and the band filter at the top of the page
 narrows either worklist to one band at a time: choose a band and press
 **Apply filter** (or Enter). Choosing an option alone changes nothing, so

@@ -188,6 +188,13 @@ _ATTRIBUTION_INELIGIBLE_APPROVAL_STATUSES = frozenset({CampaignRun.ApprovalStatu
 _APERTURE_TOKEN_MARKERS = frozenset({'2m0', '1m0', '0m4', '4m0'})
 _TOKEN_SPLIT_RE = re.compile(r'[/\-_\s]+')
 
+# LCO names every imager "<class>-SCICAM-<model>" (1M0-SCICAM-SINISTRO, 0M4-SCICAM-QHY600, 2M0-SCICAM-MUSCAT), so
+# the shared family word says little: it is partial evidence, and the model name after it is what tells two
+# instruments apart (developer statement, 2026-10-15; round-3 review WR-02). Only 'scicam' is a family word --
+# 'nres', 'floyds', 'muscat' and 'spectral' are model names here.
+_INSTRUMENT_FAMILY_TOKENS = frozenset({'scicam'})
+INSTRUMENT_FAMILY_ONLY_SIMILARITY = 0.5
+
 # The set of LCO 3-letter site codes this codebase actually knows about, derived from
 # SITE_TELESCOPE_MAP's own keys rather than duplicated as a literal -- so a future new site
 # added there is automatically recognised here too.
@@ -211,6 +218,18 @@ def instrument_similarity(left: str, right: str) -> float:
     ``'muscat4'``/``'muscat'`` token pair (Pitfall 1's second measured number) -- comfortably
     above this function's own 0.85 minimum for the criterion-5 case.
 
+    LCO's instrument-family word (``_INSTRUMENT_FAMILY_TOKENS``: ``SCICAM``) is only partial
+    evidence, because every LCO imager carries it (``1M0-SCICAM-SINISTRO``, ``0M4-SCICAM-QHY600``)
+    and the model name after it is what tells two instruments apart (developer statement,
+    2026-10-15). When either string holds a family word, the family words are set aside and
+    the result is the larger of (a) the model evidence -- the best model-token-pair ratio, or the
+    ratio of the two space-joined model-token strings in either argument order, 0.0 when a side
+    has no model token -- and (b) ``INSTRUMENT_FAMILY_ONLY_SIMILARITY`` (0.5) when both sides carry
+    the same family word. So the same model is 1.0 (``1M0-SCICAM-SINISTRO`` vs ``SINISTRO``), a
+    different model in the same family is exactly 0.5 (``0M4-SCICAM-QHY600`` vs
+    ``0M4-SCICAM-SBIG``, or against ``1M0-SCICAM-SINISTRO`` across classes), and a family word
+    on one side only adds nothing. Strings with no family word take the path above unchanged.
+
     Args:
         left: one instrument/telescope-instrument string (e.g. a CalendarEvent's
             ``instrument`` field, or an ObservationRecord's extracted ``instrument_type``).
@@ -227,19 +246,40 @@ def instrument_similarity(left: str, right: str) -> float:
 
     left_normalised = left.casefold()
     right_normalised = right.casefold()
-    whole_ratio = difflib.SequenceMatcher(None, left_normalised, right_normalised).ratio()
 
     left_tokens = [t for t in _TOKEN_SPLIT_RE.split(left_normalised) if t and t not in _APERTURE_TOKEN_MARKERS]
     right_tokens = [t for t in _TOKEN_SPLIT_RE.split(right_normalised) if t and t not in _APERTURE_TOKEN_MARKERS]
 
-    best_token_ratio = 0.0
-    for lt in left_tokens:
-        for rt in right_tokens:
-            ratio = difflib.SequenceMatcher(None, lt, rt).ratio()
-            if ratio > best_token_ratio:
-                best_token_ratio = ratio
+    left_family = {t for t in left_tokens if t in _INSTRUMENT_FAMILY_TOKENS}
+    right_family = {t for t in right_tokens if t in _INSTRUMENT_FAMILY_TOKENS}
 
-    return max(whole_ratio, best_token_ratio)
+    if not left_family and not right_family:
+        whole_ratio = difflib.SequenceMatcher(None, left_normalised, right_normalised).ratio()
+        best_token_ratio = 0.0
+        for lt in left_tokens:
+            for rt in right_tokens:
+                ratio = difflib.SequenceMatcher(None, lt, rt).ratio()
+                if ratio > best_token_ratio:
+                    best_token_ratio = ratio
+        return max(whole_ratio, best_token_ratio)
+
+    left_models = [t for t in left_tokens if t not in _INSTRUMENT_FAMILY_TOKENS]
+    right_models = [t for t in right_tokens if t not in _INSTRUMENT_FAMILY_TOKENS]
+    model_evidence = 0.0
+    if left_models and right_models:
+        for lt in left_models:
+            for rt in right_models:
+                model_evidence = max(model_evidence, difflib.SequenceMatcher(None, lt, rt).ratio())
+        left_joined = ' '.join(left_models)
+        right_joined = ' '.join(right_models)
+        # SequenceMatcher is not symmetric on joined strings, so both orders are taken.
+        model_evidence = max(
+            model_evidence,
+            difflib.SequenceMatcher(None, left_joined, right_joined).ratio(),
+            difflib.SequenceMatcher(None, right_joined, left_joined).ratio(),
+        )
+    family_evidence = INSTRUMENT_FAMILY_ONLY_SIMILARITY if left_family & right_family else 0.0
+    return max(model_evidence, family_evidence)
 
 
 def _as_date(value: date_cls | datetime | None) -> date_cls | None:
