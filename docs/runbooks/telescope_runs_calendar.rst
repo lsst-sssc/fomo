@@ -3119,10 +3119,14 @@ the campaign has no targets at all, or none of its runs has a resolved
 site -- there is nothing to compute observability against either way.
 
 The page computes over a date range that begins on the chosen start date:
-the **Start date** field is pre-filled with today, and any past or future
+the **Start date** field is pre-filled with today, and a past or future
 date is accepted, so a window that has already happened (for example the
 July 2026 Didymos nights) can be analysed after the fact. A link or
-bookmark with no start date starts today. The range runs 90 days from the
+bookmark with no start date starts today. The start date must lie
+within five years of today in either direction (for example, on
+2026-10-14, any date from 2021-10-14 to 2031-10-14); a date outside that
+range is reported under the field with the range the page accepts, and
+nothing is computed. The range runs 90 days from the
 start by default (when **End date** is left empty) and at most 180 days
 from it: a later end date is cut back to start + 180 days, and an end date
 before the start is moved up to the start. Because the end can be

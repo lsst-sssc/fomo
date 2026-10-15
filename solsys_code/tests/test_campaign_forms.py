@@ -7,13 +7,14 @@ at all).
 """
 
 from datetime import date
+from unittest import mock
 
 from crispy_forms.utils import render_crispy_form
 from django import forms
 from django.test import TestCase
 from tom_targets.models import TargetList
 
-from solsys_code.campaign_forms import CampaignGapAnalysisForm, CampaignRunSubmissionForm
+from solsys_code.campaign_forms import CampaignGapAnalysisForm, CampaignRunSubmissionForm, _shift_years
 
 CONTACT_PERSON = 'Jane Coordinator'
 CONTACT_EMAIL = 'jane@example.org'
@@ -234,3 +235,40 @@ class CampaignGapAnalysisFormStartDateTest(TestCase):
         self.assertIn(self.START_HELP, html)
         self.assertIn(self.END_HELP, html)
         self.assertIn(f'value="{date.today().isoformat()}"', html)
+
+
+class CampaignGapAnalysisFormStartDateBoundTest(TestCase):
+    """GC-01 (CR-01, WR-02; FIX-09): the start date lies within 5 years of today, both ends included."""
+
+    TODAY = date(2026, 10, 14)
+    BOUND_ERROR = 'Choose a start date between 2021-10-14 and 2031-10-14 (within 5 years of today).'
+
+    def _form(self, start_date):
+        with mock.patch('solsys_code.campaign_forms._today', return_value=self.TODAY):
+            form = CampaignGapAnalysisForm(data={'start_date': start_date}, campaign=None)
+            form.is_valid()
+        return form
+
+    def test_both_bounds_are_accepted(self):
+        for value in ('2021-10-14', '2031-10-14', '2026-10-14'):
+            with self.subTest(value=value):
+                self.assertNotIn('start_date', self._form(value).errors)
+
+    def test_one_day_outside_either_bound_is_rejected_with_the_range(self):
+        for value in ('2021-10-13', '2031-10-15'):
+            with self.subTest(value=value):
+                self.assertEqual(self._form(value).errors['start_date'], [self.BOUND_ERROR])
+
+    def test_year_9999_is_rejected_before_any_date_arithmetic(self):
+        self.assertEqual(self._form('9999-12-01').errors['start_date'], [self.BOUND_ERROR])
+
+    def test_blank_start_is_still_valid(self):
+        self.assertNotIn('start_date', self._form('').errors)
+
+    def test_unreadable_start_keeps_the_standard_error(self):
+        self.assertEqual(self._form('not-a-date').errors['start_date'], ['Enter a valid date.'])
+
+    def test_shift_years_turns_an_impossible_leap_day_into_28_february(self):
+        self.assertEqual(_shift_years(date(2028, 2, 29), 5), date(2033, 2, 28))
+        self.assertEqual(_shift_years(date(2028, 2, 29), -5), date(2023, 2, 28))
+        self.assertEqual(_shift_years(date(2028, 2, 29), 4), date(2032, 2, 29))

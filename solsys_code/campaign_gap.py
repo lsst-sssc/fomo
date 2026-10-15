@@ -57,11 +57,31 @@ _EXCLUDED_RUN_STATUSES = frozenset(
 _CLAIMING_DISPLAY_STATES = frozenset({DisplayState.OBSERVED, DisplayState.SCHEDULED})
 
 
+def _add_days_capped(day: date, days: int) -> date:
+    """Add days to a date, returning `date.max` instead of raising when the sum passes it.
+
+    Args:
+        day: the date to move forward.
+        days: whole days to add.
+
+    Returns:
+        date: `day + days`, or `date.max` when that would overflow the calendar.
+    """
+    try:
+        return day + timedelta(days=days)
+    except OverflowError:
+        return date.max
+
+
 def clamp_date_range(start: date, requested_end: date | None) -> tuple[date, date]:
     """Enforce D-11's 90-day default / 180-day max span, independent of client input.
 
     The range starts at the requested start (FIX-09, D-09), which may be any date, past or
     future; the span rules are anchored on that start, so no start date widens the window.
+
+    The clamp never raises: a default or capped end that would pass `date.max` is `date.max`
+    (CR-01, GC-01). Real requests stay far from it, because the form bounds the start date to
+    within 5 years of today.
 
     Args:
         start: the first night of the range (the form's start date, or today when none is given).
@@ -71,8 +91,8 @@ def clamp_date_range(start: date, requested_end: date | None) -> tuple[date, dat
         tuple[date, date]: (start, end), where end is never earlier than `start` and never
             later than `start + MAX_WINDOW_DAYS` days, regardless of `requested_end`.
     """
-    default_end = start + timedelta(days=DEFAULT_WINDOW_DAYS)
-    max_end = start + timedelta(days=MAX_WINDOW_DAYS)
+    default_end = _add_days_capped(start, DEFAULT_WINDOW_DAYS)
+    max_end = _add_days_capped(start, MAX_WINDOW_DAYS)
     if requested_end is None:
         return start, default_end
     # WR-02: also floor at `start` -- otherwise an end before the start (e.g. a client

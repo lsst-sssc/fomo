@@ -18,6 +18,40 @@ from tom_targets.models import Target, TargetList
 from solsys_code.campaign_utils import parse_obs_window
 from solsys_code.solsys_code_observatory.models import Observatory
 
+# GC-01 (CR-01, WR-02): the gap page's start date must lie within this many calendar years of today,
+# either way. It keeps a public anonymous GET away from dates near `date.max` and bounds how many
+# distinct cache entries a visitor can ask for.
+START_DATE_MAX_YEARS = 5
+
+
+def _today() -> date:
+    """Return the server's local date; the seam the start-date bound tests patch.
+
+    `datetime.date` is a C type whose `today` cannot be patched, so the bound reads the date
+    through this function instead.
+
+    Returns:
+        date: today's date on the server.
+    """
+    return date.today()
+
+
+def _shift_years(day: date, years: int) -> date:
+    """Move a date by whole calendar years; an impossible 29 February becomes 28 February.
+
+    Args:
+        day: the date to move.
+        years: whole years to add (negative to subtract).
+
+    Returns:
+        date: the same month and day `years` years away, or 28 February when that
+            29 February does not exist in the target year.
+    """
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:
+        return day.replace(year=day.year + years, day=28)
+
 
 class CampaignRunSubmissionForm(forms.Form):
     """Public intake form for a single campaign observing run, pending staff review."""
@@ -171,6 +205,32 @@ class CampaignGapAnalysisForm(forms.Form):
         label='End date (optional)',
         help_text='YYYY-MM-DD. Defaults to 90 days after the start date; at most 180 days after it.',
     )
+
+    def clean_start_date(self):
+        """Keep the start date within `START_DATE_MAX_YEARS` years of today, both ends included (GC-01).
+
+        A missing start passes through (the view then uses today). An unreadable date never
+        reaches here: the field's own `Enter a valid date.` error comes first.
+
+        Returns:
+            date | None: the start date, unchanged, when it lies in range.
+
+        Raises:
+            forms.ValidationError: when the start is earlier than today minus the bound or
+                later than today plus the bound; the message names the accepted range.
+        """
+        start = self.cleaned_data.get('start_date')
+        if start is None:
+            return start
+        today = _today()
+        earliest = _shift_years(today, -START_DATE_MAX_YEARS)
+        latest = _shift_years(today, START_DATE_MAX_YEARS)
+        if not earliest <= start <= latest:
+            raise forms.ValidationError(
+                f'Choose a start date between {earliest.isoformat()} and {latest.isoformat()} '
+                f'(within {START_DATE_MAX_YEARS} years of today).'
+            )
+        return start
 
     def __init__(self, *args, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)

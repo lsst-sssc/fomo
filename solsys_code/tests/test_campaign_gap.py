@@ -91,6 +91,21 @@ class TestClampDateRange(TestCase):
         start = date(2026, 7, 10)
         self.assertEqual(clamp_date_range(start, date(2026, 7, 1)), (start, start))
 
+    def test_default_end_near_date_max_is_date_max_not_an_error(self):
+        """GC-01 (CR-01): the clamp never raises; an end that would pass date.max is date.max."""
+        self.assertEqual(clamp_date_range(date(9999, 12, 1), None), (date(9999, 12, 1), date.max))
+        self.assertEqual(clamp_date_range(date.max, date.max), (date.max, date.max))
+        self.assertEqual(
+            clamp_date_range(date(9999, 12, 1), date(9999, 12, 30)), (date(9999, 12, 1), date(9999, 12, 30))
+        )
+
+    def test_request_inside_the_window_near_date_max_is_honoured(self):
+        """GC-01: an explicit end inside the window is unchanged even when the cap would overflow."""
+        self.assertEqual(
+            clamp_date_range(date(9999, 8, 1), date(9999, 8, 3)),
+            (date(9999, 8, 1), date(9999, 8, 3)),
+        )
+
 
 class TestBuildGapCacheKey(TestCase):
     """D-10: cache key includes all four dimensions; null target encoded as 'none'."""
@@ -904,6 +919,40 @@ class TestGapAnalysisView(TestCase):
         self.assertContains(response, 'Enter a valid date.', status_code=400)
         self.assertContains(response, 'value="2026-07-31"', status_code=400)
         self.assertContains(response, 'value="not-a-date"', status_code=400)
+
+    def test_far_future_start_is_a_400_with_the_bound_message_not_a_500(self):
+        """GC-01 (CR-01, UI E3 error): a start in year 9999 is a field error, never an OverflowError."""
+        response, mocked_gap = self._get_with_fixed_result({'site': self.site.pk, 'start_date': '9999-12-01'})
+
+        self.assertEqual(response.status_code, 400)
+        mocked_gap.assert_not_called()
+        self.assertEqual(len(response.context['form'].errors['start_date']), 1)
+        self.assertIn('(within 5 years of today).', response.context['form'].errors['start_date'][0])
+        self.assertContains(response, 'Choose a start date between', status_code=400)
+
+    def test_far_future_start_with_a_short_end_is_a_400_too(self):
+        """GC-01 (CR-01): the second reproducer from the review, an explicit end near date.max."""
+        response, mocked_gap = self._get_with_fixed_result(
+            {'site': self.site.pk, 'start_date': '9999-08-01', 'end_date': '9999-08-03'}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        mocked_gap.assert_not_called()
+        self.assertIn('start_date', response.context['form'].errors)
+
+    def test_far_past_start_is_a_400(self):
+        """GC-01: the bound is two-sided."""
+        response, mocked_gap = self._get_with_fixed_result({'site': self.site.pk, 'start_date': '1900-01-01'})
+
+        self.assertEqual(response.status_code, 400)
+        mocked_gap.assert_not_called()
+
+    def test_gap_view_is_not_throttled(self):
+        """GC-01: no throttle on the public gap page (developer decision 2026-10-14)."""
+        from solsys_code.campaign_views import CampaignGapAnalysisView
+
+        source = inspect.getsource(CampaignGapAnalysisView)
+        self.assertNotIn('_check_and_increment_throttle', source)
 
     def test_end_before_start_is_floored_and_named(self):
         """FIX-09 (UI E3 error): an end before the start is floored at the start, and the page says so."""
