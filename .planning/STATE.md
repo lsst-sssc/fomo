@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes (INSERTED)
 status: executing
-stopped_at: Completed 41.1-18-PLAN.md
-last_updated: "2026-10-15T04:50:04.385Z"
+stopped_at: Completed 41.1-19-PLAN.md
+last_updated: "2026-10-15T05:10:20.166Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 4fd64aa870c087fd01d6caae74dd4a3fb8a262e0
+state_head: 6f8668f1655e173132ed5eaeeea24f0d3db5c6c4
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 62
-  completed_plans: 60
-  percent: 97
+  completed_plans: 61
+  percent: 98
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes (INSERTED)) — EXECUTING
-Plan: 19 of 20
-Status: Executing Phase 41.1
+Plan: 20 of 20
+Status: Ready to execute
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 97% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
 
 ## Performance Metrics
 
@@ -101,6 +101,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P16 | 8 min | 3 tasks | 7 files |
 | Phase 41.1 P17 | 75m | 3 tasks | 4 files |
 | Phase 41.1 P18 | 26 min | 3 tasks | 6 files |
+| Phase 41.1 P19 | 17 min | 3 tasks | 8 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -208,6 +209,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: GC-02 supersedes 41.1-08's A7 truth: a staff-confirmed event of a cancelled-unplaced request is kept untouched except its title's leading marker, re-marked [C] by project_record() and the real sweep
 - [Phase 41.1]: 41.1-17: LCO site tier keys on the developer-approved (site, class) telescope sets (seven pairs, 14 obscodes; decision narrow = all kept, 2026-10-15T01:40:42Z; rows approved yes: Q63 Q64 W85 W86 W87 K91 Z31 Z24 for 41.1-18); gap analysis left on LCO_SITE_CODE_TO_OBSCODE as accepted debt (SEED-261007-j63, Phase 42 GAPB-01)
 - [Phase 41.1]: 41.1-18: created the eight approved LCO telescope Observatory rows on the developer database (create-only, cron lock, backup first); proof passes each event its own instrument; allocation reads LCO_SITE_CLASS_OBSCODES
+- [Phase 41.1]: 41.1-19: the record worklist scores a record with its own telescope token (event telescope, else observation_projector.telescope_token()); WR-06 developer decision 2026-10-14; table and softened rule unchanged
+- [Phase 41.1]: 41.1-19: sanitised_table_query writes a plain-digit page size and keeps one value (the last) per page, size and sort key, so tables and return state agree (IN-08/GC-03)
 
 ### Pending Todos
 
@@ -283,8 +286,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-15T02:25:54.997Z
-**Stopped at:** Completed 41.1-18-PLAN.md
+**Last session:** 2026-10-15T05:10:19.829Z
+**Stopped at:** Completed 41.1-19-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
