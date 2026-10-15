@@ -613,22 +613,117 @@ class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
         self.assertFalse(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
         self.assertEqual(op.project_record(record), ('unchanged', 'cancelled-unplaced'))
 
-    def test_a_staff_confirmed_event_is_kept_exactly_as_it_is(self) -> None:
-        record = self._make_record('cu-confirmed', status='CANCELED')
-        event = self._seed_old_event(record)
-        staff = User.objects.create_user(username='cu-confirmer')
+    def _confirm(self, event: CalendarEvent, username: str) -> tuple[User, datetime]:
+        """Mark the event staff-confirmed (companion row ``confirmed_by``/``confirmed_at`` set)."""
+        staff = User.objects.create_user(username=username)
         confirmed_at = datetime(2026, 10, 1, 12, 0, tzinfo=dt_timezone.utc)
         CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff, confirmed_at=confirmed_at)
+        return staff, confirmed_at
+
+    def _as_queued(self, event: CalendarEvent) -> str:
+        """Put the event back in its pre-cancellation ``[Q] ...`` title form; return that title."""
+        title = f'[Q] {event.title.split(" ", 1)[1]}'
+        CalendarEvent.objects.filter(pk=event.pk).update(title=title)
         event.refresh_from_db()
-        before = (event.title, event.start_time, event.end_time, event.modified)
+        return title
+
+    def test_a_staff_confirmed_event_is_kept_with_its_staff_fields_and_re_marked(self) -> None:
+        """GC-02 (supersedes 41.1-08's A7): kept, every staff field unchanged, title marker -> [C]."""
+        record = self._make_record('cu-confirmed', status='CANCELED')
+        event = self._seed_old_event(record)
+        staff, confirmed_at = self._confirm(event, 'cu-confirmer')
+        queued_title = self._as_queued(event)
+        before = (event.start_time, event.end_time, event.description, event.telescope, event.instrument, event.url)
+        run_before = CalendarEventMeta.objects.get(event=event).run_id
 
         self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
 
         event.refresh_from_db()
-        self.assertEqual((event.title, event.start_time, event.end_time, event.modified), before)
+        self.assertEqual(event.title, f'[C] {queued_title[4:]}')
+        self.assertEqual(
+            (event.start_time, event.end_time, event.description, event.telescope, event.instrument, event.url), before
+        )
         meta = CalendarEventMeta.objects.get(event=event)
         self.assertEqual(meta.confirmed_by, staff)
         self.assertEqual(meta.confirmed_at, confirmed_at)
+        self.assertEqual(meta.run_id, run_before)
+
+    def test_a_confirmed_queued_event_reads_c_after_its_request_is_cancelled_unplaced(self) -> None:
+        """GC-02 regression: a confirmed ``[Q]`` event of a request later cancelled before any block
+        reads ``[C]`` on the next project_record, with the confirmation unchanged."""
+        record = self._make_record('cu-queued-then-cancelled', status='PENDING')
+        url = op.event_url(record, op.facility_for(record))
+        event = CalendarEvent.objects.get(url=url)
+        staff, confirmed_at = self._confirm(event, 'cu-queued-confirmer')
+        self._as_queued(event)
+        self.assertEqual(event.title[:4], '[Q] ')
+        ObservationRecord.objects.filter(pk=record.pk).update(status='CANCELED')
+        record.refresh_from_db()
+
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+
+        event.refresh_from_db()
+        self.assertEqual(event.title[:4], '[C] ')
+        meta = CalendarEventMeta.objects.get(event=event)
+        self.assertEqual((meta.confirmed_by, meta.confirmed_at), (staff, confirmed_at))
+
+    def test_a_confirmed_event_with_no_leading_marker_keeps_its_title(self) -> None:
+        """A staff rewrite (``state_for_title()`` is None) is left as it is."""
+        record = self._make_record('cu-rewritten', status='CANCELED')
+        event = self._seed_old_event(record)
+        self._confirm(event, 'cu-rewriter')
+        CalendarEvent.objects.filter(pk=event.pk).update(title='Staff wrote this title')
+        event.refresh_from_db()
+        before = (event.title, event.modified)
+
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.modified), before)
+
+    def test_a_second_project_record_on_a_re_marked_event_writes_nothing(self) -> None:
+        """Idempotency: the title is already ``[C] ...``, so ``modified`` does not move."""
+        record = self._make_record('cu-twice', status='CANCELED')
+        event = self._seed_old_event(record)
+        self._confirm(event, 'cu-twice-confirmer')
+        self._as_queued(event)
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+        event.refresh_from_db()
+        after_first = (event.title, event.modified)
+
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.modified), after_first)
+
+    def test_several_confirmed_events_at_the_records_url_are_each_re_marked(self) -> None:
+        """Ordering: every confirmed event at the url is re-marked on its own."""
+        record = self._make_record('cu-several', status='CANCELED')
+        first = self._seed_old_event(record)
+        second = CalendarEvent.objects.create(
+            url=first.url,
+            title='[S] second event',
+            start_time=first.start_time,
+            end_time=first.end_time,
+        )
+        CalendarEventMeta.objects.get_or_create(event=second)
+        for n, event in enumerate((first, second)):
+            CalendarEventMeta.objects.update_or_create(
+                event=event, defaults={'confirmed_by': User.objects.create_user(username=f'cu-several-{n}')}
+            )
+        self._as_queued(first)
+
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+
+        titles = CalendarEvent.objects.filter(url=first.url).values_list('title', flat=True)
+        self.assertEqual(len(titles), 2)
+        self.assertTrue(all(title.startswith('[C] ') for title in titles), list(titles))
+
+    def test_remarked_title_swaps_only_the_leading_marker(self) -> None:
+        self.assertEqual(op._remarked_title('[Q] LCO-1m0 11P', '[C]'), '[C] LCO-1m0 11P')
+        self.assertEqual(op._remarked_title('[C] LCO-1m0 11P', '[C]'), '[C] LCO-1m0 11P')
+        self.assertEqual(op._remarked_title('Staff wrote this', '[C]'), 'Staff wrote this')
+        self.assertEqual(op._remarked_title('', '[C]'), '')
 
     def test_only_the_records_own_url_is_touched(self) -> None:
         """Adjacency: an ALLOC: and a RUN: event and another record's event on the same night
@@ -652,6 +747,35 @@ class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
         for event in (alloc_event, run_event, neighbour_event):
             self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists(), event.url)
         self.assertEqual(CalendarEvent.objects.count(), 3)
+
+    def test_confirmed_events_at_other_urls_keep_their_titles(self) -> None:
+        """Adjacency (GC-02): the re-mark reaches only the cancelled record's own url -- a confirmed
+        ALLOC:, RUN: and another record's event keep their ``[Q]``/``[A]`` titles."""
+        night_start = datetime(2026, 9, 1, tzinfo=dt_timezone.utc)
+        night_end = datetime(2026, 9, 2, tzinfo=dt_timezone.utc)
+        others = [
+            CalendarEvent.objects.create(url=url, title=title, start_time=night_start, end_time=night_end)
+            for url, title in (('ALLOC:1:2026-09-01', '[Q] allocation'), ('RUN:1', '[Q] classical run'))
+        ]
+        neighbour = self._make_record('cu-neighbour-confirmed', status='PENDING')
+        others.append(CalendarEvent.objects.get(url=op.event_url(neighbour, op.facility_for(neighbour))))
+        for n, event in enumerate(others):
+            CalendarEventMeta.objects.update_or_create(
+                event=event, defaults={'confirmed_by': User.objects.create_user(username=f'cu-other-{n}')}
+            )
+        titles = {event.pk: event.title for event in others}
+        record = self._make_record('cu-adjacent-confirmed', status='CANCELED')
+        mine = self._seed_old_event(record)
+        self._confirm(mine, 'cu-mine')
+        self._as_queued(mine)
+
+        self.assertEqual(op.project_record(record), ('kept', 'cancelled-unplaced'))
+
+        mine.refresh_from_db()
+        self.assertEqual(mine.title[:4], '[C] ')
+        for event in others:
+            event.refresh_from_db()
+            self.assertEqual(event.title, titles[event.pk], event.url)
 
     def test_other_failed_states_without_a_block_keep_their_marked_event(self) -> None:
         """The FIX-14 exception is CANCELED only: every other terminal-negative record is still

@@ -55,6 +55,7 @@ from solsys_code.status_vocabulary import (
     failed_states_for,
     is_part_observed,
     observed_states_for,
+    state_for_title,
 )
 
 logger = logging.getLogger(__name__)
@@ -392,22 +393,46 @@ def write_event_meta(event: Any, record: ObservationRecord) -> None:
     )
 
 
+def _remarked_title(title: str, marker: str) -> str:
+    """Return ``title`` with its leading status marker replaced by ``marker`` (GC-02).
+
+    Only the leading ``'<marker> '`` is swapped; the token and target after it are kept, because
+    a staff member may have edited them. Every marker is three characters, so the title keeps
+    its length. A title with no recognised leading marker (``state_for_title()`` is None -- a
+    staff rewrite) is returned unchanged.
+
+    Args:
+        title: a ``CalendarEvent.title``.
+        marker: the replacement marker, for example ``status_vocabulary.MARKER[DisplayState.CANCELLED]``.
+
+    Returns:
+        str: the re-marked title, or ``title`` itself when it has no leading marker.
+    """
+    if state_for_title(title) is None:
+        return title
+    return marker + title[title.index(' ') :]
+
+
 def _remove_cancelled_unplaced_events(record: ObservationRecord, facility: Any, *, write: bool) -> tuple[str, int, int]:
     """Remove (or, with ``write=False``, count) a cancelled-unplaced record's event (FIX-14).
 
     Looks only at ``CalendarEvent`` rows whose ``url`` is this record's own facility
     observation URL (``event_url()``), so an ``ALLOC:``/``RUN:`` event or another record's
     event on the same night is never touched. An event whose companion row has
-    ``confirmed_by`` set -- a staff member confirmed it -- is kept exactly as it is: a human
-    confirmation always outranks this automated removal. Deleting an event cascades to its
-    ``CalendarEventMeta`` companion row (``on_delete=CASCADE``), as in
-    ``receiver_on_record_delete()``.
+    ``confirmed_by`` set -- a staff member confirmed it -- is kept, never deleted: a human
+    confirmation always outranks this automated removal. When ``write`` is True its title's
+    leading marker is re-written to the record's failure marker (``[C]`` for CANCELED; GC-02,
+    which supersedes 41.1-08's "kept untouched" rule), so its status ring reads Cancelled
+    instead of a stale ``[Q]``/``[S]``; the rest of the title, the times, the companion row's
+    ``confirmed_by``/``confirmed_at``/``run`` and every other field stay as staff left them.
+    Deleting an event cascades to its ``CalendarEventMeta`` companion row
+    (``on_delete=CASCADE``), as in ``receiver_on_record_delete()``.
 
     Args:
         record: a record ``stage_for()`` classified as 'cancelled-unplaced'.
         facility: the record's facility instance.
-        write: delete the removable events when True; only count them when False (the dry
-            run, and the sweep's pre-write snapshot).
+        write: delete the removable events and re-mark the kept ones when True; only count
+            them when False (the dry run, and the sweep's pre-write snapshot).
 
     Returns:
         tuple[str, int, int]: ``(action, removed, kept)``. ``action`` is 'removed' when at
@@ -430,6 +455,15 @@ def _remove_cancelled_unplaced_events(record: ObservationRecord, facility: Any, 
     if removed and write:
         # QuerySet.delete() cascades to each event's CalendarEventMeta row.
         removable.delete()
+    if kept and write:
+        # GC-02: only the leading marker is projector-owned; save just the title (and
+        # ``modified``, which auto_now sets only on a real change) so staff fields stay untouched.
+        marker = _failure_marker(record.status, facility)
+        for event in confirmed:
+            new_title = _remarked_title(event.title, marker) if marker else event.title
+            if new_title != event.title:
+                event.title = new_title
+                event.save(update_fields=['title', 'modified'])
     if removed:
         return 'removed', removed, kept
     if kept:
@@ -461,7 +495,9 @@ def project_record(record: ObservationRecord) -> tuple[str, str]:
 
     A 'cancelled-unplaced' record (FIX-14: CANCELED, no stored block) mints no event: its
     own event, if any, is deleted with its companion row inside the same savepoint, unless a
-    staff member confirmed it (``_remove_cancelled_unplaced_events()``).
+    staff member confirmed it: that event is kept with its staff fields and attribution
+    unchanged and its title's marker re-written to ``[C]`` (GC-02,
+    ``_remove_cancelled_unplaced_events()``).
 
     Returns:
         tuple[str, str]: (action, stage) where action is one of
@@ -492,7 +528,7 @@ def project_record(record: ObservationRecord) -> tuple[str, str]:
 # copies. FIX-14 (Phase 41.1) added the two cancelled-unplaced counters after 'unprojectable':
 # 'cancelled_unplaced' counts the events of cancelled requests that never held a block that the
 # sweep removed (or a dry run would remove), 'cancelled_unplaced_kept' the staff-confirmed ones
-# it left in place.
+# it kept (GC-02: kept with their staff fields unchanged, the title marker re-written to [C] by a real run).
 SWEEP_COUNTER_KEYS = (
     'created',
     'updated',
@@ -641,7 +677,8 @@ def project_queryset(
     pre-sweep snapshot through ``_remove_cancelled_unplaced_events(..., write=False)``: the
     events it would remove are added to ``cancelled_unplaced``, the staff-confirmed events it
     keeps to ``cancelled_unplaced_kept``, and a record with no event to ``unchanged``. The
-    real run then removes them through ``project_record()`` (its savepoint), so for the same
+    real run then removes them, and re-marks each kept confirmed event's title ``[C]`` (GC-02;
+    a dry run leaves the title alone), through ``project_record()`` (its savepoint), so for the same
     database state the dry-run and real counts agree, and a second sweep reports
     ``cancelled_unplaced: 0``. The row's action is 'removed', 'kept' or 'unchanged'.
 
