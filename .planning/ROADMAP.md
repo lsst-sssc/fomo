@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 22 plans (20 executed, 2 ready): 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, 2 gap-closure plans (41.1-19..20) from the second, and 2 gap-closure plans (41.1-21..22) from the third (sequential: nearly every plan edits the operator runbook)
+**Plans**: 21/22 plans executed (20 executed, 2 ready): 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, 2 gap-closure plans (41.1-19..20) from the second, and 2 gap-closure plans (41.1-21..22) from the third (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -546,7 +546,7 @@ Plans:
 - [x] 41.1-20-PLAN.md — Gap closure: the gap form's start-date default on the _today seam (IN-07); behavioural no-throttle, allocation-set and fall-through tests (IN-11); WR-05 closed as decided (GC-02 stands, developer decision 2026-10-14); lifecycle notebook re-executed once for the round (FIX-09, FIX-12, FIX-13, FIX-14)
 
 **Wave 21** *(gap closure round 3, blocked on Wave 20 completion)*
-- [ ] 41.1-21-PLAN.md — Gap closure: `record_telescope_token` never raises and does no token work without an eligible run (WR-01, the 41.1-19 regression); a step-2 site mismatch withholds the sole-High bulk-confirm checkbox while the candidate stays High and confirmable one at a time (WR-02 option (a), developer decision 2026-10-15); step 4 reads the aperture class from `<SITE>-<class>` / `LCO-<class>` tokens before the instrument (IN-03, developer decision 2026-10-15); literal-token tests (IN-04); runbook checkbox-gate and telescope-fact paragraphs (FIX-12, FIX-13)
+- [x] 41.1-21-PLAN.md — Gap closure: `record_telescope_token` never raises and does no token work without an eligible run (WR-01, the 41.1-19 regression); a step-2 site mismatch withholds the sole-High bulk-confirm checkbox while the candidate stays High and confirmable one at a time (WR-02 option (a), developer decision 2026-10-15); step 4 reads the aperture class from `<SITE>-<class>` / `LCO-<class>` tokens before the instrument (IN-03, developer decision 2026-10-15); literal-token tests (IN-04); runbook checkbox-gate and telescope-fact paragraphs (FIX-12, FIX-13)
 
 **Wave 22** *(gap closure round 3, blocked on Wave 21 completion)*
 - [ ] 41.1-22-PLAN.md — Gap closure: the gap view's no-start fallback reads today through the `_today` seam (IN-01); lifecycle notebook re-executed once for the round with the WR-06 `band high score 0.75` prose and the IN-02 reword; UI-SPEC note F8; the over-long COVERAGE.md reason shortened for the seal check; ledger rows WR-01, WR-02, IN-01..IN-04 fixed, `open: 2` (FIX-09, FIX-12, FIX-13)
@@ -625,7 +625,7 @@ Plans:
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
-| 41.1. Triage Fixes (INSERTED) | v2.5 | 20/20 | In Progress | - |
+| 41.1. Triage Fixes (INSERTED) | v2.5 | 21/22 | In Progress | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.

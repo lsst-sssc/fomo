@@ -3,19 +3,19 @@ gsd_state_version: "1.0"
 milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
-current_phase_name: triage-fixes
+current_phase_name: Triage Fixes (INSERTED)
 status: executing
-stopped_at: Completed 41.1-20-PLAN.md
-last_updated: "2026-10-15T15:02:29.116Z"
-last_activity: 2026-10-14
+stopped_at: Completed 41.1-21-PLAN.md
+last_updated: "2026-10-15T15:24:25.191Z"
+last_activity: 2026-10-15
 last_activity_desc: Phase 41.1 execution started
-state_head: 9065462485c4fc2748cffba09c4652898ac9ba96
+state_head: a483708eac2af03ea4ce0bd433f15e6cc3fcdf3e
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 64
-  completed_plans: 62
-  percent: 97
+  completed_plans: 63
+  percent: 98
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 ## Current Position
 
-Phase: 41.1 (triage-fixes) — READY TO EXECUTE
-Plan: 20 of 22
+Phase: 41.1 (Triage Fixes (INSERTED)) — EXECUTING
+Plan: 21 of 22
 Status: Ready to execute
-Last activity: 2026-10-15 — Phase 41.1 gap-closure round 3 planned (41.1-21, 41.1-22)
+Last activity: 2026-10-15 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 97% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
 
 ## Performance Metrics
 
@@ -103,6 +103,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P18 | 26 min | 3 tasks | 6 files |
 | Phase 41.1 P19 | 17 min | 3 tasks | 8 files |
 | Phase 41.1 P20 | 25 min | 3 tasks | 8 files |
+| Phase 41.1 P21 | 40 min | 3 tasks | 5 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -214,6 +215,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-19: sanitised_table_query writes a plain-digit page size and keeps one value (the last) per page, size and sort key, so tables and return state agree (IN-08/GC-03)
 - [Phase 41.1]: WR-05 (developer, 2026-10-14): GC-02 stands; a kept confirmed event re-marked [C] keeps its Status:/Stage: lines; no code change, runbook [C] row records it, ledger row skipped
 - [Phase 41.1]: IN-07: the gap form start-date initial is assigned from the _today seam in __init__ (a class-level reference keeps the callable Django captured and ignores a test patch)
+- [Phase 41.1]: 41.1-21 WR-02 (developer 2026-10-15): a step-2 site mismatch gets no sole-High bulk-confirm checkbox at render or POST but stays High, listed and single-confirmable; HIGH_BAND_MIN and band_for_score unchanged
+- [Phase 41.1]: 41.1-21 IN-03 (developer 2026-10-15): step 4 reads the orphan's aperture class from its LSC-1m0/COJ-1m0/LCO-1m0 token before its instrument; supersedes 41.1-20 truth 8 for OGG-0m4
 
 ### Pending Todos
 
@@ -289,8 +292,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-15T05:34:11.758Z
-**Stopped at:** Completed 41.1-20-PLAN.md
+**Last session:** 2026-10-15T15:24:25.113Z
+**Stopped at:** Completed 41.1-21-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
