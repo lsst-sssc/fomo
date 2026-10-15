@@ -711,6 +711,64 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
 
         assert page_errors == []
 
+    def test_shared_run_link_highlights_its_row_cells(self):
+        """WR-04 / FIX-13 (D-07; UI E1 public link): under the Bootstrap 5.3.3 stylesheet, opening the public
+        campaign table at ``#run-<pk>`` paints every cell of that row ``#fff3cd``, draws the 4px ``#ffc107``
+        bar on its first cell, and darkens the row's link to ``#0a58ca`` (about 5.8:1 on the highlight).
+        Bootstrap 5.3 paints each cell over the row with ``var(--bs-table-bg)``, so a row-level background
+        used to show nothing. The neighbouring row keeps the white cell and the page's default blue link, and an empty
+        or unmatched fragment highlights no cell."""
+        campaign = TargetList.objects.create(name='BS5 Row Highlight Campaign')
+        target_run = CampaignRun.objects.create(
+            campaign=campaign,
+            telescope_instrument='FTN/MuSCAT3',
+            window_start=date(2026, 7, 7),
+            window_end=date(2026, 7, 7),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        neighbour_run = CampaignRun.objects.create(
+            campaign=campaign,
+            telescope_instrument='FTS/MuSCAT4',
+            window_start=date(2026, 7, 8),
+            window_end=date(2026, 7, 8),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        table_url = f'{self.live_server_url}{reverse("campaigns:table", args=[campaign.pk])}'
+        highlight = 'rgb(255, 243, 205)'
+        page_errors = []
+        self.page.on('pageerror', lambda exc: page_errors.append(str(exc)))
+
+        cell_script = """cells => cells.map(el => getComputedStyle(el).backgroundColor)"""
+
+        self.page.goto(f'{table_url}#run-{target_run.pk}')
+        target_row = self.page.locator(f'tr#run-{target_run.pk}')
+        target_row.wait_for(state='attached')
+        target_cells = target_row.locator('td')
+        self.assertGreater(target_cells.count(), 1)
+        self.assertEqual(set(target_cells.evaluate_all(cell_script)), {highlight})
+        first_shadow = target_cells.first.evaluate('el => getComputedStyle(el).boxShadow')
+        self.assertIn('rgb(255, 193, 7)', first_shadow)
+        self.assertIn('4px', first_shadow)
+        self.assertEqual(target_row.locator('a').first.evaluate('el => getComputedStyle(el).color'), 'rgb(10, 88, 202)')
+
+        neighbour_row = self.page.locator(f'tr#run-{neighbour_run.pk}')
+        neighbour_row.wait_for(state='attached')
+        self.assertEqual(set(neighbour_row.locator('td').evaluate_all(cell_script)), {'rgb(255, 255, 255)'})
+        # The page's default link colour is custom.css's #007bff, not Bootstrap 5.3's #0d6efd.
+        self.assertEqual(
+            neighbour_row.locator('a').first.evaluate('el => getComputedStyle(el).color'), 'rgb(0, 123, 255)'
+        )
+
+        for fragment in ('', '#run-999999'):
+            with self.subTest(fragment=fragment):
+                self.page.goto(f'{table_url}{fragment}')
+                self.page.locator(f'tr#run-{target_run.pk}').wait_for(state='attached')
+                colours = self.page.locator('tbody td').evaluate_all(cell_script)
+                self.assertGreater(len(colours), 0)
+                self.assertNotIn(highlight, colours)
+
+        assert page_errors == []
+
 
 class TestTemplatesUseBootstrap5DataAttributes(SimpleTestCase):
     """UAT G-37.1-1 guard: ``tom_common/base.html`` loads Bootstrap 5, whose plugins bind only the

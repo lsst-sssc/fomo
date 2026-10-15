@@ -12,9 +12,20 @@
      rendered -- so this element must live inside additional_css, the CSS hook
      tom_common/base.html declares inside the document head (empty in the parent,
      so block.super is not needed). */
-  tr:target {
-    background-color: #fff3cd;
+  /* WR-04 / FIX-13 (Phase 41.1 Plan 15): Bootstrap 5.3's `.table > :not(caption) > * > *`
+     paints every cell with `var(--bs-table-bg)` over the row, so a background set on the row
+     itself is hidden. The colour must therefore be set on the cells, through that variable. */
+  tr:target > * {
+    --bs-table-bg: #fff3cd;
+  }
+  /* The amber bar sits on the first cell, because the cells paint over the row's own box-shadow. */
+  tr:target > :first-child {
     box-shadow: inset 4px 0 0 0 #ffc107;
+  }
+  /* The page's default link blue is #007bff (src/static/tom_common/css/custom.css), about 3.6:1 on
+     #fff3cd; #0a58ca is about 5.8:1 (above 4.5:1). */
+  tr:target a {
+    color: #0a58ca;
   }
 </style>
 {% endblock %}

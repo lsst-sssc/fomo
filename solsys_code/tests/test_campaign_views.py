@@ -726,21 +726,24 @@ class TestCampaignRunRowAnchor(CampaignViewTestBase):
         self.client.force_login(self.staff_user)
         response = self.client.get(self.table_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'tr:target')
+        self.assertContains(response, 'tr:target > *')
+        self.assertContains(response, '--bs-table-bg: #fff3cd')
 
     def test_anonymous_get_contains_tr_target_highlight_rule(self):
         """CR-01, anonymous/dict-row branch -- the highlight rule is page-level CSS, not
         per-row markup, so it must be served identically regardless of viewer."""
         response = self.client.get(self.table_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'tr:target')
+        self.assertContains(response, 'tr:target > *')
+        self.assertContains(response, '--bs-table-bg: #fff3cd')
 
     def test_empty_campaign_still_serves_tr_target_highlight_rule(self):
         """ANNOT-02 empty edge: the highlight rule ships with the page, not with a row --
         a campaign with zero run rows must still serve it."""
         response = self.client.get(self.table_url(campaign=self.empty_campaign))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'tr:target')
+        self.assertContains(response, 'tr:target > *')
+        self.assertContains(response, '--bs-table-bg: #fff3cd')
 
 
 class TestCampaignRunAnchorPagination(CampaignViewTestBase):
