@@ -16,9 +16,11 @@ predict a write failure it can detect without writing (today, a duplicate calend
 url), so its ``unprojectable`` count is a lower bound on the real sweep's.
 
 A cancelled request that never held a block (FIX-14) has no event: the sweep removes the
-event it had and counts it under ``cancelled_unplaced`` (a staff-confirmed one is kept and
-counted under ``cancelled_unplaced_kept``), with the same count in a dry run. The summary
-line comes from ``observation_projector.format_sweep_counters()``, shared with the unattended
+event it had and counts it under ``cancelled_unplaced``. A staff-confirmed one is kept, with its
+confirmation and every staff-edited field unchanged, counted under ``cancelled_unplaced_kept``
+and, by a real sweep, re-marked ``[C]`` (only the marker at the start of its title changes, so its
+ring reads Cancelled; GC-02); a dry run reports the same counts and leaves the title alone. The
+summary line comes from ``observation_projector.format_sweep_counters()``, shared with the unattended
 runner's project_sweep step.
 """
 

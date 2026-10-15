@@ -318,23 +318,45 @@ class TestCancelledUnplaced(_CancelledUnplacedTestBase):
         self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
         self.assertEqual(summary['LCO']['unchanged'], 1)
 
-    def test_a_staff_confirmed_event_is_kept_and_counted_in_both_modes(self) -> None:
+    def test_a_staff_confirmed_event_is_kept_counted_and_re_marked_only_by_the_real_sweep(self) -> None:
+        """GC-02 (supersedes 41.1-08's A7): both modes keep and count the confirmed event; only the
+        real sweep re-marks its title ``[C]``, a second real sweep writes nothing."""
         event = self._make_cancelled_unplaced('cancelled-unplaced-confirmed')
         staff = User.objects.create_user(username='sweep-confirmer')
         CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff)
+        queued_title = f'[Q] {event.title.split(" ", 1)[1]}'
+        CalendarEvent.objects.filter(pk=event.pk).update(title=queued_title)
         event.refresh_from_db()
-        before = (event.title, event.start_time, event.end_time, event.modified)
+        staff_fields = (event.start_time, event.end_time, event.description, event.telescope, event.instrument)
 
-        for args in (('--dry-run',), ()):
-            with self.subTest(args=args):
-                out = StringIO()
-                call_command('project_observation_calendar', *args, stdout=out, stderr=StringIO())
-                summary = _parse_summary(out.getvalue())
-                self.assertEqual(summary['LCO']['cancelled_unplaced_kept'], 1)
-                self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
-                event.refresh_from_db()
-                self.assertEqual((event.title, event.start_time, event.end_time, event.modified), before)
+        dry_out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=dry_out, stderr=StringIO())
+        dry_summary = _parse_summary(dry_out.getvalue())
+        self.assertEqual(dry_summary['LCO']['cancelled_unplaced_kept'], 1)
+        self.assertEqual(dry_summary['LCO']['cancelled_unplaced'], 0)
+        event.refresh_from_db()
+        modified_after_dry_run = event.modified
+        self.assertEqual(event.title, queued_title)
+
+        real_out = StringIO()
+        call_command('project_observation_calendar', stdout=real_out, stderr=StringIO())
+        real_summary = _parse_summary(real_out.getvalue())
+        self.assertEqual(real_summary['LCO']['cancelled_unplaced_kept'], 1)
+        self.assertEqual(real_summary['LCO']['cancelled_unplaced'], 0)
+        event.refresh_from_db()
+        self.assertEqual(event.title, f'[C] {queued_title[4:]}')
+        self.assertEqual(
+            (event.start_time, event.end_time, event.description, event.telescope, event.instrument), staff_fields
+        )
         self.assertEqual(CalendarEventMeta.objects.get(event=event).confirmed_by, staff)
+        modified_after_real_sweep = event.modified
+        self.assertGreater(modified_after_real_sweep, modified_after_dry_run)
+
+        again_out = StringIO()
+        call_command('project_observation_calendar', stdout=again_out, stderr=StringIO())
+        self.assertEqual(_parse_summary(again_out.getvalue())['LCO']['cancelled_unplaced_kept'], 1)
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.modified), (f'[C] {queued_title[4:]}', modified_after_real_sweep))
 
     def test_dry_run_and_real_counts_agree_then_a_second_sweep_reports_zero(self) -> None:
         """Precision and idempotency: the counter counts events removed (or a dry run would

@@ -278,9 +278,12 @@ every state, final as of this phase:
        ``[C]`` marks a cancelled request that held a block, drawn over that
        block. A request cancelled before any block was placed has no event
        at all: the next sweep removes the event it had and counts it under
-       ``cancelled_unplaced``, unless a staff member confirmed that event,
-       in which case it is kept and counted under
-       ``cancelled_unplaced_kept`` (see "When would I run the sweep?"
+       ``cancelled_unplaced``, unless a staff member confirmed that event.
+       A confirmed event of a request cancelled before any block was placed
+       is kept, with its confirmation and attribution untouched, and is
+       re-marked ``[C]`` on the next sweep (or the next save of that
+       record), so it never keeps a stale ``[Q]`` or ``[S]``; it is counted
+       under ``cancelled_unplaced_kept`` (see "When would I run the sweep?"
        below).
    * - ``[F]``
      - Failed (failure limit reached, or never attempted).
@@ -436,8 +439,9 @@ matching stderr line naming the ``observation_id``) tracks 1:1 with every
 row counted ``unprojectable``; ``cancelled_unplaced`` counts the events the
 sweep removed because their request was cancelled before any block was placed
 (such a request has no event, see the ``[C]`` row above);
-``cancelled_unplaced_kept`` counts those events it left in place because a
-staff member confirmed them; ``site_lookups`` counts a successful
+``cancelled_unplaced_kept`` counts those events it kept because a
+staff member confirmed them (a real sweep also re-marks each one ``[C]``,
+changing nothing but the marker at the start of its title); ``site_lookups`` counts a successful
 one-time portal lookup -- the observed-telescope lookup for an observed
 record, or the took-data check for a window-expired record that holds both
 times (see the ``[o]`` row above); ``site_lookup_failed`` counts a lookup
@@ -455,7 +459,10 @@ two numbers, and a record whose only pending change is the coarse-to-observed
 telescope token (e.g. ``LCO-2m0`` to ``FTN``) is reported ``unchanged`` by
 ``--dry-run`` but ``updated`` by the real sweep that follows it. Its
 ``cancelled_unplaced`` count is the number of events the real sweep will
-remove, and a second real sweep reports ``cancelled_unplaced: 0``. Second:
+remove, its ``cancelled_unplaced_kept`` count is the number of confirmed
+events the real sweep will keep and re-mark ``[C]`` (a dry run leaves their
+titles as they are), and a second real sweep reports
+``cancelled_unplaced: 0``. Second:
 ``--dry-run`` can only predict a write failure it can detect *without*
 writing -- today, a pre-existing duplicate calendar-event URL, which it
 counts as ``unprojectable`` just like a real sweep would. A write failure
@@ -2484,7 +2491,7 @@ what any one step's own output looks like.
    tick prints the number of lookups it made. ``cancelled_unplaced`` is the
    number of events of requests cancelled before any block was placed that a
    real tick would remove (``cancelled_unplaced_kept``: the staff-confirmed
-   ones it would leave); see "When would I run the sweep?" for every counter.
+   ones a real tick would keep and re-mark ``[C]``); see "When would I run the sweep?" for every counter.
 4. Run **discovery**:
 
    .. code-block:: console
