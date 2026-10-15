@@ -20,7 +20,7 @@ from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.db.models.signals import post_save
 from django.http import QueryDict
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape
@@ -48,6 +48,7 @@ from solsys_code.campaign_views import (
     AttributionQueueView,
     _confirmed_attribution_rows,
     attribution_return_state,
+    sanitised_table_query,
 )
 from solsys_code.models import (
     CalendarEventDismissal,
@@ -2072,6 +2073,110 @@ class TestAttributionTableQueryValues(AttributionViewTestBase):
                 response = self.client.get(self.attribution_url, {table_key: 'Bad;Sort'})
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn((table_key, 'Bad;Sort'), response.context['return_state_fields'])
+
+    def test_a_non_canonical_page_size_is_read_as_its_number_by_the_table_and_the_return_state(self):
+        """GC-03 / IN-08: '010', '+10', '1_0', ' 10' and full-width '１０' are all 10 on both sides."""
+        for value in ('010', '+10', '1_0', ' 10', '\uff11\uff10'):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'dismissed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['dismissed_table'].paginator.per_page, 10)
+                self.assertIn(('dismissed-per_page', '10'), response.context['return_state_fields'])
+
+    def test_a_non_canonical_confirmed_page_size_is_read_as_its_number(self):
+        response = self.client.get(self.attribution_url, {'confirmed-per_page': '010'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['confirmed_table'].paginator.per_page, 10)
+        self.assertIn(('confirmed-per_page', '10'), response.context['return_state_fields'])
+
+    def test_a_repeated_page_size_uses_its_last_value_on_both_sides(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': ['5', '010']})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].paginator.per_page, 10)
+        self.assertIn(('dismissed-per_page', '10'), response.context['return_state_fields'])
+
+    def test_a_repeated_sort_uses_its_last_value_on_both_sides(self):
+        cases = (
+            (['reason', '-dismissed_at'], ['-dismissed_at'], ('dismissed-sort', '-dismissed_at')),
+            (['Bad;Sort', 'reason'], ['reason'], ('dismissed-sort', 'reason')),
+            (['reason', 'Bad;Sort'], [], None),
+        )
+        for values, expected_order, expected_state in cases:
+            with self.subTest(values=values):
+                response = self.client.get(self.attribution_url, {'dismissed-sort': values})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([str(o) for o in response.context['dismissed_table'].order_by], expected_order)
+                state = response.context['return_state_fields']
+                if expected_state is None:
+                    self.assertNotIn('dismissed-sort', [key for key, _value in state])
+                else:
+                    self.assertIn(expected_state, state)
+
+    def test_an_empty_or_non_numeric_page_size_is_dropped_from_the_table_and_the_return_state(self):
+        for value in ('', 'abc', '10.0'):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'dismissed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['dismissed_table'].paginator.per_page, DEFAULT_TABLE_PER_PAGE)
+                self.assertNotIn('dismissed-per_page', [key for key, _value in response.context['return_state_fields']])
+
+    def test_the_page_size_bounds(self):
+        for value, expected in (('1', 1), ('100', 100), ('101', 100), ('1000', 100), ('0', 25), ('-0', 25), ('-1', 25)):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'dismissed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['dismissed_table'].paginator.per_page, expected)
+                self.assertIn(('dismissed-per_page', str(expected)), response.context['return_state_fields'])
+
+
+class TestSanitisedTableQueryCanonicalValues(SimpleTestCase):
+    """GC-03 / IN-08 (41.1-19): after ``sanitised_table_query()`` each table's page, size and sort key holds
+    at most one value, the last, and a page size is plain ASCII digits; nothing else is touched."""
+
+    KEYS = [('d-page', 'd-per_page', 'd-sort')]
+
+    def _sanitise(self, query_string):
+        return sanitised_table_query(QueryDict(query_string), self.KEYS)
+
+    def test_a_leading_zero_page_size_is_written_back_as_plain_digits(self):
+        self.assertEqual(self._sanitise('d-per_page=010').getlist('d-per_page'), ['10'])
+
+    def test_a_repeated_page_keeps_its_last_value(self):
+        self.assertEqual(self._sanitise('d-page=2&d-page=3').getlist('d-page'), ['3'])
+
+    def test_a_repeated_sort_keeps_its_last_value(self):
+        self.assertEqual(self._sanitise('d-sort=a&d-sort=-b').getlist('d-sort'), ['-b'])
+
+    def test_a_repeated_sort_ending_in_an_unusable_value_is_removed(self):
+        self.assertEqual(self._sanitise('d-sort=a&d-sort=Bad;Sort').getlist('d-sort'), [])
+
+    def test_other_keys_are_left_untouched(self):
+        sanitised = self._sanitise('band=high&other=x&event_page=2&record_page=3&e-per_page=010&d-per_page=7')
+        self.assertEqual(sanitised.getlist('band'), ['high'])
+        self.assertEqual(sanitised.getlist('other'), ['x'])
+        self.assertEqual(sanitised.getlist('event_page'), ['2'])
+        self.assertEqual(sanitised.getlist('record_page'), ['3'])
+        self.assertEqual(sanitised.getlist('e-per_page'), ['010'])
+        self.assertEqual(sanitised.getlist('d-per_page'), ['7'])
+
+    def test_a_query_with_no_table_keys_is_returned_unchanged(self):
+        query = QueryDict('band=high&other=x')
+        self.assertEqual(dict(sanitised_table_query(query, self.KEYS).lists()), dict(query.lists()))
+
+    def test_the_input_is_not_modified(self):
+        query = QueryDict('d-per_page=010&d-sort=a&d-sort=-b&d-page=2&d-page=3')
+        before = dict(query.lists())
+        self._sanitise('d-per_page=010')
+        sanitised_table_query(query, self.KEYS)
+        self.assertEqual(dict(query.lists()), before)
+
+    def test_a_second_pass_changes_nothing(self):
+        once = self._sanitise('d-per_page=%EF%BC%91%EF%BC%90&d-sort=a&d-sort=-b&d-page=2&d-page=3&d-per_page=1_0')
+        twice = sanitised_table_query(once, self.KEYS)
+        self.assertEqual(dict(twice.lists()), dict(once.lists()))
+        self.assertEqual(once.getlist('d-per_page'), ['10'])
 
 
 class TestRecordWorklistTelescopeToken(AttributionViewTestBase):

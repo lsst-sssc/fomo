@@ -160,8 +160,14 @@ def sanitised_table_query(query, key_sets):
       that does not fully match ``_RETURN_SORT_RE`` (the attribution page's return-state rules);
     - every other key, including the other tables' keys and the filter fields, is left alone.
 
-    A page size of 1 to ``MAX_TABLE_PER_PAGE`` is honoured exactly. The key names must be the ones
-    ``RequestConfig.configure()`` reads (WR-06 of 37-REVIEW.md): ``table.prefixed_page_field``,
+    A page size of 1 to ``MAX_TABLE_PER_PAGE`` is honoured exactly, but written back as plain ASCII
+    digits (``'010'``, ``'+10'``, ``'1_0'``, ``' 10'`` and full-width digits all become ``'10'``), and
+    after the helper each table's page, page-size and sort key holds at most one value -- the last one,
+    which is the value ``attribution_return_state()`` reads and the value ``RequestConfig`` uses. So a
+    table and its hidden return state always read the same value (41.1-19, IN-08 / GC-03), where
+    ``int('010')`` read 10 for the table but the return state's pattern dropped it. The sort keeps its
+    last value rather than every usable one because the return state carries one. The key names must be
+    the ones ``RequestConfig.configure()`` reads (WR-06 of 37-REVIEW.md): ``table.prefixed_page_field``,
     ``table.prefixed_per_page_field`` and ``table.prefixed_order_by_field``.
 
     Args:
@@ -184,12 +190,21 @@ def sanitised_table_query(query, key_sets):
                     sanitised[per_page_key] = str(MAX_TABLE_PER_PAGE)
                 elif per_page < 1:
                     sanitised[per_page_key] = str(DEFAULT_TABLE_PER_PAGE)
+                else:
+                    # IN-08: the plain-digit text, one value, so the return state's pattern reads it too.
+                    sanitised[per_page_key] = str(per_page)
         page = sanitised.get(page_key)
-        if page is not None and not _RETURN_PAGE_RE.fullmatch(page):
-            del sanitised[page_key]
+        if page is not None:
+            if _RETURN_PAGE_RE.fullmatch(page):
+                sanitised[page_key] = page
+            else:
+                del sanitised[page_key]
         sort = sanitised.get(sort_key)
-        if sort is not None and not _RETURN_SORT_RE.fullmatch(sort):
-            del sanitised[sort_key]
+        if sort is not None:
+            if _RETURN_SORT_RE.fullmatch(sort):
+                sanitised[sort_key] = sort
+            else:
+                del sanitised[sort_key]
     return sanitised
 
 
