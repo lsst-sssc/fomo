@@ -1066,7 +1066,9 @@ class TestRequestTokenTelescopeEvidence(TestCase):
         run = self._run('Some 1m0 run', site=self.cpt, telescope_class='1m0')
         for token in ('XYZ-1m0', 'OGG-0m4'):
             with self.subTest(token=token):
-                _score, evidence = telescope_match_score(run, token, '1M0-SCICAM-SINISTRO')
+                score, evidence = telescope_match_score(run, token, '1M0-SCICAM-SINISTRO')
+                self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+                self.assertEqual(evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
                 self.assertNotIn('LCO site code', evidence)
                 self.assertNotIn('not a listed LCO telescope', evidence)
 

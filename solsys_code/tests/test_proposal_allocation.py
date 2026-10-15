@@ -19,7 +19,6 @@ from solsys_code import proposal_allocation as pa
 from solsys_code.campaign_attribution import (
     LCO_OBSCODE_SITE_CLASS,
     LCO_SITE_CLASS_OBSCODES,
-    OBSERVED_TELESCOPE_OBSCODES,
 )
 from solsys_code.models import CampaignRun, ProposalTimeAllocation, WatchedProposal
 from solsys_code.solsys_code_observatory.models import Observatory
@@ -556,9 +555,31 @@ class ProposalCodeFetchabilityTests(TestCase):
         self.assertNotIn('117.2A2N.001', pa.proposal_codes_to_fetch())
         self.assertIn('117.2A2N.001', pa.proposal_codes_not_fetchable())
 
-    def test_portal_site_obscodes_are_the_label_obscodes_joined_to_the_lco_telescope_sets(self):
-        expected = frozenset(OBSERVED_TELESCOPE_OBSCODES.values()).union(*LCO_SITE_CLASS_OBSCODES.values())
-        self.assertEqual(pa._PORTAL_SITE_OBSCODES, expected)
+    def test_portal_site_obscodes_are_exactly_the_fifteen_listed_codes(self):
+        """The portal-fetchable obscodes are exactly these fifteen; a change to either table must change
+        this literal on purpose."""
+        self.assertEqual(
+            pa._PORTAL_SITE_OBSCODES,
+            frozenset(
+                {
+                    'E10',
+                    'F65',
+                    'I33',
+                    'K91',
+                    'K92',
+                    'K93',
+                    'Q63',
+                    'Q64',
+                    'V37',
+                    'V39',
+                    'W85',
+                    'W86',
+                    'W87',
+                    'Z24',
+                    'Z31',
+                }
+            ),
+        )
         self.assertTrue(set(LCO_OBSCODE_SITE_CLASS) <= pa._PORTAL_SITE_OBSCODES)
         self.assertNotIn('809', pa._PORTAL_SITE_OBSCODES)
 

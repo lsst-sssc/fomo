@@ -26,7 +26,7 @@ from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
-from solsys_code import campaign_gap
+from solsys_code import campaign_gap, campaign_utils
 from solsys_code.campaign_gap import (
     DEFAULT_WINDOW_DAYS,
     MAX_WINDOW_DAYS,
@@ -956,12 +956,23 @@ class TestGapAnalysisView(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="2026-10-14"')
 
-    def test_gap_view_is_not_throttled(self):
-        """GC-01: no throttle on the public gap page (developer decision 2026-10-14)."""
-        from solsys_code.campaign_views import CampaignGapAnalysisView
+    @mock.patch.object(campaign_utils, 'SITE_SEARCH_THROTTLE_LIMIT', 2)
+    def test_gap_view_answers_past_the_site_search_throttle_limit(self):
+        """GC-01: no throttle on the public gap page (developer decision 2026-10-14), shown by requests.
 
-        source = inspect.getsource(CampaignGapAnalysisView)
-        self.assertNotIn('_check_and_increment_throttle', source)
+        With the shared site-search limit patched to 2, three anonymous gap-page GETs all answer 200.
+        The three site-search GETs are the positive control: the third is a 429, which proves the
+        patched limit and the test cache are live in this test, so the gap page's three 200s mean the
+        shared throttle did not fire for it, wherever a throttle might have been attached.
+        """
+        for _ in range(3):
+            response, _mocked_gap = self._get_with_fixed_result({'site': self.site.pk})
+            self.assertEqual(response.status_code, 200)
+
+        search_url = reverse('campaigns:site_search')
+        with mock.patch('solsys_code.campaign_views.build_site_candidates', return_value={}):
+            statuses = [self.client.get(search_url, {'q': 'faulkes'}).status_code for _ in range(3)]
+        self.assertEqual(statuses, [200, 200, 429])
 
     def test_end_before_start_is_floored_and_named(self):
         """FIX-09 (UI E3 error): an end before the start is floored at the start, and the page says so."""
