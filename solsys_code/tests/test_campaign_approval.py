@@ -741,6 +741,39 @@ class TestRunStatusChange(CampaignApprovalTestBase):
         self.assertTrue(any('could not be synced' in m for m in messages_list))
 
 
+class TestApprovalQueueTableQueryValues(CampaignApprovalTestBase):
+    """GC-03 (WR-01, 41.1-15): the three approval tables read only sanitised page, size and sort values."""
+
+    def setUp(self):
+        self.client.login(username='staffcoordinator', password='pw')
+        self._make_pending_run()
+        self._make_pending_run(
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+            window_start=date(2026, 8, 2),
+            window_end=date(2026, 8, 2),
+        )
+
+    def test_a_negative_page_size_on_each_table_renders(self):
+        for key in ('pending-per_page', 'decided-per_page', 'review-per_page'):
+            with self.subTest(key=key):
+                response = self.client.get(reverse('campaigns:approval_queue'), {key: '-1'})
+                self.assertEqual(response.status_code, 200)
+
+    def test_an_oversized_page_size_is_shown_as_100(self):
+        response = self.client.get(reverse('campaigns:approval_queue'), {'decided-per_page': '1000'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['decided_table'].paginator.per_page, 100)
+
+    def test_an_unusable_page_and_sort_are_ignored(self):
+        response = self.client.get(
+            reverse('campaigns:approval_queue'), {'decided-page': '-3', 'pending-sort': 'Bad;Sort'}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['decided_table'].page.number, 1)
+
+
 class TestDecidedTableStatusActions(CampaignApprovalTestBase):
     """D-04 (Plan 02): the Decided table's Mark Cancelled/Mark Weathered action is gated by
     the independent ``status_actions`` flag, never by flipping ``show_actions`` -- the Site

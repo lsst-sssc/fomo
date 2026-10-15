@@ -142,6 +142,57 @@ MAX_TABLE_PER_PAGE = 100
 DEFAULT_TABLE_PER_PAGE = 25  # D-11
 
 
+def sanitised_table_query(query, key_sets):
+    """GC-03 (WR-01): return a copy of ``query`` whose table page, size and sort values are usable.
+
+    ``RequestConfig.configure()`` reads each table's page, size and sort straight from the query
+    string, and a non-positive ``per_page`` makes django-tables2's paginator raise, so a hand-edited
+    or stale link crashed the page. This is the one place those values are made safe, for every
+    table view (``CampaignRunTableView``, ``ApprovalQueueView``, ``AttributionQueueView``):
+
+    - a ``per_page`` that is a whole number above ``MAX_TABLE_PER_PAGE`` becomes
+      ``MAX_TABLE_PER_PAGE`` (the ceiling T-37-09-02 exists for);
+    - a ``per_page`` that is a whole number below 1 becomes ``DEFAULT_TABLE_PER_PAGE`` (CR-01 of
+      37-REVIEW.md: never the maximum, which would make the cheapest-looking request the most
+      expensive page);
+    - a ``per_page`` that is not a whole number is dropped;
+    - a page value that does not fully match ``_RETURN_PAGE_RE`` is dropped, and so is a sort value
+      that does not fully match ``_RETURN_SORT_RE`` (the attribution page's return-state rules);
+    - every other key, including the other tables' keys and the filter fields, is left alone.
+
+    A page size of 1 to ``MAX_TABLE_PER_PAGE`` is honoured exactly. The key names must be the ones
+    ``RequestConfig.configure()`` reads (WR-06 of 37-REVIEW.md): ``table.prefixed_page_field``,
+    ``table.prefixed_per_page_field`` and ``table.prefixed_order_by_field``.
+
+    Args:
+        query: a ``QueryDict`` (normally ``request.GET``); it is not modified.
+        key_sets: an iterable of ``(page_key, per_page_key, sort_key)`` tuples, one per table.
+
+    Returns:
+        QueryDict: a mutable copy of ``query`` with the unusable values clamped or removed.
+    """
+    sanitised = query.copy()
+    for page_key, per_page_key, sort_key in key_sets:
+        raw_per_page = sanitised.get(per_page_key)
+        if raw_per_page is not None:
+            try:
+                per_page = int(raw_per_page)
+            except (TypeError, ValueError):
+                del sanitised[per_page_key]
+            else:
+                if per_page > MAX_TABLE_PER_PAGE:
+                    sanitised[per_page_key] = str(MAX_TABLE_PER_PAGE)
+                elif per_page < 1:
+                    sanitised[per_page_key] = str(DEFAULT_TABLE_PER_PAGE)
+        page = sanitised.get(page_key)
+        if page is not None and not _RETURN_PAGE_RE.fullmatch(page):
+            del sanitised[page_key]
+        sort = sanitised.get(sort_key)
+        if sort is not None and not _RETURN_SORT_RE.fullmatch(sort):
+            del sanitised[sort_key]
+    return sanitised
+
+
 class CampaignRunTableView(SingleTableMixin, FilterView):
     """Sortable/paginated/filterable table of every CampaignRun for one campaign (VIEW-01/04).
 
@@ -169,9 +220,9 @@ class CampaignRunTableView(SingleTableMixin, FilterView):
         integer outside ``[1, MAX_TABLE_PER_PAGE]``, it is replaced on a mutable copy of
         ``request.GET`` before ``super().get()`` runs -- every other query parameter on
         the copy (``sort``, ``page``, and every ``CampaignRunFilterSet`` field) is left
-        untouched. A ``per_page`` that does not parse as an integer is left exactly as it
-        is: ``RequestConfig.configure()`` already ignores it via its own
-        ``except (ValueError, KeyError)``.
+        untouched. A ``per_page`` that does not parse as an integer is dropped from the copy
+        (``RequestConfig.configure()`` ignored it via its own ``except (ValueError, KeyError)``
+        either way).
 
         CR-01 (37-REVIEW.md): the two out-of-range directions are NOT clamped to the same
         value. A too-LARGE ``per_page`` (``> MAX_TABLE_PER_PAGE``) is clamped DOWN to
@@ -185,28 +236,31 @@ class CampaignRunTableView(SingleTableMixin, FilterView):
         the G-37-5 fix this cap ships alongside) is honoured exactly -- this is a ceiling,
         not a re-hardcoding of the old 25-row default.
 
-        WR-06 (37-REVIEW.md): the query-string field name is resolved from
-        ``self.table_class._meta`` (``prefix + per_page_field``) rather than the bare
-        literal ``'per_page'`` -- that is the exact same
-        ``table.prefixed_per_page_field`` expression ``RequestConfig.configure()`` itself
+        GC-03 (WR-01): the clamp now lives in ``sanitised_table_query()``, shared with the
+        staff approval and attribution tables, which also drops a page or sort value that does
+        not fully match ``_RETURN_PAGE_RE`` / ``_RETURN_SORT_RE`` (so ``?page=0`` opens page 1).
+
+        WR-06 (37-REVIEW.md): the query-string field names are resolved from
+        ``self.table_class._meta`` (``prefix + page_field`` / ``per_page_field`` /
+        ``order_by_field``) rather than the bare literals -- that is the exact same
+        ``table.prefixed_*_field`` expression ``RequestConfig.configure()`` itself
         reads (django-tables2 ``config.py``). Today the two agree only because
         ``CampaignRunTable.Meta`` sets neither ``prefix`` nor ``per_page_field``; resolving
         it dynamically means the cap keeps matching whichever parameter django-tables2
         actually reads even if that ever changes (e.g. a ``prefix`` added so a second table
         can render on the same page, as ``ApprovalQueueView`` already does).
         """
-        per_page_field = self.table_class._meta.prefix + self.table_class._meta.per_page_field
-        raw_per_page = request.GET.get(per_page_field)
-        if raw_per_page is not None:
-            try:
-                per_page = int(raw_per_page)
-            except (TypeError, ValueError):
-                per_page = None
-            if per_page is not None and not (1 <= per_page <= MAX_TABLE_PER_PAGE):
-                clamped = MAX_TABLE_PER_PAGE if per_page > MAX_TABLE_PER_PAGE else DEFAULT_TABLE_PER_PAGE
-                mutable_get = request.GET.copy()
-                mutable_get[per_page_field] = str(clamped)
-                request.GET = mutable_get
+        table_meta = self.table_class._meta
+        request.GET = sanitised_table_query(
+            request.GET,
+            [
+                (
+                    table_meta.prefix + table_meta.page_field,
+                    table_meta.prefix + table_meta.per_page_field,
+                    table_meta.prefix + table_meta.order_by_field,
+                )
+            ],
+        )
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
@@ -626,6 +680,14 @@ class ApprovalQueueView(StaffRequiredMixin, TemplateView):
             mode='resolve',
             empty_text='No sites currently need review.',
             order_by=(),
+        )
+        # GC-03 (WR-01): make each table's page, size and sort usable before RequestConfig reads them.
+        self.request.GET = sanitised_table_query(
+            self.request.GET,
+            [
+                (table.prefixed_page_field, table.prefixed_per_page_field, table.prefixed_order_by_field)
+                for table in (pending_table, decided_table, review_table)
+            ],
         )
         RequestConfig(self.request).configure(pending_table)
         RequestConfig(self.request).configure(decided_table)
@@ -1421,6 +1483,12 @@ class AttributionQueueView(StaffRequiredMixin, TemplateView):
 
         # D-22/D-24: the validated page/size/sort/band state, read once. The tables' Undo forms, the
         # worklist forms and the worklist pager links all carry it; none of them validates it again.
+        # GC-03 (WR-01): sanitise the tables' page, size and sort first and keep the result on the request,
+        # so RequestConfig below and the hidden return-state fields read the same values.
+        self.request.GET = sanitised_table_query(
+            self.request.GET,
+            zip(_RETURN_STATE_PAGE_KEYS, _RETURN_STATE_PER_PAGE_KEYS, _RETURN_STATE_SORT_KEYS, strict=True),
+        )
         return_state = attribution_return_state(self.request.GET)
 
         # D-01/D-04: two independent worklists, each paginated on its OWN GET parameter

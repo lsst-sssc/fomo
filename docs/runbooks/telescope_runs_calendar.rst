@@ -1105,7 +1105,10 @@ page 2 of it. If the row you acted on was the only one left on its page, you
 land on the last page that still has rows rather than on an empty page or back
 on page 1. The pages, page sizes, sorts and filter are carried in the page's
 own forms and links and checked again by the server, so a hand-edited value is
-ignored rather than followed.
+ignored rather than followed. A page size above 100 is shown as 100, a page
+size of zero or less is shown as 25, and a page number, size or sort the page
+cannot use is ignored, so the table opens at its default instead of showing
+an error. The approval queue's three tables follow the same rule.
 The confirmation prompts on the two Undo buttons are plain browser dialogs;
 cancel one and nothing changes.
 

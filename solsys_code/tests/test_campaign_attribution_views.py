@@ -39,6 +39,8 @@ from solsys_code.campaign_views import (
     _RETURN_STATE_PAGE_KEYS,
     _RETURN_STATE_PER_PAGE_KEYS,
     _RETURN_STATE_SORT_KEYS,
+    DEFAULT_TABLE_PER_PAGE,
+    MAX_TABLE_PER_PAGE,
     AttributionQueueView,
     _confirmed_attribution_rows,
     attribution_return_state,
@@ -1997,3 +1999,72 @@ class TestAttributionWorklistPager(AttributionViewTestBase):
         self.assertEqual(response.redirect_chain[-1][0], self._href(event_page='2'))
         self.assertEqual(response.context['event_groups'].number, 2)
         self.assertEqual(CalendarEventMeta.objects.get(event=orphan).run, self.campaign_run)
+
+
+class TestAttributionTableQueryValues(AttributionViewTestBase):
+    """GC-03 (WR-01, 41.1-15): the Dismissed and Confirmed tables read only sanitised page, size and sort
+    values, so a hand-edited or stale link renders a page instead of a server error, and each table and
+    its hidden return-state fields agree on the page size."""
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+        self.attribution_url = reverse('campaigns:attribution')
+        ObservationRecordDismissal.objects.create(
+            observation_record=self._make_record(observation_id='GC03-DISMISSED'),
+            run=self.campaign_run,
+            dismissed_by=self.staff_user,
+            dismissed_at=timezone.now(),
+            reason='Wrong night',
+        )
+        CampaignRunObservation.objects.create(
+            run=self.campaign_run,
+            observation_record=self._make_record(night_offset=1, observation_id='GC03-CONFIRMED'),
+            confirmed_by=self.staff_user,
+            confirmed_at=timezone.now(),
+        )
+
+    def test_negative_dismissed_page_size_renders_the_default_page_size(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': '-1'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].paginator.per_page, DEFAULT_TABLE_PER_PAGE)
+
+    def test_negative_and_zero_confirmed_page_sizes_render(self):
+        for value in ('-1', '0'):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'confirmed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['confirmed_table'].paginator.per_page, DEFAULT_TABLE_PER_PAGE)
+
+    def test_zero_dismissed_page_size_renders(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': '0'})
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_oversized_page_size_is_shown_as_100_in_the_table_and_the_return_state(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': '1000'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].paginator.per_page, MAX_TABLE_PER_PAGE)
+        self.assertIn(('dismissed-per_page', '100'), response.context['return_state_fields'])
+
+    def test_a_usable_page_size_is_left_alone(self):
+        response = self.client.get(self.attribution_url, {'confirmed-per_page': '50'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['confirmed_table'].paginator.per_page, 50)
+        self.assertIn(('confirmed-per_page', '50'), response.context['return_state_fields'])
+
+    def test_a_negative_page_is_ignored_and_opens_page_one(self):
+        response = self.client.get(self.attribution_url, {'dismissed-page': '-3'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].page.number, 1)
+        self.assertNotIn(('dismissed-page', '-3'), response.context['return_state_fields'])
+
+    def test_an_unusable_sort_is_ignored(self):
+        for table_key in ('dismissed-sort', 'confirmed-sort'):
+            with self.subTest(table_key=table_key):
+                response = self.client.get(self.attribution_url, {table_key: 'Bad;Sort'})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn((table_key, 'Bad;Sort'), response.context['return_state_fields'])
