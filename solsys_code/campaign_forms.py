@@ -192,12 +192,10 @@ class CampaignGapAnalysisForm(forms.Form):
 
     target = forms.ModelChoiceField(queryset=Target.objects.none(), required=False, label='Target')
     site = forms.ModelChoiceField(queryset=Observatory.objects.none(), required=True, label='Site')
-    # FIX-09 (D-09): any start date, past or future; `initial=date.today` is the callable, so the
-    # unbound form is pre-filled with the date of each request, not the date the module was imported.
+    # FIX-09 (D-09): any start date, past or future. Its initial is set in `__init__` (IN-07).
     start_date = forms.DateField(
         required=False,
         label='Start date (optional)',
-        initial=date.today,
         help_text='YYYY-MM-DD. Defaults to today. A past date analyses a window that has already happened.',
     )
     end_date = forms.DateField(
@@ -234,6 +232,11 @@ class CampaignGapAnalysisForm(forms.Form):
 
     def __init__(self, *args, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # IN-07 (FIX-09): the initial is the module's `_today` seam, looked up each time a form is built,
+        # so the unbound form shows the date of each request and the initial and the 5-year bound read
+        # today through the same function. Django copies the class's fields for each form but keeps the
+        # callable the class body was given, so a class-level reference would not see a test's patch.
+        self.fields['start_date'].initial = _today
         if campaign is not None:
             # D-12: target is optional (auto-selected server-side) for a single-target
             # campaign; required when there's more than one target to disambiguate.

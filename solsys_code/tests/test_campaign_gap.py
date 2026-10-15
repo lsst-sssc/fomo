@@ -947,6 +947,15 @@ class TestGapAnalysisView(TestCase):
         self.assertEqual(response.status_code, 400)
         mocked_gap.assert_not_called()
 
+    def test_unbound_gap_page_prefills_the_start_with_today(self):
+        """IN-07 (FIX-09): an unbound GET opens on today's date, read through the form's `_today` seam."""
+        gap_url = reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk})
+        with mock.patch('solsys_code.campaign_forms._today', return_value=date(2026, 10, 14)):
+            response = self.client.get(gap_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="2026-10-14"')
+
     def test_gap_view_is_not_throttled(self):
         """GC-01: no throttle on the public gap page (developer decision 2026-10-14)."""
         from solsys_code.campaign_views import CampaignGapAnalysisView

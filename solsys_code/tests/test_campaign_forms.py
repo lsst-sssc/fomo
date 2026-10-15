@@ -197,15 +197,16 @@ class CampaignGapAnalysisFormStartDateTest(TestCase):
         cls.campaign = TargetList.objects.create(name='Didymos')
 
     def test_unbound_form_prefills_start_with_today_per_request(self):
-        """The initial is the `date.today` callable (evaluated per request, not at import)."""
-        form = CampaignGapAnalysisForm(campaign=self.campaign)
-        field = form.fields['start_date']
-        # `datetime.date` is a C type whose `today` cannot be patched, so pin the callable itself:
-        # holding the callable (not a date) is what makes every request see its own today.
-        # (A bound built-in method is a fresh object on each access, so compare with ==, not `is`.)
-        self.assertTrue(callable(field.initial))
-        self.assertEqual(field.initial, date.today)
-        self.assertEqual(form.get_initial_for_field(field, 'start_date'), date.today())
+        """The initial is the module's `_today` seam, looked up each time a form is built (IN-07).
+
+        The initial and the 5-year bound read today through the one function, so patching it moves
+        both; the field holds the callable (not a date), so each request shows its own today.
+        """
+        with mock.patch('solsys_code.campaign_forms._today', return_value=date(2026, 10, 14)):
+            form = CampaignGapAnalysisForm(campaign=self.campaign)
+            field = form.fields['start_date']
+            self.assertTrue(callable(field.initial))
+            self.assertEqual(form.get_initial_for_field(field, 'start_date'), date(2026, 10, 14))
 
     def test_start_date_is_optional_and_accepts_past_and_future_dates(self):
         for value in ('', '2026-07-01', '2030-01-01'):
@@ -228,13 +229,14 @@ class CampaignGapAnalysisFormStartDateTest(TestCase):
         self.assertFalse(form.fields['start_date'].required)
 
     def test_rendered_form_lists_target_site_start_end_in_order_with_help_texts(self):
-        html = render_crispy_form(CampaignGapAnalysisForm(campaign=self.campaign))
+        with mock.patch('solsys_code.campaign_forms._today', return_value=date(2026, 10, 14)):
+            html = render_crispy_form(CampaignGapAnalysisForm(campaign=self.campaign))
         positions = [html.index(f'id="id_{name}"') for name in ('target', 'site', 'start_date', 'end_date')]
         self.assertEqual(positions, sorted(positions))
         self.assertLess(positions[-1], html.index('Update Results'))
         self.assertIn(self.START_HELP, html)
         self.assertIn(self.END_HELP, html)
-        self.assertIn(f'value="{date.today().isoformat()}"', html)
+        self.assertIn('value="2026-10-14"', html)
 
 
 class CampaignGapAnalysisFormStartDateBoundTest(TestCase):
