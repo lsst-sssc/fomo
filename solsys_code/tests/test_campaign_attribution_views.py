@@ -31,7 +31,11 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import campaign_attribution
 from solsys_code.allocation_projector import allocation_events
-from solsys_code.campaign_attribution import candidates_for_event, event_attribution_backlog
+from solsys_code.campaign_attribution import (
+    LCO_SITE_CLASS_OBSCODES,
+    candidates_for_event,
+    event_attribution_backlog,
+)
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.campaign_tables import AttributionConfirmedTable, AttributionDismissedTable
 from solsys_code.campaign_utils import unlink_event_from_run
@@ -2068,3 +2072,56 @@ class TestAttributionTableQueryValues(AttributionViewTestBase):
                 response = self.client.get(self.attribution_url, {table_key: 'Bad;Sort'})
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn((table_key, 'Bad;Sort'), response.context['return_state_fields'])
+
+
+class TestRecordWorklistTelescopeToken(AttributionViewTestBase):
+    """WR-06 (41.1-19; FIX-12): the staff page's record worklist scores a record with its own telescope
+    token, so an ``LSC-1m0`` record shows the site-level Telescope evidence against a run at a listed LSC
+    1m0 telescope and the mismatch against a run at a CPT 1m0 telescope. Obscodes come from the table."""
+
+    def test_the_record_worklist_shows_the_site_tier_evidence_of_the_records_own_token(self):
+        lsc_obscodes = sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])
+        cpt_obscodes = sorted(LCO_SITE_CLASS_OBSCODES[('cpt', '1m0')])
+        lsc_site = Observatory.objects.create(obscode=lsc_obscodes[0], name='LSC 1m first', short_name='LSC')
+        cpt_site = Observatory.objects.create(obscode=cpt_obscodes[0], name='CPT 1m first', short_name='CPT')
+        runs = {
+            name: CampaignRun.objects.create(
+                campaign=self.campaign,
+                telescope_instrument=f'{name} 1m0 SINISTRO',
+                telescope_class='1m0',
+                window_start=date(2026, 9, 1),
+                window_end=date(2026, 9, 2),
+                site=site,
+            )
+            for name, site in (('LSC', lsc_site), ('CPT', cpt_site))
+        }
+        record = self._make_record(
+            observation_id='WR06-PAGE',
+            parameters={
+                'proposal': 'TEST',
+                'instrument_type': '1M0-SCICAM-SINISTRO',
+                'request_site': 'lsc',
+                'start': datetime(2026, 9, 1, 22, 0).isoformat(),
+                'end': datetime(2026, 9, 2, 6, 0).isoformat(),
+            },
+        )
+        self.assertEqual(CalendarEventMeta.objects.get(observation_record=record).event.telescope, 'LSC-1m0')
+        listing = ', '.join(lsc_obscodes)
+        site_evidence = (
+            f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {listing}, "
+            f"which include the run's site obscode {lsc_obscodes[0]}"
+        )
+        none_evidence = (
+            f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {listing}, "
+            f"none of which is the run's site obscode {cpt_obscodes[0]} (listed for 'cpt' 1m0)"
+        )
+
+        self.client.force_login(self.staff_user)
+        response = self.client.get(reverse('campaigns:attribution'))
+
+        self.assertEqual(response.status_code, 200)
+        group = next(g for g in response.context['record_groups'] if g.orphan.pk == record.pk)
+        by_run = {c.run.pk: c for c in group.candidates}
+        self.assertEqual(by_run[runs['LSC'].pk].telescope_evidence, site_evidence)
+        self.assertEqual(by_run[runs['CPT'].pk].telescope_evidence, none_evidence)
+        self.assertContains(response, escape(site_evidence))

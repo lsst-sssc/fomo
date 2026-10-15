@@ -10,14 +10,16 @@ from datetime import date, datetime
 from datetime import timezone as dt_timezone
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.db.models.signals import post_save
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from tom_calendar.models import CalendarEvent
 from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
-from solsys_code.calendar_utils import SITE_TELESCOPE_MAP
+from solsys_code.calendar_utils import SITE_TELESCOPE_MAP, extract_instrument
 from solsys_code.campaign_attribution import (
     BAND_HIGH,
     BAND_LOW,
@@ -46,6 +48,7 @@ from solsys_code.campaign_attribution import (
     orphan_observation_records,
     orphans_needing_attribution_count,
     record_attribution_backlog,
+    record_telescope_token,
     telescope_match_score,
     unattributable_orphan_count,
 )
@@ -56,7 +59,7 @@ from solsys_code.models import (
     CampaignRunObservation,
     ObservationRecordDismissal,
 )
-from solsys_code.observation_projector import receiver_on_record_save
+from solsys_code.observation_projector import facility_for, receiver_on_record_save, stage_for, telescope_token
 from solsys_code.solsys_code_observatory.models import Observatory
 
 
@@ -1214,3 +1217,259 @@ class TestLcoTelescopeTable(TestCase):
 
     def test_the_legacy_site_table_is_unchanged_for_gap_analysis(self):
         self.assertEqual(LCO_SITE_CODE_TO_OBSCODE, {'coj': 'E10'})
+
+
+class TestRecordTelescopeToken(TestCase):
+    """41.1-19 (WR-06; FIX-12): the record worklist scores a record with its own telescope token --
+    its own calendar event's ``telescope``, or the one ``observation_projector.telescope_token()``
+    derives when it has no event -- so a real ``LSC-1m0`` record reaches the site tier. Fixture
+    obscodes are read from ``LCO_SITE_CLASS_OBSCODES``, never typed as literals."""
+
+    INSTRUMENT = '1M0-SCICAM-SINISTRO'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.campaign = TargetList.objects.create(name='WR-06 Record Token Campaign')
+        cls.target = NonSiderealTargetFactory.create()
+        cls.campaign.targets.add(cls.target)
+        cls.owner = User.objects.create(username='wr06-record-owner')
+        cls.lsc_obscodes = sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])
+        cls.cpt_obscodes = sorted(LCO_SITE_CLASS_OBSCODES[('cpt', '1m0')])
+        cls.lsc_site = Observatory.objects.create(
+            obscode=cls.lsc_obscodes[0], name='Cerro Tololo 1m first listed', short_name='LSC-1m0'
+        )
+        cls.cpt_site = Observatory.objects.create(
+            obscode=cls.cpt_obscodes[0], name='Sutherland 1m first listed', short_name='CPT-1m0'
+        )
+        # Windows overlap the records' 2026-09-01..2026-09-02 window so a NONE run still scores above zero.
+        cls.lsc_run = CampaignRun.objects.create(
+            campaign=cls.campaign,
+            telescope_instrument='LSC 1m0 SINISTRO',
+            telescope_class='1m0',
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=cls.lsc_site,
+        )
+        cls.cpt_run = CampaignRun.objects.create(
+            campaign=cls.campaign,
+            telescope_instrument='CPT 1m0 SINISTRO',
+            telescope_class='1m0',
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=cls.cpt_site,
+        )
+
+    @staticmethod
+    def _listing(site, aperture):
+        return ', '.join(sorted(LCO_SITE_CLASS_OBSCODES[(site, aperture)]))
+
+    @property
+    def lsc_site_evidence(self):
+        return (
+            f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {self._listing('lsc', '1m0')}, "
+            f"which include the run's site obscode {self.lsc_obscodes[0]}"
+        )
+
+    @property
+    def cpt_none_evidence(self):
+        return (
+            f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {self._listing('lsc', '1m0')}, "
+            f"none of which is the run's site obscode {self.cpt_obscodes[0]} (listed for 'cpt' 1m0)"
+        )
+
+    def _parameters(self, **extra):
+        parameters = {
+            'proposal': 'TEST',
+            'instrument_type': self.INSTRUMENT,
+            'start': datetime(2026, 9, 1, 22, 0).isoformat(),
+            'end': datetime(2026, 9, 2, 6, 0).isoformat(),
+        }
+        parameters.update(extra)
+        return parameters
+
+    def _record(self, observation_id, *, facility='LCO', status='PENDING', parameters=None, **fields):
+        return ObservationRecord.objects.create(
+            target=self.target,
+            user=self.owner,
+            facility=facility,
+            observation_id=observation_id,
+            status=status,
+            parameters=self._parameters() if parameters is None else parameters,
+            **fields,
+        )
+
+    def _record_without_event(self, observation_id, *, facility='LCO', status='PENDING', parameters=None, **fields):
+        """bulk_create sends no post_save, so the projector draws no event for the record."""
+        record = ObservationRecord(
+            target=self.target,
+            user=self.owner,
+            facility=facility,
+            observation_id=observation_id,
+            status=status,
+            parameters=self._parameters() if parameters is None else parameters,
+            **fields,
+        )
+        ObservationRecord.objects.bulk_create([record])
+        return ObservationRecord.objects.get(observation_id=observation_id)
+
+    def _by_run(self, candidates):
+        return {c.run.pk: c for c in candidates}
+
+    def test_a_record_restricted_to_lsc_reaches_the_site_tier_end_to_end(self):
+        record = self._record('WR06-LSC', parameters=self._parameters(request_site='lsc'))
+        self.assertEqual(CalendarEventMeta.objects.get(observation_record=record).event.telescope, 'LSC-1m0')
+
+        self.assertEqual(record_telescope_token(record, self.INSTRUMENT), 'LSC-1m0')
+        by_run = self._by_run(candidates_for_record(record))
+
+        self.assertEqual(by_run[self.lsc_run.pk].telescope_evidence, self.lsc_site_evidence)
+        self.assertEqual(by_run[self.cpt_run.pk].telescope_evidence, self.cpt_none_evidence)
+        self.assertEqual(telescope_match_score(self.lsc_run, 'LSC-1m0', self.INSTRUMENT)[0], TELESCOPE_MATCH_SITE)
+        self.assertEqual(telescope_match_score(self.cpt_run, 'LSC-1m0', self.INSTRUMENT)[0], TELESCOPE_MATCH_NONE)
+
+    def test_the_backlog_and_is_offered_candidate_carry_the_same_evidence(self):
+        record = self._record('WR06-BACKLOG', parameters=self._parameters(request_site='lsc'))
+
+        groups = {g.orphan.pk: g for g in record_attribution_backlog()}
+        by_run = self._by_run(groups[record.pk].candidates)
+        self.assertEqual(by_run[self.lsc_run.pk].telescope_evidence, self.lsc_site_evidence)
+        self.assertEqual(by_run[self.cpt_run.pk].telescope_evidence, self.cpt_none_evidence)
+
+        offered = is_offered_candidate('record', record.pk, self.lsc_run.pk)
+        self.assertEqual(offered.telescope_evidence, self.lsc_site_evidence)
+
+    def test_a_token_changed_after_the_page_render_is_re_read_when_the_post_is_checked(self):
+        """Edge FIX-12 concurrency: nothing is cached across the render and the POST."""
+        record = self._record('WR06-POST', parameters=self._parameters(request_site='lsc'))
+        before = is_offered_candidate('record', record.pk, self.lsc_run.pk)
+        self.assertEqual(before.telescope_evidence, self.lsc_site_evidence)
+
+        event_pk = CalendarEventMeta.objects.get(observation_record=record).event_id
+        CalendarEvent.objects.filter(pk=event_pk).update(telescope='LCO-1m0')
+
+        after = is_offered_candidate('record', record.pk, self.lsc_run.pk)
+        self.assertEqual(after.telescope_evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
+
+    def test_the_records_own_event_token_wins(self):
+        record = self._record('WR06-EVENT-WINS')
+        event_pk = CalendarEventMeta.objects.get(observation_record=record).event_id
+        self.assertEqual(CalendarEvent.objects.get(pk=event_pk).telescope, 'LCO-1m0')
+        CalendarEvent.objects.filter(pk=event_pk).update(telescope='LSC-1m0')
+
+        record = ObservationRecord.objects.get(pk=record.pk)
+        self.assertEqual(record_telescope_token(record, self.INSTRUMENT), 'LSC-1m0')
+        by_run = self._by_run(candidates_for_record(record))
+        self.assertEqual(by_run[self.lsc_run.pk].telescope_evidence, self.lsc_site_evidence)
+
+    def test_a_blank_event_telescope_falls_through_to_the_derived_token(self):
+        record = self._record('WR06-BLANK', parameters=self._parameters(request_site='lsc'))
+        event_pk = CalendarEventMeta.objects.get(observation_record=record).event_id
+        CalendarEvent.objects.filter(pk=event_pk).update(telescope='  ')
+
+        record = ObservationRecord.objects.get(pk=record.pk)
+        self.assertEqual(record_telescope_token(record, self.INSTRUMENT), 'LSC-1m0')
+
+    def test_a_cancelled_record_with_no_event_is_scored_with_the_derived_token(self):
+        record = self._record('WR06-CANCELLED', status='CANCELED', parameters=self._parameters(request_site='lsc'))
+        self.assertFalse(CalendarEventMeta.objects.filter(observation_record=record).exists())
+
+        self.assertEqual(record_telescope_token(record, self.INSTRUMENT), 'LSC-1m0')
+        by_run = self._by_run(candidates_for_record(record))
+        self.assertEqual(by_run[self.lsc_run.pk].telescope_evidence, self.lsc_site_evidence)
+
+    def test_an_unrestricted_queued_record_reads_the_aperture_comparison(self):
+        record = self._record('WR06-QUEUED')
+
+        self.assertEqual(record_telescope_token(record, self.INSTRUMENT), 'LCO-1m0')
+        for candidate in candidates_for_record(record):
+            with self.subTest(run=candidate.run.pk):
+                self.assertEqual(
+                    candidate.telescope_evidence,
+                    telescope_match_score(candidate.run, None, self.INSTRUMENT)[1],
+                )
+
+    def test_a_record_with_no_derivable_token_keeps_the_token_less_comparison(self):
+        gem = self._record('WR06-GEM', facility='GEM')
+        no_instrument = self._record_without_event(
+            'WR06-NO-INSTRUMENT',
+            parameters={'start': datetime(2026, 9, 1, 22, 0).isoformat(), 'request_site': 'lsc'},
+        )
+        for record, instrument in ((gem, self.INSTRUMENT), (no_instrument, None)):
+            with self.subTest(observation_id=record.observation_id):
+                self.assertIsNone(record_telescope_token(record, instrument))
+                candidates = candidates_for_record(record)
+                self.assertTrue(candidates)
+                for candidate in candidates:
+                    self.assertEqual(
+                        candidate.telescope_evidence,
+                        telescope_match_score(candidate.run, None, instrument)[1],
+                    )
+
+    def test_the_derived_token_is_the_projectors_own(self):
+        """Parity: for a record with no event, the record path's token IS telescope_token()."""
+        records = {
+            'restricted': self._record_without_event(
+                'WR06-P-RESTRICTED', parameters=self._parameters(request_site='lsc')
+            ),
+            'unrestricted': self._record_without_event('WR06-P-UNRESTRICTED'),
+            'observed': self._record_without_event(
+                'WR06-P-OBSERVED',
+                status='COMPLETED',
+                parameters=self._parameters(request_site='lsc', observed_site='cpt', observed_telescope='1m0a'),
+            ),
+            'soar': self._record_without_event(
+                'WR06-P-SOAR', facility='SOAR', parameters=self._parameters(instrument_type='SOAR_GHTS_REDCAM')
+            ),
+        }
+        for name, record in records.items():
+            with self.subTest(record=name):
+                self.assertFalse(CalendarEventMeta.objects.filter(observation_record=record).exists())
+                instrument = extract_instrument(record.parameters)
+                facility = facility_for(record)
+                expected = telescope_token(record, stage_for(record, facility), instrument)
+                self.assertEqual(record_telescope_token(record, instrument), expected)
+        self.assertEqual(record_telescope_token(records['observed'], self.INSTRUMENT), 'CPT-1m0')
+
+    def test_a_prefetched_record_reads_its_token_without_a_calendar_query(self):
+        record = self._record('WR06-QUERIES', parameters=self._parameters(request_site='lsc'))
+        prefetched = (
+            orphan_observation_records().select_related('target', 'calendar_event_meta__event').get(pk=record.pk)
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            candidates = candidates_for_record(prefetched)
+
+        self.assertTrue(candidates)
+        sql = ' '.join(q['sql'] for q in queries.captured_queries)
+        self.assertNotIn('tom_calendar_calendarevent', sql)
+        self.assertNotIn('solsys_code_calendareventmeta', sql)
+
+    def test_the_prefixed_indeterminate_wording_no_longer_contradicts_itself(self):
+        """IN-10: a site clause followed by an unresolved comparison names what is unresolved."""
+        unlisted = Observatory.objects.create(obscode='809', name='La Silla (not an LCO telescope)', short_name='LS')
+        self.assertNotIn('809', LCO_OBSCODE_SITE_CLASS)
+        run = CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='no aperture token here',
+            telescope_class='',
+            site_raw='',
+            window_start=None,
+            window_end=None,
+            site=unlisted,
+        )
+        score, evidence = telescope_match_score(run, 'COJ-1m0', self.INSTRUMENT)
+        self.assertEqual(score, TELESCOPE_MATCH_INDETERMINATE)
+        self.assertTrue(
+            evidence.endswith(
+                "so the aperture classes are compared: the orphan's and the run's aperture classes "
+                'could not both be resolved'
+            ),
+            evidence,
+        )
+        # The unprefixed wording is unchanged.
+        bare_score, bare_evidence = telescope_match_score(run, None, None)
+        self.assertEqual(bare_score, TELESCOPE_MATCH_INDETERMINATE)
+        self.assertEqual(
+            bare_evidence,
+            "neither the orphan's telescope/site nor the run's telescope class could be resolved for comparison",
+        )

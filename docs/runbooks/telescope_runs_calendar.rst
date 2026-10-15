@@ -1081,10 +1081,18 @@ this costs precision, never a wrong mismatch. The list is
 ``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` (the 1-metre and 2-metre
 telescopes at Siding Spring, Cerro Tololo, Sutherland, Tenerife, McDonald
 and Haleakala); it holds no 0.4-metre telescope yet. An observation record
-on "Observation records awaiting attribution" -- and the calendar event
-drawn from it, which is attributed through its record -- carries no
-telescope token, so its Telescope fact is always the aperture-class
-comparison. A request restricted to one site (stored as ``request_site``)
+on "Observation records awaiting attribution" -- the calendar event drawn
+from it is attributed through its record -- is matched with its own
+telescope token: the token on the calendar event drawn from it (for
+example ``LSC-1m0`` for a request restricted to Cerro Tololo, or
+``CPT-1m0`` once it was observed at Sutherland) or, for a record with no
+calendar event (such as a request cancelled before any block was placed),
+the token FOMO would draw for it. The same site-level rules then apply, so
+that record reaches the site level against a single-site run at one of that
+telescope's listed sites. An unrestricted request still in the queue
+reads ``LCO-1m0`` and is compared by aperture class, and so is any record
+against a run with no site, which is the usual case for an LCO queue run.
+A request restricted to one site (stored as ``request_site``)
 shows that site's token on the calendar while it is queued, for example
 ``COJ-1m0``; an unrestricted request shows ``LCO-1m0`` until it is
 observed. An LCO queue run normally has no site. For a single-site run,

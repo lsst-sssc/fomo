@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date as date_cls
 from datetime import datetime
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 from tom_calendar.models import CalendarEvent
 from tom_observations.models import ObservationRecord
@@ -32,6 +33,12 @@ from solsys_code.models import (
     CampaignRun,
     CampaignRunObservation,
     ObservationRecordDismissal,
+)
+from solsys_code.observation_projector import (
+    PROJECTED_FACILITIES,
+    facility_for_or_none,
+    stage_for,
+    telescope_token,
 )
 from solsys_code.telescope_runs import SITES as CLASSICAL_TELESCOPE_SITES
 
@@ -74,7 +81,8 @@ from solsys_code.telescope_runs import SITES as CLASSICAL_TELESCOPE_SITES
 #
 # 41.1-17 (FIX-12): attribution no longer reads this table -- telescope_match_score() step 2 keys
 # on LCO_SITE_CLASS_OBSCODES below. It is kept, unchanged, only for gap-analysis rung 1
-# (campaign_gap.observation_site_obscode()) and, until 41.1-18, proposal allocation. 'coj' -> 'E10'
+# (campaign_gap.observation_site_obscode()), its only reader (proposal allocation reads
+# LCO_SITE_CLASS_OBSCODES since 41.1-18). 'coj' -> 'E10'
 # names the FTS 2m0, so a COJ 1m0 observation still resolves to E10 there: a known approximation,
 # the gap-analysis half of SEED-261007-j63, left for the next change to gap-analysis site
 # resolution (Phase 42's GAPB-01 is the expected trigger). Do not add a site here.
@@ -390,8 +398,8 @@ def telescope_match_score(
        classical-vocabulary-derived obscode against ``run.site.obscode``. Only telescope tokens
        with no observed-site entry (``'Magellan-Clay'``, ``'Magellan-Baade'``, ``'NTT'``) can
        still reach this step; the evidence string a classical-alias match produces also reads
-       "orphan telescope '...' is a classical site alias for ..." rather than the step-1
-       wording ("orphan LCO site code '...' resolves to obscode ...") -- same score, different
+       "orphan telescope '...' is a classical site alias for ..." rather than step 2's wording
+       ("orphan LCO site code '...' (class) resolves to obscodes ...") -- same score, different
        operator-facing text.
     4. Otherwise compare aperture classes: the orphan's telescope code (falling back to its
        instrument code, which carries a leading aperture token in the real LCO data --
@@ -409,7 +417,7 @@ def telescope_match_score(
     Args:
         run: the candidate CampaignRun.
         telescope_code: the orphan's telescope string, or None.
-        instrument_code: the orphan's instrument string, or None (used as a step-3 fallback).
+        instrument_code: the orphan's instrument string, or None (the step-4 fallback).
 
     Returns:
         tuple[float, str]: (score, human-readable evidence string naming the actual
@@ -452,6 +460,10 @@ def telescope_match_score(
         )
 
     score, evidence = _classical_or_aperture_score(run, telescope_code, instrument_code)
+    if site_clause and score == TELESCOPE_MATCH_INDETERMINATE:
+        # IN-10: after the step-2 clause the bare wording ("neither the orphan's telescope/site ... could be
+        # resolved") would contradict the clause just before it, which resolved the orphan's site.
+        evidence = "the orphan's and the run's aperture classes could not both be resolved"
     return score, f'{site_clause}{evidence}'
 
 
@@ -786,14 +798,57 @@ def _record_window(record: ObservationRecord) -> tuple[date_cls | None, date_cls
     return start.date(), end.date()
 
 
+def record_telescope_token(record: ObservationRecord, instrument_code: str | None) -> str | None:
+    """The record's own telescope token, for scoring it on the record worklist (WR-06; FIX-12, D-11).
+
+    The token is the string the observation projector writes to ``CalendarEvent.telescope`` --
+    ``'LSC-1m0'`` for a request restricted to Cerro Tololo, ``'CPT-1m0'`` once it was observed at
+    Sutherland, ``'LCO-1m0'`` for an unrestricted queued request. It is read, in order, from:
+
+    1. the non-blank ``telescope`` of the record's own calendar event (the one
+       ``CalendarEventMeta.observation_record`` links to it), which is the token the projector wrote
+       (and any staff edit of it);
+    2. for a record of a facility the projector draws (``PROJECTED_FACILITIES``) that has no event
+       (such as a request cancelled before any block was placed, FIX-14), a dict ``parameters`` and
+       an extracted instrument: the projector's own ``telescope_token()``, so there is one
+       derivation and not a second copy of its rules here.
+
+    Makes no network call and writes nothing. ``None`` keeps the token-less aperture comparison.
+
+    Args:
+        record: the un-attributed ObservationRecord.
+        instrument_code: the record's extracted instrument (``extract_instrument()``), or None.
+
+    Returns:
+        str | None: the record's telescope token, or None when it has no derivable one (a facility
+            the projector does not draw, or no extractable instrument). Never raises.
+    """
+    try:
+        event_token = (record.calendar_event_meta.event.telescope or '').strip()
+    except ObjectDoesNotExist:
+        event_token = ''
+    if event_token:
+        return event_token
+    if record.facility not in PROJECTED_FACILITIES or not isinstance(record.parameters, dict) or not instrument_code:
+        return None
+    facility = facility_for_or_none(record)
+    if facility is None:
+        return None
+    return telescope_token(record, stage_for(record, facility), instrument_code)
+
+
 def candidates_for_record(
     record: ObservationRecord, dismissed_run_ids: set[int] | None = None
 ) -> list[AttributionCandidate]:
     """Scored, dismissal-aware, boundary-gated candidate list for one ObservationRecord orphan.
 
-    The telescope-match signal never attempts a live API resolution here (that is the sync
-    command's job, not the matcher's) -- the orphan's ``telescope_code`` is always None for a
-    record, so ``telescope_match_score()`` falls to its aperture-class or indeterminate tiers.
+    The record is scored with its own telescope token (WR-06): its own calendar event's
+    ``telescope``, or, when it has no event, the token ``observation_projector.telescope_token()``
+    derives from its stored request/observed site (``record_telescope_token()``), so a real
+    ``LSC-1m0`` record can reach the FIX-12 site tier. A record with no derivable token passes
+    None and ``telescope_match_score()`` falls to its aperture-class or indeterminate tiers. The
+    telescope-match signal never attempts a live API resolution here (that is the sync command's
+    job, not the matcher's): the token is read from stored data only.
 
     Drops candidates whose *rounded display* score (``round(score, 2)``, per
     ``_build_candidate()``) is 0.0 -- see ``candidates_for_event()``'s docstring and the
@@ -815,12 +870,13 @@ def candidates_for_record(
 
     orphan_start, orphan_end = _record_window(record)
     instrument_code = extract_instrument(record.parameters or {})
+    telescope_code = record_telescope_token(record, instrument_code)
 
     candidates = []
     for run in _eligible_runs_for_record(record).select_related('campaign', 'site'):
         if run.pk in dismissed_run_ids:
             continue
-        candidate = _build_candidate(run, orphan_start, orphan_end, None, instrument_code)
+        candidate = _build_candidate(run, orphan_start, orphan_end, telescope_code, instrument_code)
         # 28-REVIEW.md IN-01: see the matching comment in candidates_for_event() -- this
         # compares the ROUNDED display score, deliberately deferred rather than fixed
         # (inert at the current 0.25/0.35/0.40 weights; re-tune trigger recorded there).
@@ -923,7 +979,8 @@ def record_attribution_backlog(band: str | None = None) -> list[AttributionOrpha
             orphan pk. Never raises.
     """
     groups = []
-    for record in orphan_observation_records().select_related('target'):
+    # WR-06: the record's own event is prefetched with it, so reading its telescope token costs no query.
+    for record in orphan_observation_records().select_related('target', 'calendar_event_meta__event'):
         full_candidates = candidates_for_record(record)
         candidates = [c for c in full_candidates if c.band == band] if band is not None else full_candidates
         if not candidates:
@@ -966,7 +1023,8 @@ def unattributable_orphan_count() -> int:
         int: total orphans (both kinds) with zero candidates.
     """
     event_count = sum(1 for event in orphan_calendar_events() if not candidates_for_event(event))
-    record_count = sum(1 for record in orphan_observation_records() if not candidates_for_record(record))
+    records = orphan_observation_records().select_related('target', 'calendar_event_meta__event')
+    record_count = sum(1 for record in records if not candidates_for_record(record))
     return event_count + record_count
 
 
