@@ -899,13 +899,21 @@ class TestGapAnalysisView(TestCase):
         return response, mocked_gap
 
     def test_bound_get_without_start_date_starts_today(self):
-        """FIX-09 (UI E3 empty): an old bookmark with no start_date is analysed from today."""
-        response, _ = self._get_with_fixed_result({'site': self.site.pk})
+        """FIX-09 (UI E3 empty, IN-01): an old bookmark with no start_date is analysed from today.
+
+        "Today" is read through the form module's `_today` seam, so the test freezes it there and never
+        compares against a second read of the real clock.
+        """
+        with mock.patch('solsys_code.campaign_forms._today', return_value=date(2026, 3, 1)):
+            response, mocked_gap = self._get_with_fixed_result({'site': self.site.pk})
 
         self.assertEqual(response.status_code, 200)
-        today = date.today()
-        self.assertEqual(response.context['start'], today)
-        self.assertEqual(response.context['end'], today + timedelta(days=DEFAULT_WINDOW_DAYS))
+        expected_end = date(2026, 3, 1) + timedelta(days=DEFAULT_WINDOW_DAYS)
+        self.assertEqual(response.context['start'], date(2026, 3, 1))
+        self.assertEqual(response.context['end'], expected_end)
+        mocked_gap.assert_called_once()
+        called_args = mocked_gap.call_args[0]
+        self.assertEqual((called_args[-2], called_args[-1]), (date(2026, 3, 1), expected_end))
 
     def test_invalid_start_date_is_a_400_with_the_field_error_and_kept_values(self):
         """FIX-09 (UI E3 error): bad date text gives the standard field error, HTTP 400, other values kept."""

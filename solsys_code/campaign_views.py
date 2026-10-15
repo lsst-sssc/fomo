@@ -18,7 +18,7 @@ ephemeris module -- ``campaign_gap`` only depends on ``telescope_runs.sun_event`
 
 import logging
 import re
-from datetime import date, datetime
+from datetime import datetime
 from datetime import timezone as dt_timezone
 
 from django.contrib import messages
@@ -42,7 +42,7 @@ from tom_targets.models import TargetList
 from solsys_code import notifications
 from solsys_code.solsys_code_observatory.models import Observatory
 
-from . import campaign_attribution, campaign_tally
+from . import campaign_attribution, campaign_forms, campaign_tally
 from .campaign_filters import CampaignRunFilterSet
 from .campaign_forms import CampaignGapAnalysisForm, CampaignRunSubmissionForm
 from .campaign_gap import clamp_date_range, get_or_compute_gap
@@ -1225,7 +1225,10 @@ class CampaignGapAnalysisView(TemplateView):
         # FIX-09 (D-09): the window starts at the chosen start date (any date, past or future);
         # a bound GET without one (an old bookmark) starts today. The 90/180-day rules are
         # anchored on that start inside `clamp_date_range`, so no start widens the window.
-        requested_start = form.cleaned_data.get('start_date') or date.today()
+        # IN-01: `campaign_forms._today()` is looked up through the module at call time so the one seam the
+        # form's initial and its 5-year bound read also moves this default (a name imported into this module
+        # would not see a test's patch).
+        requested_start = form.cleaned_data.get('start_date') or campaign_forms._today()
         requested_end = form.cleaned_data.get('end_date')
         start, end = clamp_date_range(requested_start, requested_end)
 

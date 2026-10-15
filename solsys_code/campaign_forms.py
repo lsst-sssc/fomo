@@ -28,7 +28,9 @@ def _today() -> date:
     """Return the server's local date; the seam the start-date bound tests patch.
 
     `datetime.date` is a C type whose `today` cannot be patched, so the bound reads the date
-    through this function instead.
+    through this function instead. It has three readers: the form's pre-filled start date, the
+    5-year bound in `clean_start_date()`, and `CampaignGapAnalysisView.get`'s default for a bound
+    GET with no start date (which calls it through this module so a patch reaches it).
 
     Returns:
         date: today's date on the server.
@@ -233,9 +235,10 @@ class CampaignGapAnalysisForm(forms.Form):
     def __init__(self, *args, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)
         # IN-07 (FIX-09): the initial is the module's `_today` seam, looked up each time a form is built,
-        # so the unbound form shows the date of each request and the initial and the 5-year bound read
-        # today through the same function. Django copies the class's fields for each form but keeps the
-        # callable the class body was given, so a class-level reference would not see a test's patch.
+        # so the unbound form shows the date of each request and the initial, the 5-year bound and the
+        # gap view's default for a bound GET with no start date (IN-01) read today through the same
+        # function. Django copies the class's fields for each form but keeps the callable the class body
+        # was given, so a class-level reference would not see a test's patch.
         self.fields['start_date'].initial = _today
         if campaign is not None:
             # D-12: target is optional (auto-selected server-side) for a single-target
