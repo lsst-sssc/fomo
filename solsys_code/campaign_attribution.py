@@ -91,6 +91,33 @@ LCO_SITE_CODE_TO_OBSCODE: dict[str, str] = {
 # inferred from the telescope name alone.
 OBSERVED_TELESCOPE_OBSCODES: dict[str, str] = {'FTN': 'F65', 'FTS': 'E10', 'SOAR': 'I33'}
 
+# 41.1-17 (FIX-12): the (site, aperture class) telescope sets the attribution site tier keys on.
+# One entry per LCO (site, class) pair: the set of that pair's MPC obscodes. LCO_SITE_CODE_TO_OBSCODE
+# above keys one obscode per SITE and so cannot hold a site with more than one telescope, which is
+# every LCO site; this table is the seed's own form (SEED-261007-j63).
+#
+# What is verified, and by whom: MPC confirms each obscode exists, with the name and longitude
+# recorded in .planning/phases/41.1-triage-fixes/41.1-LCO-TELESCOPES.md. Which site and aperture
+# class each obscode belongs to is the developer's own confirmation (the 2026-10-14 review, re-confirmed
+# at 41.1-17's blocking checkpoint, `decided_at:` in that note). Nothing is inferred from an MPC name.
+#
+# An obscode not listed costs precision, not correctness: a run at an unlisted obscode falls back to
+# the aperture comparison (telescope_match_score step 2), never to a mismatch. A pair enters only with
+# the developer's complete list for it. No 0m4 pair is listed: a 0m4 pair is added when a watched
+# proposal holds 0m4 time or the first '*-0m4' token appears, with the developer confirming its list.
+LCO_SITE_CLASS_OBSCODES: dict[tuple[str, str], frozenset[str]] = {
+    ('lsc', '1m0'): frozenset({'W85', 'W86', 'W87'}),  # Cerro Tololo-LCO A, B, C
+    ('cpt', '1m0'): frozenset({'K91', 'K92', 'K93'}),  # Sutherland-LCO A, B, C
+    ('coj', '2m0'): frozenset({'E10'}),  # Siding Spring-Faulkes Telescope South (FTS)
+    ('ogg', '2m0'): frozenset({'F65'}),  # Haleakala-Faulkes Telescope North (FTN)
+}
+
+# Derived from LCO_SITE_CLASS_OBSCODES when the module loads, never hand-listed: obscode -> the (site,
+# class) pair it is listed under. An obscode belongs to exactly one set (TestLcoTelescopeTable pins it).
+LCO_OBSCODE_SITE_CLASS: dict[str, tuple[str, str]] = {
+    obscode: pair for pair, obscodes in LCO_SITE_CLASS_OBSCODES.items() for obscode in obscodes
+}
+
 # --- Weights, band cut-points, evidence-tier constants (Claude's Discretion, 28-CONTEXT.md) -
 
 WEIGHT_DATE_OVERLAP = 0.40
@@ -278,6 +305,27 @@ def _extract_lco_site_code(telescope_code: str | None) -> str | None:
     return candidate if candidate in _LCO_SITE_CODES else None
 
 
+def _lco_site_and_class(telescope_code: str | None) -> tuple[str, str] | None:
+    """Lower-cased ``(site, aperture class)`` of a ``<SITE>-<class>`` LCO telescope token, else None.
+
+    ``'LSC-1m0'`` gives ``('lsc', '1m0')`` (case-insensitive). The site must be a recognised LCO site
+    code (``_extract_lco_site_code``) and the class one of ``0m4``/``1m0``/``2m0``/``4m0``, so
+    ``'LCO-1m0'`` (not a site), ``'FTN'`` (no class) and ``'COJ-1m0-x'`` all return None. Never raises.
+
+    Args:
+        telescope_code: the orphan's telescope string (e.g. ``CalendarEvent.telescope``).
+
+    Returns:
+        tuple[str, str] | None: the (site, class) pair, or None when the token is not of that form.
+    """
+    site = _extract_lco_site_code(telescope_code)
+    if site is None:
+        return None
+    _site_part, dash, aperture = (telescope_code or '').strip().partition('-')
+    aperture = aperture.strip().lower()
+    return (site, aperture) if dash and aperture in _APERTURE_TOKEN_MARKERS else None
+
+
 def _aperture_class(code: str | None) -> str | None:
     """Case-insensitive wrapper for ``calendar_utils.aperture_class_from_telescope_code()``.
 
@@ -312,10 +360,17 @@ def telescope_match_score(
        LABEL-keyed rather than site-keyed: each of these three labels names exactly one
        physical telescope, whereas the site it lives at (e.g. Haleakala, 'ogg') can host more
        than one -- see the table's own comment for why a site-keyed lookup cannot be used here.
-    2. Otherwise, the orphan's telescope string carries a recognised LCO site code (e.g.
-       ``'COJ-1m0'``) that has a verified entry in ``LCO_SITE_CODE_TO_OBSCODE`` (a site-keyed
-       table, correct only for a site with exactly one telescope) and ``run.site`` is set: same
-       two outcomes. A label already resolved at step 1 never reaches this step.
+    2. Otherwise, the orphan's telescope string is a ``<SITE>-<class>`` token (``'LSC-1m0'``,
+       ``'COJ-2m0'``, case-insensitive) whose (site, class) pair is a key of
+       ``LCO_SITE_CLASS_OBSCODES`` -- the developer-confirmed set of MPC obscodes of LCO's
+       telescopes of that class at that site -- and ``run.site`` is set. A run whose obscode is in
+       the pair's set gives ``TELESCOPE_MATCH_SITE``; a run whose obscode is listed under another
+       pair (``LCO_OBSCODE_SITE_CLASS``) gives ``TELESCOPE_MATCH_NONE``; a run whose obscode the
+       table does not list at all (a new LCO dome, a non-LCO site) continues to steps 3-5 with the
+       step-2 clause prefixed to their evidence, so an unlisted telescope costs precision, never a
+       wrong mismatch. A pair not in the table (``'COJ-0m4'``, ``'XYZ-1m0'``), ``'LCO-<class>'``
+       and a run with no site continue to steps 3-5 with no prefix. A label already resolved at
+       step 1 never reaches this step.
     3. Otherwise, the orphan's telescope string is itself a classical-run-file nickname (a key
        of ``telescope_runs.SITES``, e.g. ``'NTT'`` -- what a classically-scheduled
        ``CalendarEvent``'s ``telescope`` field literally carries, per
@@ -362,20 +417,45 @@ def telescope_match_score(
             f"which differs from the run's site obscode {run_obscode}"
         )
 
-    lco_site_code = _extract_lco_site_code(telescope_code)
-    if lco_site_code and lco_site_code in LCO_SITE_CODE_TO_OBSCODE and run.site_id is not None:
-        orphan_obscode = LCO_SITE_CODE_TO_OBSCODE[lco_site_code]
+    site_clause = ''
+    lco_pair = _lco_site_and_class(telescope_code)
+    if lco_pair is not None and lco_pair in LCO_SITE_CLASS_OBSCODES and run.site_id is not None:
+        listed = sorted(LCO_SITE_CLASS_OBSCODES[lco_pair])
+        listed_text = ', '.join(listed)
         run_obscode = run.site.obscode
-        if orphan_obscode == run_obscode:
-            return TELESCOPE_MATCH_SITE, (
-                f"orphan LCO site code '{lco_site_code}' resolves to obscode {orphan_obscode}, "
-                f"matching the run's site obscode {run_obscode}"
+        site_clause = f"orphan LCO site code '{lco_pair[0]}' ({lco_pair[1]}) resolves to obscodes {listed_text}"
+        if run_obscode in LCO_SITE_CLASS_OBSCODES[lco_pair]:
+            return TELESCOPE_MATCH_SITE, f"{site_clause}, which include the run's site obscode {run_obscode}"
+        other_pair = LCO_OBSCODE_SITE_CLASS.get(run_obscode)
+        if other_pair is not None:
+            return TELESCOPE_MATCH_NONE, (
+                f"{site_clause}, none of which is the run's site obscode {run_obscode} "
+                f"(listed for '{other_pair[0]}' {other_pair[1]})"
             )
-        return TELESCOPE_MATCH_NONE, (
-            f"orphan LCO site code '{lco_site_code}' resolves to obscode {orphan_obscode}, "
-            f"which differs from the run's site obscode {run_obscode}"
+        # An obscode the table does not list (a new LCO dome, or a non-LCO site): costs precision, never a
+        # wrong mismatch -- continue to the aperture comparison, saying why the site tier did not decide.
+        site_clause = (
+            f"{site_clause}; the run's site obscode {run_obscode} is not a listed LCO telescope, "
+            'so the aperture classes are compared: '
         )
 
+    score, evidence = _classical_or_aperture_score(run, telescope_code, instrument_code)
+    return score, f'{site_clause}{evidence}'
+
+
+def _classical_or_aperture_score(
+    run: CampaignRun, telescope_code: str | None, instrument_code: str | None
+) -> tuple[float, str]:
+    """Steps 3-5 of ``telescope_match_score()``: classical alias, aperture class, indeterminate.
+
+    Args:
+        run: the candidate CampaignRun.
+        telescope_code: the orphan's telescope string, or None.
+        instrument_code: the orphan's instrument string, or None.
+
+    Returns:
+        tuple[float, str]: (score, evidence string). Never raises.
+    """
     telescope_code_stripped = (telescope_code or '').strip()
     if telescope_code_stripped in CLASSICAL_TELESCOPE_SITES and run.site_id is not None:
         derived_obscode = CLASSICAL_TELESCOPE_SITES[telescope_code_stripped]
