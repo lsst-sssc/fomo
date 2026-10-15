@@ -40,6 +40,8 @@ from solsys_code.campaign_attribution import (
     WEIGHT_INSTRUMENT_SIMILARITY,
     WEIGHT_TELESCOPE_MATCH,
     _aperture_class,
+    _record_window,
+    _record_window_label,
     _telescope_match,
     band_for_score,
     candidates_for_event,
@@ -56,6 +58,7 @@ from solsys_code.campaign_attribution import (
     telescope_match_score,
     unattributable_orphan_count,
 )
+from solsys_code.campaign_views import _is_sole_high_candidate
 from solsys_code.models import (
     CalendarEventDismissal,
     CalendarEventMeta,
@@ -1609,6 +1612,142 @@ class TestRecordTelescopeToken(TestCase):
             {'action': 'confirm_selected', 'candidate_ids': [f'record:{record.pk}:{self.lsc_run.pk}']},
         )
         self.assertEqual(response.status_code, 302)
+
+    def _review_shape_records(self):
+        """The four stored values of the round-3 review (WR-01), each on a record with no event and
+        restricted to ``lsc``: a None window, a start with no end, and a list or dict configuration type."""
+        window_none = self._record_without_event(
+            'WR01-NONE-WINDOW', parameters=self._parameters(request_site='lsc', start=None, end=None)
+        )
+        end_none = self._record_without_event(
+            'WR01-NONE-END', parameters=self._parameters(request_site='lsc', end=None)
+        )
+        config_list = self._record_without_event(
+            'WR01-CONFIG-LIST',
+            parameters=self._parameters(
+                request_site='lsc', c_1_configuration_type=['EXPOSE'], c_1_instrument_type=self.INSTRUMENT
+            ),
+        )
+        config_dict = self._record_without_event(
+            'WR01-CONFIG-DICT',
+            parameters=self._parameters(
+                request_site='lsc', c_1_configuration_type={'t': 'EXPOSE'}, c_1_instrument_type=self.INSTRUMENT
+            ),
+        )
+        return window_none, end_none, config_list, config_dict
+
+    def test_a_none_start_or_end_gives_no_window_and_never_raises(self):
+        """WR-01 (T-28-08): ``coerce_schedule_datetime(None)`` is None, so ``.date()`` must not be called on it."""
+        window_none, end_none, _config_list, _config_dict = self._review_shape_records()
+        for record in (window_none, end_none):
+            with self.subTest(observation_id=record.observation_id):
+                self.assertEqual(_record_window(record), (None, None))
+                self.assertEqual(_record_window_label(record), 'window not resolved')
+
+    def test_an_unreadable_configuration_type_reads_as_no_instrument(self):
+        """WR-01 (T-28-08): a list or dict in ``c_N_configuration_type`` is unhashable in the science-type test."""
+        _window_none, _end_none, config_list, config_dict = self._review_shape_records()
+        for record in (config_list, config_dict):
+            with self.subTest(observation_id=record.observation_id):
+                candidates = candidates_for_record(record)
+                self.assertTrue(candidates)
+                for candidate in candidates:
+                    self.assertTrue(candidate.instrument_evidence.startswith("orphan instrument ''"), candidate)
+
+    def test_the_review_shapes_with_an_eligible_run_break_no_page(self):
+        """WR-01 end to end (41.1-VERIFICATION.md gap): the stored record to the anonymous list and staff page."""
+        window_none, end_none, config_list, config_dict = self._review_shape_records()
+        no_window = 'the orphan has no derivable date window -- no date-overlap evidence'
+
+        for record in (window_none, end_none):
+            with self.subTest(observation_id=record.observation_id):
+                lsc_candidate = self._by_run(candidates_for_record(record))[self.lsc_run.pk]
+                self.assertEqual(lsc_candidate.score, 0.6)
+                self.assertEqual(lsc_candidate.band, BAND_MEDIUM)
+                self.assertEqual(lsc_candidate.date_evidence, no_window)
+        for record in (config_list, config_dict):
+            with self.subTest(observation_id=record.observation_id):
+                candidates = candidates_for_record(record)
+                self.assertTrue(candidates)
+                for candidate in candidates:
+                    self.assertTrue(candidate.instrument_evidence.startswith("orphan instrument ''"), candidate)
+                    self.assertEqual(candidate.score, 0.48)
+                    self.assertEqual(candidate.band, BAND_LOW)
+
+        records = (window_none, end_none, config_list, config_dict)
+        listed = {group.orphan.pk for group in record_attribution_backlog()}
+        self.assertTrue({record.pk for record in records} <= listed)
+        self.assertIsInstance(orphans_needing_attribution_count(), int)
+        self.assertIsInstance(unattributable_orphan_count(), int)
+        for record in records:
+            with self.subTest(gate=record.observation_id):
+                self.assertIsNotNone(is_offered_candidate('record', record.pk, self.lsc_run.pk))
+                self.assertFalse(_is_sole_high_candidate('record', record.pk, self.lsc_run.pk))
+
+        self.assertEqual(self.client.get(reverse('campaigns:list')).status_code, 200)
+        staff = User.objects.create_user(username='wr01-staff-shapes', password='pw', is_staff=True)
+        self.client.force_login(staff)
+        response = self.client.get(reverse('campaigns:attribution'))
+        self.assertEqual(response.status_code, 200)
+        for record in records:
+            self.assertContains(response, record.observation_id)
+
+    def test_a_record_edited_into_a_review_shape_after_a_render_breaks_nothing(self):
+        """Edge FIX-12 concurrency (WR-01): nothing is cached between a render and a POST."""
+        record = self._record('WR01-EDITED-SHAPES', parameters=self._parameters(request_site='lsc'))
+        self.assertIn(record.pk, {group.orphan.pk for group in record_attribution_backlog()})
+        staff = User.objects.create_user(username='wr01-staff-shapes-edit', password='pw', is_staff=True)
+        self.client.force_login(staff)
+
+        edits = {
+            'a None window': self._parameters(request_site='lsc', start=None, end=None),
+            'a list configuration type': self._parameters(request_site='lsc', c_1_configuration_type=['EXPOSE']),
+        }
+        for name, parameters in edits.items():
+            with self.subTest(edit=name):
+                ObservationRecord.objects.filter(pk=record.pk).update(parameters=parameters)
+                record_attribution_backlog()  # must not raise
+                response = self.client.post(
+                    reverse('campaigns:attribution_decide'),
+                    {'action': 'confirm_selected', 'candidate_ids': [f'record:{record.pk}:{self.lsc_run.pk}']},
+                )
+                self.assertEqual(response.status_code, 302)
+                self.assertFalse(CampaignRunObservation.objects.filter(observation_record=record).exists())
+
+    def test_no_stored_parameters_value_raises_on_the_record_path(self):
+        """T-28-08 contract sweep: 'Never raises' is pinned for every stored value in one table."""
+        cases = {
+            'instrument int': self._parameters(instrument_type=123),
+            'instrument list': self._parameters(instrument_type=['x']),
+            'instrument dict': self._parameters(instrument_type={'a': 1}),
+            'parameters a list': ['x'],
+            'start and end None': self._parameters(start=None, end=None),
+            'start set, end None': self._parameters(end=None),
+            'start an integer': self._parameters(start=12345),
+            'start unparseable': self._parameters(start='not a date'),
+            'configuration type a list': self._parameters(c_1_configuration_type=['EXPOSE']),
+            'configuration type a dict': self._parameters(c_1_configuration_type={'t': 'EXPOSE'}),
+            'science configuration with a list instrument': self._parameters(
+                c_1_configuration_type='EXPOSE', c_1_instrument_type=['x']
+            ),
+        }
+        records = []
+        for index, (name, parameters) in enumerate(cases.items()):
+            record = self._record_without_event(f'WR01-SWEEP-{index}', parameters=parameters)
+            records.append(record)
+            with self.subTest(case=name):
+                self.assertIsInstance(candidates_for_record(record), list)
+                self.assertIsInstance(_record_window_label(record), str)
+                is_offered_candidate('record', record.pk, self.lsc_run.pk)
+
+        listed = {group.orphan.pk for group in record_attribution_backlog()}
+        self.assertTrue({record.pk for record in records} <= listed)
+        self.assertIsInstance(orphans_needing_attribution_count(), int)
+        self.assertIsInstance(unattributable_orphan_count(), int)
+        self.assertEqual(self.client.get(reverse('campaigns:list')).status_code, 200)
+        staff = User.objects.create_user(username='wr01-staff-sweep', password='pw', is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(reverse('campaigns:attribution')).status_code, 200)
 
 
 class TestSiteMismatchCheckboxGate(TestCase):

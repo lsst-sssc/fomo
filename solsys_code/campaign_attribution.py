@@ -843,10 +843,12 @@ def candidates_for_event(event: CalendarEvent, dismissed_run_ids: set[int] | Non
 def _record_window(record: ObservationRecord) -> tuple[date_cls | None, date_cls | None]:
     """Best-effort ``(start_date, end_date)`` for a record's active window.
 
-    ``record_time_window()`` raises ``KeyError``/``ValueError`` for malformed parameters, and
-    ``TypeError``/``AttributeError`` for a ``parameters`` value that is not a dict or a start/end that
-    is not text -- all four are caught here and degraded to ``(None, None)`` rather than propagated
-    (T-28-08: a single orphan's bad data must never crash the whole worklist render).
+    ``record_time_window()`` raises ``KeyError``/``ValueError`` for malformed parameters (including a
+    start or end that ``coerce_schedule_datetime()`` cannot read) and ``TypeError``/``AttributeError``
+    for a ``parameters`` value that is not a dict -- all four are caught here. A stored start or end of
+    None is not an error there, because ``coerce_schedule_datetime(None)`` returns None by contract, so
+    it is checked here. Every case degrades to ``(None, None)`` rather than propagating (T-28-08: a
+    single orphan's bad data must never crash the whole worklist render).
 
     Args:
         record: the ObservationRecord to derive a window for.
@@ -858,6 +860,8 @@ def _record_window(record: ObservationRecord) -> tuple[date_cls | None, date_cls
     try:
         start, end = record_time_window(record)
     except (KeyError, ValueError, TypeError, AttributeError):
+        return None, None
+    if start is None or end is None:
         return None, None
     return start.date(), end.date()
 
@@ -933,8 +937,11 @@ def candidates_for_record(
     inline IN-01 comment at the drop below for the rounded-vs-raw rationale.
 
     A record with no eligible, undismissed run returns ``[]`` before its window, instrument or token
-    is read (no token work without a run). A stored instrument that is not a string is read as none,
-    so one malformed record never raises (T-28-08).
+    is read (no token work without a run). Stored data is not trusted (T-28-08), so each read that
+    can meet a malformed value is guarded: the window through ``_record_window()`` (a missing or
+    unreadable start or end reads as no window), the configuration types and the instrument (an
+    unreadable ``c_N_configuration_type`` or a non-text instrument is read as none), and the token
+    through ``record_telescope_token()``. A database error is outside that contract and propagates.
 
     Args:
         record: the un-attributed ObservationRecord.
@@ -959,7 +966,11 @@ def candidates_for_record(
         return []
 
     orphan_start, orphan_end = _record_window(record)
-    instrument_code = extract_instrument(record.parameters if isinstance(record.parameters, dict) else {})
+    try:
+        instrument_code = extract_instrument(record.parameters if isinstance(record.parameters, dict) else {})
+    except (TypeError, AttributeError):
+        # A list or dict in a c_N_configuration_type is unhashable in _find_science_config()'s set test (T-28-08).
+        instrument_code = None
     if not isinstance(instrument_code, str):
         instrument_code = None
     telescope_code = record_telescope_token(record, instrument_code)
