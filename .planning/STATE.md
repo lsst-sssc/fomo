@@ -3,13 +3,13 @@ gsd_state_version: "1.0"
 milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
-current_phase_name: triage-fixes
+current_phase_name: Triage Fixes (INSERTED)
 status: executing
 stopped_at: Completed 41.1-18-PLAN.md
-last_updated: "2026-10-15T04:45:34.440Z"
+last_updated: "2026-10-15T04:50:04.385Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 2d0f6dcb596ca5254ca570edd2a3e952ad1627ad
+state_head: 4fd64aa870c087fd01d6caae74dd4a3fb8a262e0
 progress:
   total_phases: 7
   completed_phases: 44
@@ -25,13 +25,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 41.1 — Triage Fixes
+**Current focus:** Phase 41.1 — Triage Fixes (INSERTED)
 
 ## Current Position
 
-Phase: 41.1 (triage-fixes) — READY TO EXECUTE
-Plan: 18 of 18
-Status: Ready to execute
+Phase: 41.1 (Triage Fixes (INSERTED)) — EXECUTING
+Plan: 19 of 20
+Status: Executing Phase 41.1
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
 Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 97% overall)
