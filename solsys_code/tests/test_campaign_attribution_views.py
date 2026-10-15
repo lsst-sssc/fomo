@@ -2415,6 +2415,44 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
         self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
 
+    def test_an_observed_telescope_mismatch_sole_high_keeps_its_checkbox_by_the_step_2_scope(self):
+        """WR-02 developer decision keep-step-2 (2026-10-15, 41.1-WR02-SCOPE-DECISION.md): the checkbox gate covers
+        only step 2's site mismatch (an LCO ``<SITE>-<class>`` token against a run at another listed LCO
+        telescope). An ``FTN`` observation (F65) against a sole run at E10, both ``2M0-SCICAM-MUSCAT``, is a
+        definite telescope mismatch of another kind: it is High at 0.75, keeps its checkbox and bulk-confirms.
+        A later widening of the gate is a deliberate change that turns this test red."""
+        e10_run = CampaignRun.objects.create(
+            campaign=self.mm_campaign,
+            telescope_instrument='2M0-SCICAM-MUSCAT',
+            telescope_class='2m0',
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=self.observatory,
+        )
+        event = self._make_event(
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            telescope='FTN',
+            instrument='2M0-SCICAM-MUSCAT',
+            target_list=self.mm_campaign,
+        )
+
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.run.pk, e10_run.pk)
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertEqual(candidate.score, 0.75)
+        self.assertFalse(candidate.site_mismatch)
+
+        response = self._page()
+        self.assertContains(response, f'value="event:{event.pk}:{e10_run.pk}"')
+        self.assertIn('class="attribution-check-target"', self._row(response, e10_run.pk))
+        self.assertTrue(_is_sole_high_candidate('event', event.pk, e10_run.pk))
+
+        bulk = self._bulk_post('event', event.pk, e10_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertTrue(CalendarEventMeta.objects.filter(event=event, run=e10_run).exists())
+        self.assertIn('1 candidates confirmed.', self._message_strings(bulk))
+
     def test_a_run_moved_to_another_telescope_after_the_render_is_refused_at_post_time(self):
         """Edge FIX-12 concurrency (WR-02): the POST re-scores from the database, nothing is cached."""
         lsc_run = self._mm_run(self.lsc_site)

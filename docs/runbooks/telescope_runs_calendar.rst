@@ -1122,9 +1122,15 @@ its Telescope fact is not a site mismatch. The **High** badge sits beside
 the checkbox. If two candidates for the same orphan are both High, both
 show the badge but neither gets a checkbox, and a staff member must pick
 one explicitly with the per-row Confirm button instead. A candidate whose
-Telescope fact is a site mismatch (its evidence reads "none of which is
-the run's site obscode ...") never gets a checkbox, even when it is the
-only High-band candidate. Such a pair can still be High, because a full
+Telescope fact is a site mismatch between an LCO ``<SITE>-<class>`` token
+and a run at another listed LCO telescope (its evidence reads "none of
+which is the run's site obscode ...") never gets a checkbox, even when it
+is the only High-band candidate. Other telescope mismatches -- an ``FTN``,
+``FTS`` or ``SOAR`` observation against a run at another site, a
+classical telescope at another site, or a different aperture class --
+keep the checkbox when they are the only High-band candidate (a
+developer decision of 2026-10-15), so read the Telescope fact before
+ticking a box. Such a pair can still be High, because a full
 date overlap (0.40) and a matching instrument (0.35) already reach 0.75,
 the lowest High score, and no single fact rules a pair out. It keeps its
 **High** badge and its place in the list, and it can be confirmed
