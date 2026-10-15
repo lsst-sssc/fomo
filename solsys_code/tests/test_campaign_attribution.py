@@ -39,6 +39,7 @@ from solsys_code.campaign_attribution import (
     WEIGHT_DATE_OVERLAP,
     WEIGHT_INSTRUMENT_SIMILARITY,
     WEIGHT_TELESCOPE_MATCH,
+    _aperture_class,
     _telescope_match,
     band_for_score,
     candidates_for_event,
@@ -962,8 +963,8 @@ class TestSoleHighCandidateUnderBandFilter(TestCase):
 class TestRequestTokenTelescopeEvidence(TestCase):
     """FIX-12 (UI-SPEC F4, RESEARCH P5): the projector writes request tokens such as 'LCO-1m0' and
     'LSC-1m0' to ``CalendarEvent.telescope``, which feeds the attribution queue's ``Telescope:``
-    evidence. 'LCO' is not a site code, so an 'LCO-<class>' event falls through to the instrument's
-    aperture class. A ``<SITE>-<class>`` token whose (site, class) pair is in
+    evidence. 'LCO' is not a site code, so an 'LCO-<class>' event makes no site claim and reads its own
+    aperture class from the token (IN-03). A ``<SITE>-<class>`` token whose (site, class) pair is in
     ``LCO_SITE_CLASS_OBSCODES`` reaches the site tier (41.1-17): a run at one of the pair's listed
     telescopes scores SITE, a run at a telescope listed under another pair scores NONE, and a run at
     an obscode the table does not list falls back to the aperture comparison with the site clause
@@ -1002,7 +1003,7 @@ class TestRequestTokenTelescopeEvidence(TestCase):
     def _listing(site, aperture):
         return ', '.join(sorted(LCO_SITE_CLASS_OBSCODES[(site, aperture)]))
 
-    def test_lco_token_falls_back_to_the_instrument_class_with_no_site_claim(self):
+    def test_lco_token_reads_its_own_class_with_no_site_claim(self):
         run = self._run('LCO 1m0 network')
         score, evidence = telescope_match_score(run, 'LCO-1m0', '1M0-SCICAM-SINISTRO')
         self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
@@ -1064,14 +1065,26 @@ class TestRequestTokenTelescopeEvidence(TestCase):
         self.assertEqual(evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
 
     def test_a_pair_not_in_the_table_falls_through_with_no_site_prefix(self):
-        """'XYZ-1m0' is not an LCO site, and ('ogg', '0m4') is not a listed pair: both read the aperture
-        comparison exactly as before, with no step-2 clause."""
+        """'XYZ-1m0' is not an LCO site and ('ogg', '0m4') is not a listed pair: both skip the site tier
+        and carry no step-2 clause. They now differ in the class step 4 reads (IN-03): 'OGG-0m4' names a
+        recognised LCO site, so its own class ('0m4') is read and differs from the run's '1m0', whereas
+        'XYZ-1m0' names no LCO site and keeps the instrument fallback ('1m0')."""
         run = self._run('Some 1m0 run', site=self.cpt, telescope_class='1m0')
-        for token in ('XYZ-1m0', 'OGG-0m4'):
+        expected = {
+            'XYZ-1m0': (
+                TELESCOPE_MATCH_APERTURE_ONLY,
+                "orphan aperture class '1m0' matches the run's aperture class '1m0'",
+            ),
+            'OGG-0m4': (
+                TELESCOPE_MATCH_NONE,
+                "orphan aperture class '0m4' differs from the run's aperture class '1m0'",
+            ),
+        }
+        for token, (expected_score, expected_evidence) in expected.items():
             with self.subTest(token=token):
                 score, evidence = telescope_match_score(run, token, '1M0-SCICAM-SINISTRO')
-                self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
-                self.assertEqual(evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
+                self.assertEqual(score, expected_score)
+                self.assertEqual(evidence, expected_evidence)
                 self.assertNotIn('LCO site code', evidence)
                 self.assertNotIn('not a listed LCO telescope', evidence)
 
@@ -1413,29 +1426,37 @@ class TestRecordTelescopeToken(TestCase):
                     )
 
     def test_the_derived_token_is_the_projectors_own(self):
-        """Parity: for a record with no event, the record path's token IS telescope_token()."""
+        """Parity: for a record with no event, the record path's token IS the projector's telescope_token().
+
+        Each record maps to a literal token, so no expected value is recomputed through the implementation's
+        own call chain (IN-04)."""
         records = {
-            'restricted': self._record_without_event(
-                'WR06-P-RESTRICTED', parameters=self._parameters(request_site='lsc')
+            'restricted': (
+                self._record_without_event('WR06-P-RESTRICTED', parameters=self._parameters(request_site='lsc')),
+                'LSC-1m0',
             ),
-            'unrestricted': self._record_without_event('WR06-P-UNRESTRICTED'),
-            'observed': self._record_without_event(
-                'WR06-P-OBSERVED',
-                status='COMPLETED',
-                parameters=self._parameters(request_site='lsc', observed_site='cpt', observed_telescope='1m0a'),
+            'unrestricted': (self._record_without_event('WR06-P-UNRESTRICTED'), 'LCO-1m0'),
+            'observed': (
+                self._record_without_event(
+                    'WR06-P-OBSERVED',
+                    status='COMPLETED',
+                    parameters=self._parameters(request_site='lsc', observed_site='cpt', observed_telescope='1m0a'),
+                ),
+                'CPT-1m0',
             ),
-            'soar': self._record_without_event(
-                'WR06-P-SOAR', facility='SOAR', parameters=self._parameters(instrument_type='SOAR_GHTS_REDCAM')
+            'soar': (
+                self._record_without_event(
+                    'WR06-P-SOAR', facility='SOAR', parameters=self._parameters(instrument_type='SOAR_GHTS_REDCAM')
+                ),
+                'SOAR',
             ),
         }
-        for name, record in records.items():
+        for name, (record, literal) in records.items():
             with self.subTest(record=name):
                 self.assertFalse(CalendarEventMeta.objects.filter(observation_record=record).exists())
                 instrument = extract_instrument(record.parameters)
-                facility = facility_for(record)
-                expected = telescope_token(record, stage_for(record, facility), instrument)
-                self.assertEqual(record_telescope_token(record, instrument), expected)
-        self.assertEqual(record_telescope_token(records['observed'], self.INSTRUMENT), 'CPT-1m0')
+                self.assertEqual(record_telescope_token(record, instrument), literal)
+                self.assertEqual(telescope_token(record, stage_for(record, facility_for(record)), instrument), literal)
 
     def test_a_prefetched_record_reads_its_token_without_a_calendar_query(self):
         record = self._record('WR06-QUERIES', parameters=self._parameters(request_site='lsc'))
@@ -1732,3 +1753,132 @@ class TestSiteMismatchCheckboxGate(TestCase):
         self.assertEqual(HIGH_BAND_MIN, 0.75)
         self.assertEqual(band_for_score(0.75), BAND_HIGH)
         self.assertEqual(band_for_score(0.7499), BAND_MEDIUM)
+
+
+class TestTokenApertureClass(TestCase):
+    """41.1-21 (IN-03 decision, 2026-10-15): step 4 reads the orphan's aperture class from its own telescope
+    token -- a class-first code (``1m0a``), an LCO ``<SITE>-<class>`` token (``LSC-1m0``) or ``LCO-<class>`` --
+    and from its instrument only when the token names no class. Before this, a blank-instrument token such as
+    ``COJ-1m0`` read no class at all."""
+
+    BLANK_INSTRUMENT_EVIDENCE = "orphan aperture class '1m0' matches the run's aperture class '1m0'"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.campaign = TargetList.objects.create(name='IN-03 Token Class Campaign')
+        assert '809' not in LCO_OBSCODE_SITE_CLASS
+        cls.unlisted = Observatory.objects.create(
+            obscode='809', name='La Silla (not an LCO telescope)', short_name='LS'
+        )
+
+    def _run(self, telescope_instrument, telescope_class='1m0', site=None):
+        return CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument=telescope_instrument,
+            telescope_class=telescope_class,
+            window_start=None,
+            window_end=None,
+            site=site,
+        )
+
+    def test_an_lco_token_with_a_blank_instrument_reads_its_own_class(self):
+        run = self._run('1m0 queue run')
+        for token in ('LSC-1m0', 'COJ-1m0', 'LCO-1m0', 'lco-1m0'):
+            with self.subTest(token=token):
+                score, evidence = telescope_match_score(run, token, '')
+                self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+                self.assertEqual(evidence, self.BLANK_INSTRUMENT_EVIDENCE)
+
+    def test_a_class_first_code_with_a_blank_instrument_is_unchanged(self):
+        score, evidence = telescope_match_score(self._run('1m0 queue run'), '1m0a', '')
+        self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+        self.assertEqual(evidence, self.BLANK_INSTRUMENT_EVIDENCE)
+
+    def test_a_token_naming_no_class_stays_indeterminate_with_a_blank_instrument(self):
+        run = self._run('1m0 queue run')
+        for token in ('XYZ-1m0', 'FTN', 'FTS', 'SOAR', 'COJ-1m0-x'):
+            with self.subTest(token=token):
+                self.assertEqual(telescope_match_score(run, token, '')[0], TELESCOPE_MATCH_INDETERMINATE)
+
+    def test_the_step_2_clause_is_followed_by_the_token_class_for_an_unlisted_obscode(self):
+        run = self._run('809 1m0 run', site=self.unlisted)
+        score, evidence = telescope_match_score(run, 'COJ-1m0', '')
+        self.assertEqual(score, TELESCOPE_MATCH_APERTURE_ONLY)
+        self.assertTrue(
+            evidence.endswith(
+                'so the aperture classes are compared: ' + self.BLANK_INSTRUMENT_EVIDENCE,
+            ),
+            evidence,
+        )
+
+    def test_the_token_class_wins_over_a_disagreeing_instrument(self):
+        run = self._run('2m0 queue run', telescope_class='2m0')
+        score, evidence = telescope_match_score(run, 'LSC-1m0', '2M0-SCICAM-MUSCAT')
+        self.assertEqual(score, TELESCOPE_MATCH_NONE)
+        self.assertEqual(evidence, "orphan aperture class '1m0' differs from the run's aperture class '2m0'")
+
+    def test_a_hand_entered_event_with_no_instrument_is_compared_as_a_1_metre(self):
+        run = self._run('1m0 queue run')
+        self.campaign.targets.add(NonSiderealTargetFactory.create())
+        event = CalendarEvent.objects.create(
+            title='Hand-entered COJ 1m0',
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            telescope='COJ-1m0',
+            instrument='',
+            target_list=self.campaign,
+        )
+        CalendarEventMeta.objects.create(event=event, is_verified=False, run=None)
+
+        by_run = {c.run.pk: c for c in candidates_for_event(event)}
+        self.assertEqual(by_run[run.pk].telescope_evidence, self.BLANK_INSTRUMENT_EVIDENCE)
+
+    def test_aperture_class_reads_the_three_token_forms_and_nothing_else(self):
+        for code, expected in (
+            ('1m0a', '1m0'),
+            ('LSC-1m0', '1m0'),
+            ('COJ-1m0', '1m0'),
+            ('LCO-1m0', '1m0'),
+            ('lco-2m0', '2m0'),
+            ('XYZ-1m0', None),
+            ('FTN', None),
+            ('FTS', None),
+            ('SOAR', None),
+            ('COJ-1m0-x', None),
+            ('LCO-9m9', None),
+            ('', None),
+            (None, None),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(_aperture_class(code), expected)
+
+    def test_a_token_the_projector_writes_names_the_same_class_as_its_instrument(self):
+        """Assumption-delta invariant: every score of a projector-written token is unchanged by IN-03."""
+        owner = User.objects.create(username='in03-owner')
+        target = NonSiderealTargetFactory.create()
+
+        def build(facility, status, **parameters):
+            return ObservationRecord(
+                target=target,
+                user=owner,
+                facility=facility,
+                observation_id=f'IN03-{facility}-{status}-{len(parameters)}',
+                status=status,
+                parameters={'instrument_type': '1M0-SCICAM-SINISTRO', **parameters},
+            )
+
+        shapes = {
+            'restricted': (build('LCO', 'PENDING', request_site='lsc'), '1m0'),
+            'unrestricted': (build('LCO', 'PENDING'), '1m0'),
+            'observed': (
+                build('LCO', 'COMPLETED', request_site='lsc', observed_site='cpt', observed_telescope='1m0a'),
+                '1m0',
+            ),
+            'soar': (build('SOAR', 'PENDING', instrument_type='SOAR_GHTS_REDCAM'), None),
+        }
+        for name, (record, expected_class) in shapes.items():
+            with self.subTest(record=name):
+                instrument = extract_instrument(record.parameters)
+                token = telescope_token(record, stage_for(record, facility_for(record)), instrument)
+                self.assertEqual(_aperture_class(token), _aperture_class(instrument))
+                self.assertEqual(_aperture_class(instrument), expected_class)

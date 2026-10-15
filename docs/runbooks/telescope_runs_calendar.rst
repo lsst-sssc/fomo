@@ -1082,7 +1082,12 @@ whose site is another listed LCO telescope -- a CPT 1-metre telescope, or
 the Siding Spring 2-metre E10 for a ``COJ-1m0`` event -- reads as a
 mismatch. A run with no site, or whose site is not one of the listed LCO
 telescopes, is compared by aperture class only, and the evidence says so;
-this costs precision, never a wrong mismatch. The list is
+this costs precision, never a wrong mismatch. When the aperture classes
+are compared, the orphan's class is read from its telescope token -- the
+``1m0`` of ``LSC-1m0``, ``COJ-1m0`` or ``LCO-1m0`` -- and from its
+instrument only when the token names no class, so a hand-entered
+``COJ-1m0`` event with no instrument is still compared as a 1-metre. The
+list is
 ``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` (the 1-metre and 2-metre
 telescopes at Siding Spring, Cerro Tololo, Sutherland, Tenerife, McDonald
 and Haleakala); it holds no 0.4-metre telescope yet. An observation record

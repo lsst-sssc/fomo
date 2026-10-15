@@ -353,13 +353,20 @@ def _lco_site_and_class(telescope_code: str | None) -> tuple[str, str] | None:
 
 
 def _aperture_class(code: str | None) -> str | None:
-    """Case-insensitive wrapper for ``calendar_utils.aperture_class_from_telescope_code()``.
+    """The aperture class a telescope or instrument code names, in any of three forms (IN-03).
 
-    That function is case-sensitive against the lowercase ``{'0m4','1m0','2m0','4m0'}``
-    vocabulary, but the real orphan-side codes this signal reads (e.g. a CalendarEvent's
-    ``instrument`` field ``'2M0-SCICAM-MUSCAT'``) are uppercase in the real LCO data --
-    lowercasing first is required for this signal to fire on the very case (criterion 5) it
-    exists to score.
+    In order:
+
+    1. a class-first code, through ``calendar_utils.aperture_class_from_telescope_code()``: ``'1m0a'``
+       gives ``'1m0'``, and the uppercase instrument ``'2M0-SCICAM-MUSCAT'`` gives ``'2m0'``;
+    2. an LCO ``<SITE>-<class>`` token, through ``_lco_site_and_class()``: ``'LSC-1m0'`` and ``'COJ-1m0'``
+       give ``'1m0'``;
+    3. an ``LCO-<class>`` token (the request token of an unrestricted queued request), split on its first
+       hyphen: ``'LCO-1m0'`` gives ``'1m0'``.
+
+    The codes this signal reads are uppercase in the real LCO data, so the first form lower-cases first.
+    These name no class: ``'XYZ-1m0'`` (not an LCO site), ``'FTN'``, ``'FTS'``, ``'SOAR'`` and
+    ``'COJ-1m0-x'``.
 
     Args:
         code: a telescope or instrument code string, or None.
@@ -369,7 +376,17 @@ def _aperture_class(code: str | None) -> str | None:
     """
     if not code:
         return None
-    return aperture_class_from_telescope_code(code.lower())
+    class_first = aperture_class_from_telescope_code(code.lower())
+    if class_first is not None:
+        return class_first
+    lco_pair = _lco_site_and_class(code)
+    if lco_pair is not None:
+        return lco_pair[1]
+    prefix, dash, aperture = code.strip().partition('-')
+    aperture = aperture.strip().lower()
+    if dash and prefix.strip().lower() == 'lco' and aperture in _APERTURE_TOKEN_MARKERS:
+        return aperture
+    return None
 
 
 def telescope_match_score(
@@ -407,9 +424,11 @@ def telescope_match_score(
        "orphan telescope '...' is a classical site alias for ..." rather than step 2's wording
        ("orphan LCO site code '...' (class) resolves to obscodes ...") -- same score, different
        operator-facing text.
-    4. Otherwise compare aperture classes: the orphan's telescope code (falling back to its
-       instrument code, which carries a leading aperture token in the real LCO data --
-       ``'2M0-SCICAM-MUSCAT'``) against ``run.telescope_class`` or
+    4. Otherwise compare aperture classes: the orphan's class is read from its telescope code -- a
+       class-first code (``'1m0a'``), an LCO ``<SITE>-<class>`` token (``'LSC-1m0'``) or
+       ``'LCO-<class>'`` -- and from its instrument code (which carries a leading aperture token in
+       the real LCO data, ``'2M0-SCICAM-MUSCAT'``) only when the telescope code names no class
+       (IN-03). It is compared against ``run.telescope_class`` or
        ``calendar_utils.derive_telescope_class(run.site_raw, run.telescope_instrument)``. Both
        derivable and equal gives ``TELESCOPE_MATCH_APERTURE_ONLY``; both derivable and
        different gives ``TELESCOPE_MATCH_NONE``.
@@ -531,6 +550,8 @@ def _classical_or_aperture_score(
             f"obscode {derived_obscode}, which differs from the run's site obscode {run_obscode}"
         )
 
+    # IN-03: the telescope code's own class first (class-first, <SITE>-<class> or LCO-<class>); the instrument
+    # only when the code names no class.
     orphan_aperture = _aperture_class(telescope_code) or _aperture_class(instrument_code)
     run_aperture = run.telescope_class or derive_telescope_class(run.site_raw, run.telescope_instrument)
     if orphan_aperture and run_aperture:

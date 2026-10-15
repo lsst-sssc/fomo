@@ -2170,7 +2170,6 @@ class TestSanitisedTableQueryCanonicalValues(SimpleTestCase):
     def test_the_input_is_not_modified(self):
         query = QueryDict('d-per_page=010&d-sort=a&d-sort=-b&d-page=2&d-page=3')
         before = dict(query.lists())
-        self._sanitise('d-per_page=010')
         sanitised_table_query(query, self.KEYS)
         self.assertEqual(dict(query.lists()), before)
 
