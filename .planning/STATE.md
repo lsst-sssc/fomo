@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes (INSERTED)
 status: executing
-stopped_at: Completed 41.1-21-PLAN.md
-last_updated: "2026-10-15T15:24:25.191Z"
+stopped_at: Completed 41.1-22-PLAN.md
+last_updated: "2026-10-15T15:34:39.696Z"
 last_activity: 2026-10-15
 last_activity_desc: Phase 41.1 execution started
-state_head: a483708eac2af03ea4ce0bd433f15e6cc3fcdf3e
+state_head: c7592d5b467db144538a878ba2b570821982a6b3
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 64
-  completed_plans: 63
-  percent: 98
+  completed_plans: 64
+  percent: 100
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes (INSERTED)) — EXECUTING
-Plan: 21 of 22
+Plan: 22 of 22
 Status: Ready to execute
 Last activity: 2026-10-15 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([██████████] 100% overall)
 
 ## Performance Metrics
 
@@ -104,6 +104,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P19 | 17 min | 3 tasks | 8 files |
 | Phase 41.1 P20 | 25 min | 3 tasks | 8 files |
 | Phase 41.1 P21 | 40 min | 3 tasks | 5 files |
+| Phase 41.1 P22 | 10 min | 3 tasks | 8 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -217,6 +218,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: IN-07: the gap form start-date initial is assigned from the _today seam in __init__ (a class-level reference keeps the callable Django captured and ignores a test patch)
 - [Phase 41.1]: 41.1-21 WR-02 (developer 2026-10-15): a step-2 site mismatch gets no sole-High bulk-confirm checkbox at render or POST but stays High, listed and single-confirmable; HIGH_BAND_MIN and band_for_score unchanged
 - [Phase 41.1]: 41.1-21 IN-03 (developer 2026-10-15): step 4 reads the orphan's aperture class from its LSC-1m0/COJ-1m0/LCO-1m0 token before its instrument; supersedes 41.1-20 truth 8 for OGG-0m4
+- [Phase 41.1]: 41.1-22 IN-01: the gap view reads today through campaign_forms._today() looked up via the module at call time (one seam for the form initial, its 5-year bound and the view default)
 
 ### Pending Todos
 
@@ -292,8 +294,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-15T15:24:25.113Z
-**Stopped at:** Completed 41.1-21-PLAN.md
+**Last session:** 2026-10-15T15:34:39.617Z
+**Stopped at:** Completed 41.1-22-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
