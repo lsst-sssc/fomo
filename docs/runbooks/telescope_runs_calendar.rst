@@ -1067,6 +1067,32 @@ Every High-band candidate row shows the **High** badge, and is also marked
 with a green bar down its left edge, so the strongest candidates stand out
 while you scan a long list.
 
+**How the Telescope fact is matched.** On "Calendar events awaiting
+attribution" the Telescope fact compares the event's telescope with the
+run. It is a site-level match when the event's telescope is ``FTN``,
+``FTS`` or ``SOAR``, or an LCO site and aperture class such as ``LSC-1m0``
+that FOMO lists, and the run's site is one of that site's listed telescopes
+of that class (for ``LSC-1m0``, a run whose site is W85, W86 or W87). A run
+whose site is another listed LCO telescope -- a CPT 1-metre telescope, or
+the Siding Spring 2-metre E10 for a ``COJ-1m0`` event -- reads as a
+mismatch. A run with no site, or whose site is not one of the listed LCO
+telescopes, is compared by aperture class only, and the evidence says so;
+this costs precision, never a wrong mismatch. The list is
+``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` (the 1-metre and 2-metre
+telescopes at Siding Spring, Cerro Tololo, Sutherland, Tenerife, McDonald
+and Haleakala); it holds no 0.4-metre telescope yet. An observation record
+on "Observation records awaiting attribution" -- and the calendar event
+drawn from it, which is attributed through its record -- carries no
+telescope token, so its Telescope fact is always the aperture-class
+comparison. A request restricted to one site (stored as ``request_site``)
+shows that site's token on the calendar while it is queued, for example
+``COJ-1m0``; an unrestricted request shows ``LCO-1m0`` until it is
+observed. An LCO queue run normally has no site. For a single-site run,
+resolving the run's site to that telescope's own ``Observatory`` record (a
+COJ 1-metre run to Q63 or Q64) gives an event scored against it the
+site-level match. If that record is missing, create it from Observatories
+-> Create with the telescope's MPC code.
+
 **The checkbox gate.** A checkbox appears on a candidate row only when it
 is a High-band candidate *and* the only High-band candidate for its
 orphan, with the **High** badge beside it -- if two candidates for the
@@ -3702,6 +3728,27 @@ events (see "How do LCO/SOAR queue observations get onto the calendar?"
 above). Nothing needs fixing for a non-LCO run. For a run that should be
 fetchable, check its ingest source and resolved site, as in "How do I run
 everything unattended?".
+
+The gap page and the attribution evidence disagree about E10
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The gap page ("How do I find nights that were observed but never claimed
+by any approved run?") still resolves a COJ 1-metre observation to the
+Siding Spring site E10, while the attribution evidence says E10 is not a
+COJ 1-metre telescope: a ``COJ-1m0`` event scored against a run at E10
+reads as a mismatch, and one scored against a run at Q63 or Q64 reads as a
+site-level match.
+
+**Cause:** this is known and accepted. Attribution reads the per-telescope
+list ``campaign_attribution.LCO_SITE_CLASS_OBSCODES``, in which E10 is the
+Faulkes Telescope South 2-metre. The gap page's first rung still reads the
+older one-obscode-per-site table ``LCO_SITE_CODE_TO_OBSCODE``
+(``coj`` -> E10), which was left alone so that the nights the gap page
+counts as claimed did not change in this release. The disagreement is
+recorded on SEED-261007-j63 and is closed by Phase 42's GAPB-01.
+
+**Fix:** nothing to fix on this page. Do not edit either table by hand to
+make them agree.
 
 See also
 -----------

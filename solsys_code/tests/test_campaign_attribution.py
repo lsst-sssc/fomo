@@ -17,6 +17,7 @@ from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
+from solsys_code.calendar_utils import SITE_TELESCOPE_MAP
 from solsys_code.campaign_attribution import (
     BAND_HIGH,
     BAND_LOW,
@@ -24,7 +25,9 @@ from solsys_code.campaign_attribution import (
     HIGH_BAND_MIN,
     LCO_OBSCODE_SITE_CLASS,
     LCO_SITE_CLASS_OBSCODES,
+    LCO_SITE_CODE_TO_OBSCODE,
     MEDIUM_BAND_MIN,
+    OBSERVED_TELESCOPE_OBSCODES,
     TELESCOPE_MATCH_APERTURE_ONLY,
     TELESCOPE_MATCH_INDETERMINATE,
     TELESCOPE_MATCH_NONE,
@@ -1106,3 +1109,108 @@ class TestRequestTokenTelescopeEvidence(TestCase):
             f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {self._listing('lsc', '1m0')}, "
             f"which include the run's site obscode {self.lsc_obscodes[0]}",
         )
+
+    def test_coj_1m0_no_longer_matches_the_fts_2m0(self):
+        """41.1-VERIFICATION gap 1 re-check: E10 is the FTS 2m0, listed under ('coj', '2m0'), so a
+        'COJ-1m0' event against a run at E10 is a mismatch, and against each COJ 1m0 telescope a
+        site-level match. 'COJ-2m0' against E10 stays a site-level match."""
+        coj_1m0 = sorted(LCO_SITE_CLASS_OBSCODES[('coj', '1m0')])
+        fts_run = self._run('FTS 2m0', site=self.coj)
+        score, evidence = telescope_match_score(fts_run, 'COJ-1m0', '1M0-SCICAM-SINISTRO')
+        self.assertEqual(score, TELESCOPE_MATCH_NONE)
+        self.assertEqual(
+            evidence,
+            f"orphan LCO site code 'coj' (1m0) resolves to obscodes {self._listing('coj', '1m0')}, "
+            f"none of which is the run's site obscode {self.coj_obscode} (listed for 'coj' 2m0)",
+        )
+        for obscode in coj_1m0:
+            with self.subTest(obscode=obscode):
+                site = Observatory.objects.create(obscode=obscode, name=f'COJ 1m0 {obscode}', short_name=obscode)
+                run = self._run(f'COJ 1m0 {obscode}', site=site, telescope_class='1m0')
+                score, evidence = telescope_match_score(run, 'COJ-1m0', '1M0-SCICAM-SINISTRO')
+                self.assertEqual(score, TELESCOPE_MATCH_SITE)
+                self.assertEqual(
+                    evidence,
+                    f"orphan LCO site code 'coj' (1m0) resolves to obscodes {self._listing('coj', '1m0')}, "
+                    f"which include the run's site obscode {obscode}",
+                )
+        score, _ = telescope_match_score(fts_run, 'COJ-2m0', '2M0-SCICAM-MUSCAT')
+        self.assertEqual(score, TELESCOPE_MATCH_SITE)
+
+    def test_every_listed_pair_scores_site_none_and_falls_through_for_its_obscodes(self):
+        """Per approved pair: each member obscode -> SITE; an obscode listed under another pair -> NONE;
+        an obscode the table does not list -> the aperture comparison with the step-2 prefix."""
+        for (site_code, aperture), members in LCO_SITE_CLASS_OBSCODES.items():
+            token = f'{site_code.upper()}-{aperture}'
+            other = sorted(o for o, pair in LCO_OBSCODE_SITE_CLASS.items() if pair != (site_code, aperture))[0]
+            for obscode in sorted(members):
+                with self.subTest(token=token, obscode=obscode, outcome='site'):
+                    observatory, _ = Observatory.objects.get_or_create(
+                        obscode=obscode, defaults={'name': f'{obscode} fixture', 'short_name': obscode}
+                    )
+                    run = self._run(f'{token} run at {obscode}', site=observatory, telescope_class=aperture)
+                    score, _evidence = telescope_match_score(run, token, '1M0-SCICAM-SINISTRO')
+                    self.assertEqual(score, TELESCOPE_MATCH_SITE)
+            with self.subTest(token=token, obscode=other, outcome='none'):
+                observatory, _ = Observatory.objects.get_or_create(
+                    obscode=other, defaults={'name': f'{other} fixture', 'short_name': other}
+                )
+                run = self._run(f'{token} run at {other}', site=observatory, telescope_class=aperture)
+                score, evidence = telescope_match_score(run, token, '1M0-SCICAM-SINISTRO')
+                self.assertEqual(score, TELESCOPE_MATCH_NONE)
+                self.assertIn(f'(listed for {LCO_OBSCODE_SITE_CLASS[other][0]!r}', evidence)
+            with self.subTest(token=token, outcome='unlisted'):
+                run = self._run(f'{token} run at {self.unlisted_obscode}', site=self.unlisted, telescope_class=aperture)
+                score, evidence = telescope_match_score(run, token, f'{aperture.upper()}-SCICAM')
+                self.assertIn('is not a listed LCO telescope, so the aperture classes are compared: ', evidence)
+                self.assertNotEqual(score, TELESCOPE_MATCH_SITE)
+
+
+class TestLcoTelescopeTable(TestCase):
+    """41.1-17 (FIX-12) invariants on the (site, class) LCO telescope sets, so a later singular
+    shortcut (one obscode per site) cannot slip back in unnoticed."""
+
+    # The pairs the developer approved at 41.1-17's blocking checkpoint (decided_at 2026-10-15T01:40:42Z).
+    APPROVED_PAIRS = {
+        ('coj', '1m0'),
+        ('lsc', '1m0'),
+        ('cpt', '1m0'),
+        ('tfn', '1m0'),
+        ('elp', '1m0'),
+        ('coj', '2m0'),
+        ('ogg', '2m0'),
+    }
+
+    def test_the_covered_pairs_are_exactly_the_developer_approved_set(self):
+        self.assertEqual(set(LCO_SITE_CLASS_OBSCODES), self.APPROVED_PAIRS)
+
+    def test_every_pair_is_a_site_telescope_map_key(self):
+        for pair in LCO_SITE_CLASS_OBSCODES:
+            with self.subTest(pair=pair):
+                self.assertIn(pair, SITE_TELESCOPE_MAP)
+
+    def test_the_sets_are_non_empty_and_disjoint(self):
+        all_obscodes = [obscode for obscodes in LCO_SITE_CLASS_OBSCODES.values() for obscode in obscodes]
+        self.assertTrue(all(LCO_SITE_CLASS_OBSCODES.values()))
+        self.assertEqual(len(all_obscodes), len(set(all_obscodes)))
+
+    def test_the_obscode_view_is_the_exact_inverse_of_the_sets(self):
+        self.assertEqual(
+            {pair: {o for o, p in LCO_OBSCODE_SITE_CLASS.items() if p == pair} for pair in LCO_SITE_CLASS_OBSCODES},
+            {pair: set(obscodes) for pair, obscodes in LCO_SITE_CLASS_OBSCODES.items()},
+        )
+        self.assertEqual(
+            len(LCO_OBSCODE_SITE_CLASS), sum(len(obscodes) for obscodes in LCO_SITE_CLASS_OBSCODES.values())
+        )
+
+    def test_the_ftn_and_fts_obscodes_sit_at_the_pairs_whose_labels_they_are(self):
+        for label, pair in (('FTN', ('ogg', '2m0')), ('FTS', ('coj', '2m0'))):
+            with self.subTest(label=label):
+                self.assertEqual(SITE_TELESCOPE_MAP[pair], label)
+                self.assertEqual(LCO_OBSCODE_SITE_CLASS[OBSERVED_TELESCOPE_OBSCODES[label]], pair)
+
+    def test_soar_is_not_an_lco_site_and_is_not_listed(self):
+        self.assertNotIn(OBSERVED_TELESCOPE_OBSCODES['SOAR'], LCO_OBSCODE_SITE_CLASS)
+
+    def test_the_legacy_site_table_is_unchanged_for_gap_analysis(self):
+        self.assertEqual(LCO_SITE_CODE_TO_OBSCODE, {'coj': 'E10'})

@@ -71,6 +71,13 @@ from solsys_code.telescope_runs import SITES as CLASSICAL_TELESCOPE_SITES
 # list rather than being seeded here specifically because a site-keyed entry cannot
 # distinguish its two telescopes (see OBSERVED_TELESCOPE_OBSCODES below for how 'ogg's one
 # unambiguous telescope, FTN, is still scored).
+#
+# 41.1-17 (FIX-12): attribution no longer reads this table -- telescope_match_score() step 2 keys
+# on LCO_SITE_CLASS_OBSCODES below. It is kept, unchanged, only for gap-analysis rung 1
+# (campaign_gap.observation_site_obscode()) and, until 41.1-18, proposal allocation. 'coj' -> 'E10'
+# names the FTS 2m0, so a COJ 1m0 observation still resolves to E10 there: a known approximation,
+# the gap-analysis half of SEED-261007-j63, left for the next change to gap-analysis site
+# resolution (Phase 42's GAPB-01 is the expected trigger). Do not add a site here.
 LCO_SITE_CODE_TO_OBSCODE: dict[str, str] = {
     'coj': 'E10',
 }
@@ -88,7 +95,9 @@ LCO_SITE_CODE_TO_OBSCODE: dict[str, str] = {
 # test_import_campaign_csv.py/test_canonical_record_migration.py/test_campaign_approval.py/
 # test_reconcile_campaign_runs.py; 'I33' for SOAR (Cerro Pachon) appears in
 # test_campaign_gap.py; 'E10' for FTS matches the 'coj' entry above (RESEARCH.md) -- none
-# inferred from the telescope name alone.
+# inferred from the telescope name alone. 41.1-17: FTN's and FTS's obscodes also sit in
+# LCO_SITE_CLASS_OBSCODES below at their pairs ('ogg','2m0') and ('coj','2m0'); TestLcoTelescopeTable
+# pins that, so the two tables cannot drift apart.
 OBSERVED_TELESCOPE_OBSCODES: dict[str, str] = {'FTN': 'F65', 'FTS': 'E10', 'SOAR': 'I33'}
 
 # 41.1-17 (FIX-12): the (site, aperture class) telescope sets the attribution site tier keys on.
@@ -106,8 +115,11 @@ OBSERVED_TELESCOPE_OBSCODES: dict[str, str] = {'FTN': 'F65', 'FTS': 'E10', 'SOAR
 # the developer's complete list for it. No 0m4 pair is listed: a 0m4 pair is added when a watched
 # proposal holds 0m4 time or the first '*-0m4' token appears, with the developer confirming its list.
 LCO_SITE_CLASS_OBSCODES: dict[tuple[str, str], frozenset[str]] = {
+    ('coj', '1m0'): frozenset({'Q63', 'Q64'}),  # Siding Spring-LCO A, B
     ('lsc', '1m0'): frozenset({'W85', 'W86', 'W87'}),  # Cerro Tololo-LCO A, B, C
     ('cpt', '1m0'): frozenset({'K91', 'K92', 'K93'}),  # Sutherland-LCO A, B, C
+    ('tfn', '1m0'): frozenset({'Z31', 'Z24'}),  # Tenerife Observatory-LCO A, B
+    ('elp', '1m0'): frozenset({'V37', 'V39'}),  # McDonald Observatory-LCO ELP, ELP B
     ('coj', '2m0'): frozenset({'E10'}),  # Siding Spring-Faulkes Telescope South (FTS)
     ('ogg', '2m0'): frozenset({'F65'}),  # Haleakala-Faulkes Telescope North (FTN)
 }
