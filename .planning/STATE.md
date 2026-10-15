@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes (INSERTED)
-status: executing
-stopped_at: Completed 41.1-19-PLAN.md
-last_updated: "2026-10-15T05:10:20.166Z"
+status: verifying
+stopped_at: Completed 41.1-20-PLAN.md
+last_updated: "2026-10-15T05:34:18.507Z"
 last_activity: 2026-10-14
 last_activity_desc: Phase 41.1 execution started
-state_head: 6f8668f1655e173132ed5eaeeea24f0d3db5c6c4
+state_head: 909e4e83aef9cba288d4bdf071035ab4dce0314c
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 62
-  completed_plans: 61
-  percent: 98
+  completed_plans: 62
+  percent: 100
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 
 Phase: 41.1 (Triage Fixes (INSERTED)) — EXECUTING
 Plan: 20 of 20
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-14 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([██████████] 100% overall)
 
 ## Performance Metrics
 
@@ -102,6 +102,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P17 | 75m | 3 tasks | 4 files |
 | Phase 41.1 P18 | 26 min | 3 tasks | 6 files |
 | Phase 41.1 P19 | 17 min | 3 tasks | 8 files |
+| Phase 41.1 P20 | 25 min | 3 tasks | 8 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -211,6 +212,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-18: created the eight approved LCO telescope Observatory rows on the developer database (create-only, cron lock, backup first); proof passes each event its own instrument; allocation reads LCO_SITE_CLASS_OBSCODES
 - [Phase 41.1]: 41.1-19: the record worklist scores a record with its own telescope token (event telescope, else observation_projector.telescope_token()); WR-06 developer decision 2026-10-14; table and softened rule unchanged
 - [Phase 41.1]: 41.1-19: sanitised_table_query writes a plain-digit page size and keeps one value (the last) per page, size and sort key, so tables and return state agree (IN-08/GC-03)
+- [Phase 41.1]: WR-05 (developer, 2026-10-14): GC-02 stands; a kept confirmed event re-marked [C] keeps its Status:/Stage: lines; no code change, runbook [C] row records it, ledger row skipped
+- [Phase 41.1]: IN-07: the gap form start-date initial is assigned from the _today seam in __init__ (a class-level reference keeps the callable Django captured and ignores a test patch)
 
 ### Pending Todos
 
@@ -286,8 +289,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-15T05:10:19.829Z
-**Stopped at:** Completed 41.1-19-PLAN.md
+**Last session:** 2026-10-15T05:34:11.758Z
+**Stopped at:** Completed 41.1-20-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
