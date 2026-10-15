@@ -8,12 +8,14 @@ if it does not pass.
 import difflib
 from datetime import date, datetime
 from datetime import timezone as dt_timezone
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.db import connection
 from django.db.models.signals import post_save
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from tom_calendar.models import CalendarEvent
 from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
@@ -1300,10 +1302,12 @@ class TestRecordTelescopeToken(TestCase):
             **fields,
         )
 
-    def _record_without_event(self, observation_id, *, facility='LCO', status='PENDING', parameters=None, **fields):
+    def _record_without_event(
+        self, observation_id, *, facility='LCO', status='PENDING', parameters=None, target=None, **fields
+    ):
         """bulk_create sends no post_save, so the projector draws no event for the record."""
         record = ObservationRecord(
-            target=self.target,
+            target=self.target if target is None else target,
             user=self.owner,
             facility=facility,
             observation_id=observation_id,
@@ -1475,3 +1479,111 @@ class TestRecordTelescopeToken(TestCase):
             bare_evidence,
             "neither the orphan's telescope/site nor the run's telescope class could be resolved for comparison",
         )
+
+    def _malformed_records(self, target):
+        """Two records with no event, as the projector leaves them: a numeric and a list instrument."""
+        return [
+            self._record_without_event(
+                'WR01-INT',
+                parameters=self._parameters(instrument_type=123),
+                target=target,
+            ),
+            self._record_without_event(
+                'WR01-LIST',
+                parameters=self._parameters(instrument_type=['x']),
+                target=target,
+            ),
+        ]
+
+    def test_a_non_string_instrument_gets_no_token_and_never_raises(self):
+        """WR-01 (41.1-VERIFICATION.md): ``record_telescope_token()`` says it never raises."""
+        for record in self._malformed_records(self.target):
+            with self.subTest(observation_id=record.observation_id):
+                self.assertIsNone(record_telescope_token(record, extract_instrument(record.parameters)))
+        list_parameters = self._record_without_event('WR01-PARAMS-LIST', parameters=['x'])
+        self.assertIsNone(record_telescope_token(list_parameters, self.INSTRUMENT))
+
+    def test_a_failing_derivation_returns_none_and_logs_only_the_exception_class(self):
+        """T-41.1-63: an unreadable stored observed site costs the token, and the log line carries no data."""
+        record = self._record_without_event(
+            'WR01-OBSERVED-LIST',
+            status='COMPLETED',
+            parameters=self._parameters(observed_site=['cpt'], observed_telescope='1m0a'),
+        )
+        with self.assertLogs('solsys_code.campaign_attribution', level='DEBUG') as captured:
+            token = record_telescope_token(record, self.INSTRUMENT)
+        self.assertIsNone(token)
+        self.assertEqual(
+            captured.output,
+            [
+                'DEBUG:solsys_code.campaign_attribution:'
+                f'record_telescope_token: no token for record pk={record.pk}: TypeError'
+            ],
+        )
+
+    def test_malformed_records_with_no_eligible_run_break_no_page(self):
+        """T-41.1-62: two malformed orphans on a target in no campaign leave every page and count working."""
+        uncampaigned = NonSiderealTargetFactory.create()
+        records = self._malformed_records(uncampaigned)
+
+        grouped = {group.orphan.pk for group in record_attribution_backlog()}
+        self.assertFalse(grouped & {record.pk for record in records})
+        self.assertGreaterEqual(unattributable_orphan_count(), 2)
+        self.assertIsInstance(orphans_needing_attribution_count(), int)
+
+        self.assertEqual(self.client.get(reverse('campaigns:list')).status_code, 200)
+        staff = User.objects.create_user(username='wr01-staff', password='pw', is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(reverse('campaigns:attribution')).status_code, 200)
+
+    def test_a_record_with_no_eligible_run_does_no_token_work(self):
+        """WR-01: no eligible run, no window, instrument or token work."""
+        uncampaigned = NonSiderealTargetFactory.create()
+        no_run = self._record_without_event('WR01-NO-RUN', target=uncampaigned)
+        with_run = self._record_without_event('WR01-WITH-RUN')
+        with mock.patch(
+            'solsys_code.campaign_attribution.record_telescope_token', wraps=record_telescope_token
+        ) as wrapped:
+            self.assertEqual(candidates_for_record(no_run), [])
+            wrapped.assert_not_called()
+            self.assertTrue(candidates_for_record(with_run))
+            wrapped.assert_called_once()
+
+    def test_a_malformed_record_with_an_eligible_run_is_still_scored(self):
+        """WR-01 (planner addition): the same data that raised before 41.1-19 is scored as missing."""
+        numeric, _listed_instrument = self._malformed_records(self.target)
+        list_parameters = self._record_without_event('WR01-LIST-PARAMS', parameters=['x'])
+
+        numeric_candidates = candidates_for_record(numeric)
+        self.assertTrue(numeric_candidates)
+        for candidate in numeric_candidates:
+            self.assertTrue(candidate.instrument_evidence.startswith("orphan instrument ''"), candidate)
+        list_candidates = candidates_for_record(list_parameters)
+        self.assertTrue(list_candidates)
+        for candidate in list_candidates:
+            self.assertEqual(
+                candidate.date_evidence,
+                'the orphan has no derivable date window -- no date-overlap evidence',
+            )
+
+        listed = {group.orphan.pk for group in record_attribution_backlog()}
+        self.assertTrue({numeric.pk, list_parameters.pk} <= listed)
+        staff = User.objects.create_user(username='wr01-staff-run', password='pw', is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(reverse('campaigns:attribution')).status_code, 200)
+
+    def test_a_record_edited_into_a_malformed_state_after_a_render_breaks_nothing(self):
+        """Edge FIX-12 concurrency (WR-01): nothing is cached between a render and a POST."""
+        record = self._record('WR01-EDITED', parameters=self._parameters(request_site='lsc'))
+        self.assertIn(record.pk, {group.orphan.pk for group in record_attribution_backlog()})
+
+        ObservationRecord.objects.filter(pk=record.pk).update(parameters=self._parameters(instrument_type=123))
+        record_attribution_backlog()  # must not raise
+
+        staff = User.objects.create_user(username='wr01-staff-edit', password='pw', is_staff=True)
+        self.client.force_login(staff)
+        response = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm_selected', 'candidate_ids': [f'record:{record.pk}:{self.lsc_run.pk}']},
+        )
+        self.assertEqual(response.status_code, 302)

@@ -11,6 +11,7 @@ heavy ephemeris-computation module (a ~1.6 GB SPICE kernel download at module lo
 """
 
 import difflib
+import logging
 import re
 from dataclasses import dataclass
 from datetime import date as date_cls
@@ -41,6 +42,8 @@ from solsys_code.observation_projector import (
     telescope_token,
 )
 from solsys_code.telescope_runs import SITES as CLASSICAL_TELESCOPE_SITES
+
+logger = logging.getLogger(__name__)
 
 # --- Alias table: Observatory.obscode (MPC vocabulary) <-> LCO 3-letter site code ---------
 #
@@ -780,9 +783,10 @@ def candidates_for_event(event: CalendarEvent, dismissed_run_ids: set[int] | Non
 def _record_window(record: ObservationRecord) -> tuple[date_cls | None, date_cls | None]:
     """Best-effort ``(start_date, end_date)`` for a record's active window.
 
-    ``record_time_window()`` raises ``KeyError``/``ValueError`` for malformed parameters --
-    caught here and degraded to ``(None, None)`` rather than propagated (T-28-08: a single
-    orphan's bad data must never crash the whole worklist render).
+    ``record_time_window()`` raises ``KeyError``/``ValueError`` for malformed parameters, and
+    ``TypeError``/``AttributeError`` for a ``parameters`` value that is not a dict or a start/end that
+    is not text -- all four are caught here and degraded to ``(None, None)`` rather than propagated
+    (T-28-08: a single orphan's bad data must never crash the whole worklist render).
 
     Args:
         record: the ObservationRecord to derive a window for.
@@ -793,7 +797,7 @@ def _record_window(record: ObservationRecord) -> tuple[date_cls | None, date_cls
     """
     try:
         start, end = record_time_window(record)
-    except (KeyError, ValueError):
+    except (KeyError, ValueError, TypeError, AttributeError):
         return None, None
     return start.date(), end.date()
 
@@ -815,13 +819,21 @@ def record_telescope_token(record: ObservationRecord, instrument_code: str | Non
 
     Makes no network call and writes nothing. ``None`` keeps the token-less aperture comparison.
 
+    Never raises (T-28-08, T-41.1-62): stored record data is not trusted to be well formed, so the
+    derivation runs only for a dict ``parameters`` and a non-blank string ``instrument_code`` (the
+    projector's own functions read both as such), and a stored value the projector still cannot read
+    -- for example an observed site that is a list -- costs the token, not the page. The one DEBUG
+    line the caught case logs names the record's pk and the exception class only, never the
+    parameters, the instrument or the exception message (T-41.1-63).
+
     Args:
         record: the un-attributed ObservationRecord.
         instrument_code: the record's extracted instrument (``extract_instrument()``), or None.
 
     Returns:
         str | None: the record's telescope token, or None when it has no derivable one (a facility
-            the projector does not draw, or no extractable instrument). Never raises.
+            the projector does not draw, no extractable string instrument, non-dict parameters, or
+            stored data the projector cannot read). Never raises.
     """
     try:
         event_token = (record.calendar_event_meta.event.telescope or '').strip()
@@ -829,12 +841,18 @@ def record_telescope_token(record: ObservationRecord, instrument_code: str | Non
         event_token = ''
     if event_token:
         return event_token
-    if record.facility not in PROJECTED_FACILITIES or not isinstance(record.parameters, dict) or not instrument_code:
+    if record.facility not in PROJECTED_FACILITIES or not isinstance(record.parameters, dict):
         return None
-    facility = facility_for_or_none(record)
-    if facility is None:
+    if not isinstance(instrument_code, str) or not instrument_code.strip():
         return None
-    return telescope_token(record, stage_for(record, facility), instrument_code)
+    try:
+        facility = facility_for_or_none(record)
+        if facility is None:
+            return None
+        return telescope_token(record, stage_for(record, facility), instrument_code)
+    except (TypeError, ValueError, AttributeError, KeyError) as exc:
+        logger.debug('record_telescope_token: no token for record pk=%s: %s', record.pk, type(exc).__name__)
+        return None
 
 
 def candidates_for_record(
@@ -854,6 +872,10 @@ def candidates_for_record(
     ``_build_candidate()``) is 0.0 -- see ``candidates_for_event()``'s docstring and the
     inline IN-01 comment at the drop below for the rounded-vs-raw rationale.
 
+    A record with no eligible, undismissed run returns ``[]`` before its window, instrument or token
+    is read (no token work without a run). A stored instrument that is not a string is read as none,
+    so one malformed record never raises (T-28-08).
+
     Args:
         record: the un-attributed ObservationRecord.
         dismissed_run_ids: run pks already dismissed for this exact record, pre-fetched by a
@@ -868,14 +890,22 @@ def candidates_for_record(
             ObservationRecordDismissal.objects.filter(observation_record=record).values_list('run_id', flat=True)
         )
 
+    runs = [
+        run
+        for run in _eligible_runs_for_record(record).select_related('campaign', 'site')
+        if run.pk not in dismissed_run_ids
+    ]
+    if not runs:
+        return []
+
     orphan_start, orphan_end = _record_window(record)
-    instrument_code = extract_instrument(record.parameters or {})
+    instrument_code = extract_instrument(record.parameters if isinstance(record.parameters, dict) else {})
+    if not isinstance(instrument_code, str):
+        instrument_code = None
     telescope_code = record_telescope_token(record, instrument_code)
 
     candidates = []
-    for run in _eligible_runs_for_record(record).select_related('campaign', 'site'):
-        if run.pk in dismissed_run_ids:
-            continue
+    for run in runs:
         candidate = _build_candidate(run, orphan_start, orphan_end, telescope_code, instrument_code)
         # 28-REVIEW.md IN-01: see the matching comment in candidates_for_event() -- this
         # compares the ROUNDED display score, deliberately deferred rather than fixed
