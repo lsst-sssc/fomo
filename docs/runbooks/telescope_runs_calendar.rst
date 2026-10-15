@@ -2128,9 +2128,10 @@ this fixed order, in one process:
 5. **proposal_allocation** -- refreshes the time allocation of every
    active watched proposal, and of every proposal code carried by a run
    that can hold an LCO/SOAR portal proposal (a run that came from the
-   LCO or SOAR queue, or a run whose resolved site is one of the LCO/SOAR
-   telescopes FOMO has a verified observatory code for -- today FTN, FTS
-   and SOAR), from the LCO Observation Portal
+   LCO or SOAR queue, or a run whose resolved site is one of the LCO
+   telescopes FOMO lists -- FTN, FTS and each listed LCO 1-metre telescope,
+   the obscodes in ``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` -- or
+   SOAR), from the LCO Observation Portal
    (``timeallocation_set``) and stores it, one row per proposal code /
    semester / instrument type / allocation type, in
    ``ProposalTimeAllocation``. Public pages only ever read these stored
