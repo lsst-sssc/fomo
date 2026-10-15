@@ -87,8 +87,9 @@ sentence reads cleanly at true completion.
         {% comment %}
         D-09 checkbox gate: server-enforced, not template-enforced. This checkbox is a
         DISPLAY MIRROR of AttributionDecisionView._confirm_selected()'s own re-derivation
-        (high band AND sole High-band candidate for this orphan, from 28-03) -- the server
-        independently re-checks both conditions on submit via
+        (high band, sole High-band candidate for this orphan from 28-03, and no definite
+        site mismatch on the Telescope fact, WR-02 Phase 41.1) -- the server
+        independently re-checks all three conditions on submit via
         campaign_attribution.is_offered_candidate()/_is_sole_high_candidate() and never
         trusts that a checkbox was only rendered for an eligible row.
 
