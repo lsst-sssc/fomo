@@ -956,7 +956,6 @@ class TestGapAnalysisView(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="2026-10-14"')
 
-    @mock.patch.object(campaign_utils, 'SITE_SEARCH_THROTTLE_LIMIT', 2)
     def test_gap_view_answers_past_the_site_search_throttle_limit(self):
         """GC-01: no throttle on the public gap page (developer decision 2026-10-14), shown by requests.
 
@@ -965,12 +964,14 @@ class TestGapAnalysisView(TestCase):
         patched limit and the test cache are live in this test, so the gap page's three 200s mean the
         shared throttle did not fire for it, wherever a throttle might have been attached.
         """
-        for _ in range(3):
-            response, _mocked_gap = self._get_with_fixed_result({'site': self.site.pk})
-            self.assertEqual(response.status_code, 200)
-
         search_url = reverse('campaigns:site_search')
-        with mock.patch('solsys_code.campaign_views.build_site_candidates', return_value={}):
+        with (
+            mock.patch.object(campaign_utils, 'SITE_SEARCH_THROTTLE_LIMIT', 2),
+            mock.patch('solsys_code.campaign_views.build_site_candidates', return_value={}),
+        ):
+            for _ in range(3):
+                response, _mocked_gap = self._get_with_fixed_result({'site': self.site.pk})
+                self.assertEqual(response.status_code, 200)
             statuses = [self.client.get(search_url, {'q': 'faulkes'}).status_code for _ in range(3)]
         self.assertEqual(statuses, [200, 200, 429])
 
