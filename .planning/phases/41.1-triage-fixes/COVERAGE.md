@@ -13,7 +13,7 @@ portal finding as the reason.
 | `GET /api/requestgroups/` (list a proposal's request groups) | INTEGRATE | existing discovery listing, unchanged except that a request's `location.site` is now kept (FIX-12) |
 | `GET /api/requests/{id}` (one request's state) | INTEGRATE | existing per-request fallback lookup, unchanged |
 | `GET /api/requests/{id}/observations/` (one request's blocks) | INTEGRATE | existing per-request fallback and the projector's one-time lookup (now also the FIX-15 took-data check) |
-| `GET /api/observations/` (blocks listed per proposal, with filters) | OPT-OUT | parked in 41.1-03: the listing's items carry no `configuration_statuses` (0 of 100) and give `request` as a nested object, paging was not shown, and KEY2026B-004's 77,307 blocks (about 774 pages) outnumber the roughly 114 per-request calls per tick it would replace (41.1-FIX11-PORTAL-FINDINGS.md) |
+| `GET /api/observations/` (blocks listed per proposal, with filters) | OPT-OUT | parked in 41.1-03 (FIX-11): its items lack `configuration_statuses` and a proposal's ~774 pages outnumber the ~114 per-request calls a tick makes (41.1-FIX11-PORTAL-FINDINGS.md) |
 | `GET /api/proposals/{id}` (time allocation) | INTEGRATE | existing proposal_allocation step, unchanged by this phase |
 | `POST /api/requestgroups/` (submit observations) | OPT-OUT | explicitly out of scope: submission stays with TOM Toolkit's facility form, untouched by this phase |
 | `POST /api/requestgroups/{id}/cancel/` (cancel a request group) | OPT-OUT | explicitly out of scope: FOMO never cancels on the portal; FIX-14 only reacts to a CANCELED state |
