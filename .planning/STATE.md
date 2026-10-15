@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "41.1"
 current_phase_name: Triage Fixes (INSERTED)
 status: executing
-stopped_at: Completed 41.1-23-PLAN.md
-last_updated: "2026-10-15T18:01:43.105Z"
+stopped_at: Completed 41.1-24-PLAN.md
+last_updated: "2026-10-15T18:15:26.577Z"
 last_activity: 2026-10-15
 last_activity_desc: Phase 41.1 execution started
-state_head: 29c7d7b9b2ea2e0295b0aac5d0aeaf702634b5eb
+state_head: e1bc186827435a7bf5b80923c3c048da8e69c080
 progress:
   total_phases: 7
   completed_phases: 44
   total_plans: 66
-  completed_plans: 65
-  percent: 98
+  completed_plans: 66
+  percent: 100
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
 ## Current Position
 
 Phase: 41.1 (Triage Fixes (INSERTED)) — EXECUTING
-Plan: 23 of 24
+Plan: 24 of 24
 Status: Ready to execute
 Last activity: 2026-10-15 — Phase 41.1 execution started
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 98% overall)
+Progress: [████████████████████] 7/7 plans in Phase 41 ([██████████] 100% overall)
 
 ## Performance Metrics
 
@@ -106,6 +106,7 @@ Progress: [████████████████████] 7/7 pla
 | Phase 41.1 P21 | 40 min | 3 tasks | 5 files |
 | Phase 41.1 P22 | 10 min | 3 tasks | 8 files |
 | Phase 41.1 P23 | 9 min | 3 tasks | 6 files |
+| Phase 41.1 P24 | 8 min | 3 tasks | 7 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -222,6 +223,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: 41.1-22 IN-01: the gap view reads today through campaign_forms._today() looked up via the module at call time (one seam for the form initial, its 5-year bound and the view default)
 - [Phase 41.1]: The LCO family word SCICAM is partial instrument evidence (0.50); the model token decides a full match
 - [Phase 41.1]: Bulk-confirm server gate delegates to _sole_high_candidate_pk(); gate refusals warn apart from claimed pairs
+- [Phase 41.1]: WR-02 decided keep-step-2 (developer, 2026-10-15T18:05:41Z): the sole-High checkbox gate stays on step 2's site mismatch; other telescope mismatches keep the checkbox, runbook says so, test pins it, AR-41.1-06 accepts T-41.1-71
 
 ### Pending Todos
 
@@ -297,8 +299,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-15T18:01:43.015Z
-**Stopped at:** Completed 41.1-23-PLAN.md
+**Last session:** 2026-10-15T18:15:26.494Z
+**Stopped at:** Completed 41.1-24-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

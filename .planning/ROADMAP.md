@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 23/24 plans executed (22 executed, 2 to execute): 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, 2 gap-closure plans (41.1-19..20) from the second, 2 gap-closure plans (41.1-21..22) from the third, and 2 gap-closure plans (41.1-23..24) from the fourth (sequential: nearly every plan edits the operator runbook)
+**Plans**: 24/24 plans executed (22 executed, 2 to execute): 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, 2 gap-closure plans (41.1-19..20) from the second, 2 gap-closure plans (41.1-21..22) from the third, and 2 gap-closure plans (41.1-23..24) from the fourth (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -555,7 +555,7 @@ Plans:
 - [x] 41.1-23-PLAN.md — Gap closure: a None start or end, or a list or dict in a `c_N_configuration_type`, no longer breaks the record path, the public campaign list or the staff attribution page when an eligible run exists (round-3 WR-01, T-41.1-62); the shared LCO family word SCICAM is partial instrument evidence and the model name decides a match (developer statement 2026-10-15); the server's bulk gate calls the page's rule, the parity test gains a True case and a gate refusal gets its own warning (round-3 IN-01..IN-03); notebook re-run deferred to 41.1-24 (FIX-12)
 
 **Wave 24** *(gap closure round 4, blocked on Wave 23 completion; non-autonomous: WR-02 decision checkpoint)*
-- [ ] 41.1-24-PLAN.md — Gap closure: the developer decides at a blocking checkpoint whether every definite telescope mismatch loses the sole-High checkbox or step 2 only (round-3 WR-02, "decide during execution"), and the decision is carried through the scorer, page, server, runbook and notebook; lifecycle notebook re-executed once for the round (IN-04 outcome read from the response); ledger WR-01, WR-02, IN-01..IN-04 fixed, `open: 2`; T-41.1-62 closed in 41.1-SECURITY.md (FIX-12)
+- [x] 41.1-24-PLAN.md — Gap closure: the developer decides at a blocking checkpoint whether every definite telescope mismatch loses the sole-High checkbox or step 2 only (round-3 WR-02, "decide during execution"), and the decision is carried through the scorer, page, server, runbook and notebook; lifecycle notebook re-executed once for the round (IN-04 outcome read from the response); ledger WR-01, WR-02, IN-01..IN-04 fixed, `open: 2`; T-41.1-62 closed in 41.1-SECURITY.md (FIX-12)
 
 **UI hint**: yes
 
@@ -631,7 +631,7 @@ Plans:
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
-| 41.1. Triage Fixes (INSERTED) | v2.5 | 23/24 | In Progress | - |
+| 41.1. Triage Fixes (INSERTED) | v2.5 | 24/24 | In Progress | - |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
