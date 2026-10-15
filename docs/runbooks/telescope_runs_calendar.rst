@@ -284,7 +284,12 @@ every state, final as of this phase:
        re-marked ``[C]`` on the next sweep (or the next save of that
        record), so it never keeps a stale ``[Q]`` or ``[S]``; it is counted
        under ``cancelled_unplaced_kept`` (see "When would I run the sweep?"
-       below).
+       below). Only the marker changes: the pop-up's ``Status:`` and
+       ``Stage:`` lines keep the values they had before the cancellation
+       (for example ``Status: PENDING`` and ``Stage: queued``), so the
+       ``[C]`` marker is the authority on such an event, not those two
+       lines. This was accepted on 2026-10-14 (WR-05, 41.1-REVIEW.md), when
+       no such event existed on the live database.
    * - ``[F]``
      - Failed (failure limit reached, or never attempted).
    * - ``[W]``
