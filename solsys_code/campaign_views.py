@@ -1585,10 +1585,14 @@ _UNDO_CONFIRMATION_DEFAULT_REASON = 'Undone by staff.'
 
 def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
     """D-09's checkbox gate, re-derived server-side (ASVS V5): True only when ``run_pk`` is
-    the orphan's SOLE High-band candidate across its FULL candidate list -- never trusted
-    from the fact that the template only rendered a checkbox for a High-band row. Distinct
-    from (and additional to) ``is_offered_candidate()``, which only confirms the pair is
-    currently offered at all, not that it is the sole High-band one.
+    the orphan's SOLE High-band candidate across its FULL candidate list and that candidate is
+    not a site mismatch -- never trusted from the fact that the template only rendered a
+    checkbox for a High-band row. Distinct from (and additional to) ``is_offered_candidate()``,
+    which only confirms the pair is currently offered at all, not that it is the sole High-band
+    one. The twin of ``campaign_attribution._sole_high_candidate_pk()``; the two apply one rule.
+
+    WR-02: a candidate whose Telescope fact is a definite site mismatch (``site_mismatch``) is
+    refused here even when it is the only High-band candidate; it stays confirmable one at a time.
 
     Args:
         kind: ``'event'`` or ``'record'``.
@@ -1596,8 +1600,8 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
         run_pk: the candidate CampaignRun pk being checked for sole-High status.
 
     Returns:
-        bool: True only when exactly one candidate for this orphan is High-band and its run
-            pk equals ``run_pk``. Never raises.
+        bool: True only when exactly one candidate for this orphan is High-band, its run pk
+            equals ``run_pk`` and it is not a site mismatch. Never raises.
     """
     if kind == 'event':
         try:
@@ -1613,7 +1617,7 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
         candidates = campaign_attribution.candidates_for_record(orphan)
 
     high = [c for c in candidates if c.band == campaign_attribution.BAND_HIGH]
-    return len(high) == 1 and high[0].run.pk == run_pk
+    return len(high) == 1 and high[0].run.pk == run_pk and not high[0].site_mismatch
 
 
 class AttributionDecisionView(StaffRequiredMixin, View):

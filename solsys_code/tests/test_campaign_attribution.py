@@ -6,7 +6,7 @@ if it does not pass.
 """
 
 import difflib
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from unittest import mock
 
@@ -39,6 +39,7 @@ from solsys_code.campaign_attribution import (
     WEIGHT_DATE_OVERLAP,
     WEIGHT_INSTRUMENT_SIMILARITY,
     WEIGHT_TELESCOPE_MATCH,
+    _telescope_match,
     band_for_score,
     candidates_for_event,
     candidates_for_record,
@@ -1587,3 +1588,147 @@ class TestRecordTelescopeToken(TestCase):
             {'action': 'confirm_selected', 'candidate_ids': [f'record:{record.pk}:{self.lsc_run.pk}']},
         )
         self.assertEqual(response.status_code, 302)
+
+
+class TestSiteMismatchCheckboxGate(TestCase):
+    """41.1-21 (WR-02 decision (a); FIX-12): a candidate whose Telescope fact is a step-2 site mismatch
+    stays High and listed but is never the sole-High checkbox candidate.
+
+    A full date overlap (0.40) plus a matching instrument (0.35) reach ``HIGH_BAND_MIN`` (0.75) with a
+    contradicted telescope, so the score cannot keep such a pair out of High; the gate does. Fixture
+    obscodes are read from ``LCO_SITE_CLASS_OBSCODES`` except ``E10`` and ``809``.
+    """
+
+    INSTRUMENT = '1M0-SCICAM-SINISTRO'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.campaign = TargetList.objects.create(name='WR-02 Site Mismatch Campaign')
+        cls.target = NonSiderealTargetFactory.create()
+        cls.campaign.targets.add(cls.target)
+        cls.owner = User.objects.create(username='wr02-mismatch-owner')
+        cls.lsc_obscode = sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])[0]
+        cls.cpt_obscode = sorted(LCO_SITE_CLASS_OBSCODES[('cpt', '1m0')])[0]
+        cls.lsc_site = Observatory.objects.create(obscode=cls.lsc_obscode, name='Cerro Tololo 1m', short_name='LSC')
+        cls.cpt_site = Observatory.objects.create(obscode=cls.cpt_obscode, name='Sutherland 1m', short_name='CPT')
+        cls.coj_site = Observatory.objects.create(obscode='E10', name='Siding Spring 2m', short_name='FTS')
+        assert '809' not in LCO_OBSCODE_SITE_CLASS
+        cls.unlisted_site = Observatory.objects.create(obscode='809', name='La Silla', short_name='LS')
+
+    def _run(self, site=None, telescope_class='1m0', instrument=None):
+        """A run fully overlapping the orphans' 2026-09-01..02 window; the window is widened by one day per
+        existing run so the (campaign, instrument, window) uniqueness constraint never collides."""
+        widen = CampaignRun.objects.filter(campaign=self.campaign).count()
+        return CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument=self.INSTRUMENT if instrument is None else instrument,
+            telescope_class=telescope_class,
+            window_start=date(2026, 9, 1) - timedelta(days=widen),
+            window_end=date(2026, 9, 2) + timedelta(days=widen),
+            site=site,
+        )
+
+    def _record(self, observation_id='WR02-REC', **parameters):
+        """A queued LCO record restricted to lsc; bulk_create draws no event for it."""
+        record = ObservationRecord(
+            target=self.target,
+            user=self.owner,
+            facility='LCO',
+            observation_id=observation_id,
+            status='PENDING',
+            parameters={
+                'proposal': 'TEST',
+                'instrument_type': self.INSTRUMENT,
+                'start': datetime(2026, 9, 1, 22, 0).isoformat(),
+                'end': datetime(2026, 9, 2, 6, 0).isoformat(),
+                'request_site': 'lsc',
+                **parameters,
+            },
+        )
+        ObservationRecord.objects.bulk_create([record])
+        return ObservationRecord.objects.get(observation_id=observation_id)
+
+    def _group(self, record, band=None):
+        groups = {g.orphan.pk: g for g in record_attribution_backlog(band=band)}
+        return groups[record.pk]
+
+    def test_telescope_match_third_value_is_true_only_for_a_step_2_none(self):
+        cpt_run = self._run(site=self.cpt_site)
+        lsc_run = self._run(site=self.lsc_site)
+        unlisted_run = self._run(site=self.unlisted_site)
+        siteless_2m0 = self._run(telescope_class='2m0')
+        cases = {
+            'step 2 NONE': (cpt_run, 'LSC-1m0', True),
+            'step 2 SITE': (lsc_run, 'LSC-1m0', False),
+            'step 2 fall-through for an unlisted obscode': (unlisted_run, 'COJ-1m0', False),
+            'aperture NONE': (siteless_2m0, 'LCO-1m0', False),
+            'step 1 NONE': (cpt_run, 'FTN', False),
+            'step 3 NONE': (cpt_run, 'NTT', False),
+        }
+        for name, (run, token, expected) in cases.items():
+            with self.subTest(case=name):
+                result = _telescope_match(run, token, self.INSTRUMENT)
+                self.assertIs(result[2], expected)
+                self.assertEqual(telescope_match_score(run, token, self.INSTRUMENT), result[:2])
+        self.assertEqual(_telescope_match(cpt_run, 'FTN', self.INSTRUMENT)[0], TELESCOPE_MATCH_NONE)
+        self.assertEqual(_telescope_match(cpt_run, 'NTT', self.INSTRUMENT)[0], TELESCOPE_MATCH_NONE)
+
+    def test_a_sole_high_at_a_mismatched_site_gets_no_checkbox_but_stays_high_and_listed(self):
+        cpt_run = self._run(site=self.cpt_site)
+        record = self._record()
+
+        candidate = candidates_for_record(record)[0]
+        self.assertEqual(candidate.run.pk, cpt_run.pk)
+        self.assertEqual(candidate.band, BAND_HIGH)
+        self.assertEqual(candidate.score, 0.75)
+        self.assertTrue(candidate.site_mismatch)
+
+        for band in (None, BAND_HIGH):
+            with self.subTest(band=band):
+                group = self._group(record, band=band)
+                self.assertEqual([c.run.pk for c in group.candidates], [cpt_run.pk])
+                self.assertIsNone(group.sole_high_candidate_pk)
+
+    def test_a_sole_high_at_a_matching_site_keeps_its_checkbox_candidate(self):
+        lsc_run = self._run(site=self.lsc_site)
+        record = self._record()
+
+        candidate = candidates_for_record(record)[0]
+        self.assertEqual(candidate.band, BAND_HIGH)
+        self.assertFalse(candidate.site_mismatch)
+        self.assertEqual(self._group(record).sole_high_candidate_pk, lsc_run.pk)
+
+    def test_a_matching_high_and_a_mismatched_high_still_give_no_checkbox_to_either(self):
+        lsc_run = self._run(site=self.lsc_site)
+        cpt_run = self._run(site=self.cpt_site)
+        record = self._record()
+
+        bands = {c.run.pk: c.band for c in candidates_for_record(record)}
+        self.assertEqual(bands, {lsc_run.pk: BAND_HIGH, cpt_run.pk: BAND_HIGH})
+        self.assertIsNone(self._group(record).sole_high_candidate_pk)
+
+    def test_an_event_sole_high_at_a_mismatched_site_gets_no_checkbox(self):
+        e10_run = self._run(site=self.coj_site)
+        event = CalendarEvent.objects.create(
+            title='[QUEUED] 1m0 (WR-02 event)',
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            telescope='COJ-1m0',
+            instrument=self.INSTRUMENT,
+            target_list=self.campaign,
+        )
+        CalendarEventMeta.objects.create(event=event, is_verified=False, run=None)
+
+        self.assertEqual(LCO_OBSCODE_SITE_CLASS['E10'], ('coj', '2m0'))
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.band, BAND_HIGH)
+        self.assertEqual(candidate.score, 0.75)
+        self.assertTrue(candidate.site_mismatch)
+        group = {g.orphan.pk: g for g in event_attribution_backlog()}[event.pk]
+        self.assertEqual([c.run.pk for c in group.candidates], [e10_run.pk])
+        self.assertIsNone(group.sole_high_candidate_pk)
+
+    def test_the_high_band_cut_point_is_unchanged(self):
+        self.assertEqual(HIGH_BAND_MIN, 0.75)
+        self.assertEqual(band_for_score(0.75), BAND_HIGH)
+        self.assertEqual(band_for_score(0.7499), BAND_MEDIUM)

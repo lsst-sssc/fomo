@@ -1107,17 +1107,24 @@ site-level match. If that record is missing, create it from Observatories
 -> Create with the telescope's MPC code.
 
 **The checkbox gate.** A checkbox appears on a candidate row only when it
-is a High-band candidate *and* the only High-band candidate for its
-orphan, with the **High** badge beside it -- if two candidates for the
-same orphan are both High, both show the badge but neither gets a
-checkbox, and a staff member must pick one explicitly with the per-row
-Confirm button instead. A screen reader announces each checkbox by the
-run's instrument, the run number and the orphan it would be confirmed
-for. The server re-checks both conditions
-again when a bulk "Confirm selected" submission arrives, never trusting
-that a checkbox was only rendered for an eligible row. A checkbox is
-therefore a shortcut for a decision a human would make unhesitatingly for
-an unambiguous pair, not a bulk guess across ambiguous ones.
+is a High-band candidate, the only High-band candidate for its orphan, and
+its Telescope fact is not a site mismatch. The **High** badge sits beside
+the checkbox. If two candidates for the same orphan are both High, both
+show the badge but neither gets a checkbox, and a staff member must pick
+one explicitly with the per-row Confirm button instead. A candidate whose
+Telescope fact is a site mismatch (its evidence reads "none of which is
+the run's site obscode ...") never gets a checkbox, even when it is the
+only High-band candidate. Such a pair can still be High, because a full
+date overlap (0.40) and a matching instrument (0.35) already reach 0.75,
+the lowest High score, and no single fact rules a pair out. It keeps its
+**High** badge and its place in the list, and it can be confirmed
+one at a time with its Confirm button. A screen reader announces each
+checkbox by the run's instrument, the run number and the orphan it would
+be confirmed for. The server re-checks all three conditions again when a
+bulk "Confirm selected" submission arrives, never trusting that a checkbox
+was only rendered for an eligible row. A checkbox is therefore a shortcut
+for a decision a human would make unhesitatingly for an unambiguous pair,
+not a bulk guess across ambiguous ones.
 
 **What a dismissal means.** Dismissing a candidate records that a
 suggested pair was rejected -- who rejected it, when, and why, from a

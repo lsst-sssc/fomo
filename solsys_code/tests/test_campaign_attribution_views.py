@@ -11,6 +11,7 @@ GET-render the page directly through ``self.client.get()``, now that it exists.
 """
 
 import html.parser
+import re
 import urllib.parse
 from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
@@ -47,6 +48,7 @@ from solsys_code.campaign_views import (
     MAX_TABLE_PER_PAGE,
     AttributionQueueView,
     _confirmed_attribution_rows,
+    _is_sole_high_candidate,
     attribution_return_state,
     sanitised_table_query,
 )
@@ -2230,3 +2232,174 @@ class TestRecordWorklistTelescopeToken(AttributionViewTestBase):
         self.assertEqual(by_run[runs['LSC'].pk].telescope_evidence, site_evidence)
         self.assertEqual(by_run[runs['CPT'].pk].telescope_evidence, none_evidence)
         self.assertContains(response, escape(site_evidence))
+
+
+class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
+    """41.1-21 (WR-02 decision (a); FIX-12): a sole High candidate whose Telescope fact is a site mismatch is
+    listed with its High badge but offered no bulk-confirm checkbox, the server refuses it in a bulk POST,
+    and a single Confirm still writes the link. The class has a campaign and target of its own, so the base
+    E10 July run is never eligible. Obscodes come from ``LCO_SITE_CLASS_OBSCODES``."""
+
+    INSTRUMENT = '1M0-SCICAM-SINISTRO'
+    REFUSAL = 'This candidate was already confirmed or dismissed by someone else.'
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.mm_campaign = TargetList.objects.create(name='WR-02 mismatch campaign')
+        cls.mm_target = NonSiderealTargetFactory.create()
+        cls.mm_campaign.targets.add(cls.mm_target)
+        cls.lsc_site = Observatory.objects.create(
+            obscode=sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])[0], name='LSC 1m first', short_name='LSC'
+        )
+        cls.cpt_site = Observatory.objects.create(
+            obscode=sorted(LCO_SITE_CLASS_OBSCODES[('cpt', '1m0')])[0], name='CPT 1m first', short_name='CPT'
+        )
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+
+    def _mm_run(self, site):
+        """A run in this class's campaign that fully overlaps 2026-09-01..02 and matches the instrument."""
+        widen = CampaignRun.objects.filter(campaign=self.mm_campaign).count()
+        return CampaignRun.objects.create(
+            campaign=self.mm_campaign,
+            telescope_instrument=self.INSTRUMENT,
+            telescope_class='1m0',
+            window_start=date(2026, 9, 1) - timedelta(days=widen),
+            window_end=date(2026, 9, 2) + timedelta(days=widen),
+            site=site,
+        )
+
+    def _mm_record(self, observation_id='WR02-VIEW'):
+        """A queued LCO record restricted to lsc; bulk_create draws no calendar event for it."""
+        record = ObservationRecord(
+            target=self.mm_target,
+            user=self.record_owner,
+            facility='LCO',
+            observation_id=observation_id,
+            status='PENDING',
+            parameters={
+                'proposal': 'TEST',
+                'instrument_type': self.INSTRUMENT,
+                'request_site': 'lsc',
+                'start': datetime(2026, 9, 1, 22, 0).isoformat(),
+                'end': datetime(2026, 9, 2, 6, 0).isoformat(),
+            },
+        )
+        ObservationRecord.objects.bulk_create([record])
+        return ObservationRecord.objects.get(observation_id=observation_id)
+
+    def _mm_event(self):
+        return self._make_event(
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            telescope='COJ-1m0',
+            instrument=self.INSTRUMENT,
+            target_list=self.mm_campaign,
+        )
+
+    def _page(self):
+        response = self.client.get(reverse('campaigns:attribution'))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def _row(self, response, run_pk):
+        content = response.content.decode()
+        match = re.search(rf'<tr class="[^"]*" data-candidate-run="{run_pk}">.*?</tr>', content, re.DOTALL)
+        self.assertIsNotNone(match, f'no row for run {run_pk}')
+        return match.group(0)
+
+    def _bulk_post(self, kind, orphan_pk, run_pk):
+        return self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm_selected', 'candidate_ids': [f'{kind}:{orphan_pk}:{run_pk}']},
+        )
+
+    def _linked(self, record, run):
+        return CampaignRunObservation.objects.filter(observation_record=record, run=run).exists()
+
+    def test_a_site_mismatched_sole_high_has_no_checkbox_and_a_refused_bulk_post(self):
+        cpt_run = self._mm_run(self.cpt_site)
+        record = self._mm_record()
+
+        response = self._page()
+        self.assertNotContains(response, f'value="record:{record.pk}:{cpt_run.pk}"')
+        row = self._row(response, cpt_run.pk)
+        self.assertIn('badge text-bg-success">High', row)
+        self.assertNotIn('type="checkbox"', row)
+
+        bulk = self._bulk_post('record', record.pk, cpt_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, cpt_run))
+        self.assertIn(self.REFUSAL, self._message_strings(bulk))
+
+    def test_a_site_mismatched_sole_high_is_still_confirmable_one_at_a_time(self):
+        cpt_run = self._mm_run(self.cpt_site)
+        record = self._mm_record()
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'record', 'orphan_pk': record.pk, 'run_pk': cpt_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(self._linked(record, cpt_run))
+
+    def test_a_sole_high_at_a_matching_site_keeps_its_checkbox_and_bulk_confirms(self):
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record()
+
+        response = self._page()
+        self.assertContains(response, f'value="record:{record.pk}:{lsc_run.pk}"')
+        self.assertIn('class="attribution-check-target"', self._row(response, lsc_run.pk))
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertTrue(self._linked(record, lsc_run))
+
+    def test_the_server_gate_and_the_display_gate_agree_on_every_fixture(self):
+        lsc_run = self._mm_run(self.lsc_site)
+        cpt_run = self._mm_run(self.cpt_site)
+        record = self._mm_record()
+        event_run = self._mm_run(self.observatory)  # E10, listed for ('coj', '2m0')
+        event = self._mm_event()
+
+        record_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == record.pk)
+        event_group = next(g for g in event_attribution_backlog() if g.orphan.pk == event.pk)
+        for kind, orphan, group, runs in (
+            ('record', record, record_group, (lsc_run, cpt_run, event_run)),
+            ('event', event, event_group, (lsc_run, cpt_run, event_run)),
+        ):
+            for run in runs:
+                with self.subTest(kind=kind, run=run.pk):
+                    self.assertEqual(
+                        _is_sole_high_candidate(kind, orphan.pk, run.pk), group.sole_high_candidate_pk == run.pk
+                    )
+
+    def test_a_site_mismatched_sole_high_event_gets_no_checkbox_or_bulk_confirm(self):
+        e10_run = self._mm_run(self.observatory)
+        event = self._mm_event()
+
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertTrue(candidate.site_mismatch)
+        self.assertNotContains(self._page(), f'value="event:{event.pk}:{e10_run.pk}"')
+        self.assertFalse(_is_sole_high_candidate('event', event.pk, e10_run.pk))
+
+        bulk = self._bulk_post('event', event.pk, e10_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
+        self.assertIn(self.REFUSAL, self._message_strings(bulk))
+
+    def test_a_run_moved_to_another_telescope_after_the_render_is_refused_at_post_time(self):
+        """Edge FIX-12 concurrency (WR-02): the POST re-scores from the database, nothing is cached."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record()
+        self.assertContains(self._page(), f'value="record:{record.pk}:{lsc_run.pk}"')
+
+        CampaignRun.objects.filter(pk=lsc_run.pk).update(site=self.cpt_site)
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, lsc_run))
+        self.assertIn(self.REFUSAL, self._message_strings(bulk))

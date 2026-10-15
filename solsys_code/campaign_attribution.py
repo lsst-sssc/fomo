@@ -166,6 +166,9 @@ BAND_LOW = 'low'
 # 0.40 + 0.25 = 0.65 -- BELOW this cut-point -- so real instrument evidence is always
 # required too before a pair can be checkbox-confirmable. These two worked numbers are
 # recorded here so a future retune has to confront them, not silently drift past them.
+# WR-02: a full date overlap (0.40) plus a matching instrument (0.35) reach exactly this 0.75 even when the
+# telescope fact is a site mismatch; that case is kept out of the bulk-confirm checkbox by the gate
+# (``_sole_high_candidate_pk()``), not by moving the band.
 HIGH_BAND_MIN = 0.75
 MEDIUM_BAND_MIN = 0.50
 
@@ -425,19 +428,48 @@ def telescope_match_score(
     Returns:
         tuple[float, str]: (score, human-readable evidence string naming the actual
             comparison made). Never raises.
+
+    ``_telescope_match()`` returns the same two values plus whether the result is a step-2 site
+    mismatch, which the attribution queue's bulk-confirm gate reads (WR-02).
+    """
+    return _telescope_match(run, telescope_code, instrument_code)[:2]
+
+
+def _telescope_match(
+    run: CampaignRun, telescope_code: str | None, instrument_code: str | None
+) -> tuple[float, str, bool]:
+    """``telescope_match_score()``'s work, plus whether the result is a definite site-tier mismatch (WR-02).
+
+    The third value is True only where step 2 returns ``TELESCOPE_MATCH_NONE``: the orphan's
+    ``<SITE>-<class>`` token is in ``LCO_SITE_CLASS_OBSCODES`` and the run's site obscode is listed
+    under another pair of ``LCO_OBSCODE_SITE_CLASS``. It is False for a step-2 SITE, the step-2
+    fall-through for an unlisted obscode, a step-1 observed-label mismatch, a step-3 classical-alias
+    mismatch, a step-4 aperture mismatch and an indeterminate result.
+
+    Args:
+        run: the candidate CampaignRun.
+        telescope_code: the orphan's telescope string, or None.
+        instrument_code: the orphan's instrument string, or None.
+
+    Returns:
+        tuple[float, str, bool]: (score, evidence string, site_mismatch). Never raises.
     """
     telescope_label = (telescope_code or '').strip().upper()
     observed_obscode = OBSERVED_TELESCOPE_OBSCODES.get(telescope_label)
     if observed_obscode is not None and run.site_id is not None:
         run_obscode = run.site.obscode
         if observed_obscode == run_obscode:
-            return TELESCOPE_MATCH_SITE, (
+            return (
+                TELESCOPE_MATCH_SITE,
                 f"orphan observed telescope '{telescope_label}' resolves to obscode {observed_obscode}, "
-                f"matching the run's site obscode {run_obscode}"
+                f"matching the run's site obscode {run_obscode}",
+                False,
             )
-        return TELESCOPE_MATCH_NONE, (
+        return (
+            TELESCOPE_MATCH_NONE,
             f"orphan observed telescope '{telescope_label}' resolves to obscode {observed_obscode}, "
-            f"which differs from the run's site obscode {run_obscode}"
+            f"which differs from the run's site obscode {run_obscode}",
+            False,
         )
 
     site_clause = ''
@@ -448,12 +480,14 @@ def telescope_match_score(
         run_obscode = run.site.obscode
         site_clause = f"orphan LCO site code '{lco_pair[0]}' ({lco_pair[1]}) resolves to obscodes {listed_text}"
         if run_obscode in LCO_SITE_CLASS_OBSCODES[lco_pair]:
-            return TELESCOPE_MATCH_SITE, f"{site_clause}, which include the run's site obscode {run_obscode}"
+            return TELESCOPE_MATCH_SITE, f"{site_clause}, which include the run's site obscode {run_obscode}", False
         other_pair = LCO_OBSCODE_SITE_CLASS.get(run_obscode)
         if other_pair is not None:
-            return TELESCOPE_MATCH_NONE, (
+            return (
+                TELESCOPE_MATCH_NONE,
                 f"{site_clause}, none of which is the run's site obscode {run_obscode} "
-                f"(listed for '{other_pair[0]}' {other_pair[1]})"
+                f"(listed for '{other_pair[0]}' {other_pair[1]})",
+                True,
             )
         # An obscode the table does not list (a new LCO dome, or a non-LCO site): costs precision, never a
         # wrong mismatch -- continue to the aperture comparison, saying why the site tier did not decide.
@@ -467,7 +501,7 @@ def telescope_match_score(
         # IN-10: after the step-2 clause the bare wording ("neither the orphan's telescope/site ... could be
         # resolved") would contradict the clause just before it, which resolved the orphan's site.
         evidence = "the orphan's and the run's aperture classes could not both be resolved"
-    return score, f'{site_clause}{evidence}'
+    return score, f'{site_clause}{evidence}', False
 
 
 def _classical_or_aperture_score(
@@ -546,6 +580,10 @@ class AttributionCandidate:
     date_evidence: str
     campaign_evidence: str
     instrument_evidence: str
+    # WR-02: True when the Telescope fact is a definite site-tier mismatch (step 2's NONE). Such a pair can
+    # still be High (0.40 date + 0.35 instrument = 0.75), so the score does not keep it out of the band; this
+    # flag keeps it out of the sole-High bulk-confirm checkbox (``_sole_high_candidate_pk()``).
+    site_mismatch: bool = False
 
 
 @dataclass
@@ -601,7 +639,7 @@ def _build_candidate(
         f"'{run.telescope_instrument}' -- tokenised similarity {instrument_score:.2f}"
     )
 
-    telescope_score, telescope_evidence = telescope_match_score(run, telescope_code, instrument_code)
+    telescope_score, telescope_evidence, site_mismatch = _telescope_match(run, telescope_code, instrument_code)
 
     score = (
         WEIGHT_DATE_OVERLAP * date_score
@@ -617,6 +655,7 @@ def _build_candidate(
         date_evidence=date_evidence,
         campaign_evidence=_campaign_evidence(run),
         instrument_evidence=instrument_evidence,
+        site_mismatch=site_mismatch,
     )
 
 
@@ -940,14 +979,23 @@ def _sole_high_candidate_pk(candidates: list[AttributionCandidate]) -> int | Non
     same orphan are both High, neither is checkboxable and the staff member must choose one
     explicitly.
 
+    WR-02 (developer decision (a), 2026-10-15): a candidate whose Telescope fact is a definite site
+    mismatch (``site_mismatch``, step 2's ``TELESCOPE_MATCH_NONE``) is never the returned pk. A full date
+    overlap (0.40) plus a matching instrument (0.35) reach ``HIGH_BAND_MIN`` with a contradicted
+    telescope, so the score cannot keep such a pair out of High; this gate does. The mismatched
+    candidate still counts as a High candidate, so a group holding a matching High and a mismatched High
+    still gives no checkbox to either, and it can still be confirmed one at a time. The server-side twin
+    is ``campaign_views._is_sole_high_candidate()``; the two must agree.
+
     Args:
         candidates: the orphan's FULL candidate list (uncapped), already sorted.
 
     Returns:
-        int | None: the sole High-band run's pk, or None if zero or 2+ candidates are High.
+        int | None: the sole High-band run's pk, or None if zero or 2+ candidates are High or the sole
+            High candidate is a site mismatch.
     """
     high = [c for c in candidates if c.band == BAND_HIGH]
-    if len(high) == 1:
+    if len(high) == 1 and not high[0].site_mismatch:
         return high[0].run.pk
     return None
 
