@@ -231,7 +231,7 @@
     {
       "number": "41.1",
       "name": "Triage Fixes (INSERTED)",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "42",
@@ -241,8 +241,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 6 of 7 · 100% · executing"
+    "label": "Advance to the next step (plan phase 42)",
+    "reason": "Phase 7 of 7 — needs a plan"
   },
-  "updated_at": "2026-10-16T03:13:54.080Z"
+  "updated_at": "2026-10-16T03:40:55.392Z"
 }

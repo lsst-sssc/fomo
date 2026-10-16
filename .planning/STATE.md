@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-13 — Phase 41 complete)
+See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 41.1 — Triage Fixes (INSERTED)
+**Current focus:** Phase 42 — Re-verify the v2.4 Phases
 
 ## Current Position
 
@@ -34,7 +34,7 @@ Plan: Not started
 Status: Ready to plan
 Last activity: 2026-10-15 — Phase 41.1 complete, transitioned to Phase 42
 
-Progress: [████████████████████] 7/7 plans in Phase 41 ([█████████░] 96% overall)
+Progress: [████████████████████] 67/67 plans (100%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 not started
 
 ## Performance Metrics
 
@@ -251,6 +251,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 39+]: PR #58 (`production-deploy` → `main`) switches `main`'s `settings.py` to `from .local_settings import *`. At the next sync with `main`, keep the branch's absolute `from fomo.local_settings import *` — its `ImportError` guard tolerates only that module name, and the relative form crashes every checkout without the file under `manage.py` (38-REVIEW WR-02).
 - [Phase 38 follow-ups]: 38-07's docs commits reached PR #43 in the 39.1-04 snapshot (8cb2d2f); still open: `CLAUDE.md:106` names `local_settings.py` without a path (PR #58 rewrites that line on `main`); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01 (phase.complete warning).
 - [Phase 42]: REVERIFY-02 routes fixes into "the TRIAGE-02 gap-closure phase", which runs before Phase 42. A re-verification gap fixed this milestone needs a further phase inserted after 42, then a re-run of that report.
+- [Phase 41.1]: the review ledger (41.1-REVIEW-DISPOSITION.md) leaves six info findings open — IN-05, IN-06, IN-10, IN-12 (earlier rounds) and IN-13, IN-14 (round 5: one unqualified runbook sentence and a docstring clause about alike-spelt camera models; three sole-candidate test premises never asserted). Documentation and test hygiene, no code defect; pick them up at the next touch of the attribution files.
 - [Phase 42]: part-observed ([o]) nights still count as gaps in the gap analysis (campaign_gap._CLAIMING_DISPLAY_STATES is OBSERVED and SCHEDULED; 41.1 Open Question 3); GAPB-01 on Didymos July 2026 will list records 48, 51 and 54 as gaps -- decide there whether they should claim.
 
 ### Quick Tasks Completed
@@ -301,13 +302,12 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-16T03:14:05.255Z
+**Last session:** 2026-10-16T03:43:26Z
 **Stopped at:** Phase 41.1 complete, ready to plan Phase 42
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Discuss Phase 41.1 with /gsd-discuss-phase 41.1 (Triage Fixes: FIX-01..FIX-15 from .planning/v2.5-TRIAGE.md, plus the 23 review findings and 4 Phase 40 UI items in the ROADMAP Phase 41.1 scope list, each fixed or closed with a reason). Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
-- Carried from Phase 39.1: review WR-01 accepted as shipped at UAT (sub-10-minute dark windows above about 51.5° latitude); info items IN-01..IN-06 in 39.1-REVIEW.md go to Phase 41.1 with the Phase 39 ledger (routed at the Phase 41 UAT, gap G-41-2; scope list in the ROADMAP Phase 41.1 section); Phase 41 closed todo 2026-10-08 (sun_event cache) as fixed in 39.1 and todo 2026-10-07 (campaign table query-count test / shared cache) the same way
-- Carried from Phase 39: review ledger findings WR-02, WR-03, IN-01..IN-08 go to Phase 41.1 (routed at the Phase 41 UAT, gap G-41-2; scope list in the ROADMAP Phase 41.1 section); UAT decisions D-01 (any logged-in user may write) and AR-39-01/AR-39-02 stand
+- Discuss Phase 42 with /gsd-discuss-phase 42 (Re-verify the v2.4 Phases: re-run the five stale v2.4 verification reports against the final HEAD, refresh them in their archived directories, and make the v2.4 milestone record state the real per-phase outcome instead of an override). Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
+- Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
