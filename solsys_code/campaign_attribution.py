@@ -643,8 +643,28 @@ class AttributionCandidate:
     instrument_evidence: str
     # WR-02: True when the Telescope fact is a definite site-tier mismatch (step 2's NONE). Such a pair can
     # still be High (0.40 date + 0.35 instrument = 0.75), so the score does not keep it out of the band; this
-    # flag keeps it out of the sole-High bulk-confirm checkbox (``_sole_high_candidate_pk()``).
+    # flag keeps it out of the sole-High bulk-confirm checkbox through ``checkbox_eligible``.
     site_mismatch: bool = False
+    # The full-precision ``instrument_similarity()`` value (the evidence string shows it to two places). The
+    # sole-High gate needs it strictly above ``INSTRUMENT_FAMILY_ONLY_SIMILARITY`` (WR-07 option (b),
+    # developer decision 2026-10-15). The 0.0 default fails closed: a candidate built without it is never
+    # checkbox-eligible.
+    instrument_score: float = 0.0
+
+    @property
+    def checkbox_eligible(self) -> bool:
+        """Whether this candidate passes the candidate-level conditions of the bulk-confirm checkbox gate.
+
+        This is the candidate-level part of attribution design D-09's gate: the Telescope fact is not a
+        site mismatch (WR-02) and the instrument similarity is above the family-only score, so a different
+        camera of the same family is not enough (WR-07). The High band and being the orphan's only High
+        candidate stay in ``_sole_high_candidate_pk()``. The band and the score are unaffected
+        (attribution design D-11: no single signal rules a pair out).
+
+        Returns:
+            bool: True when the candidate may be the sole-High checkbox candidate.
+        """
+        return not self.site_mismatch and self.instrument_score > INSTRUMENT_FAMILY_ONLY_SIMILARITY
 
 
 @dataclass
@@ -717,6 +737,7 @@ def _build_candidate(
         campaign_evidence=_campaign_evidence(run),
         instrument_evidence=instrument_evidence,
         site_mismatch=site_mismatch,
+        instrument_score=instrument_score,
     )
 
 
@@ -1060,15 +1081,23 @@ def _sole_high_candidate_pk(candidates: list[AttributionCandidate]) -> int | Non
     ``campaign_views._is_sole_high_candidate()``, calls this function on candidates it re-scores at POST
     time, so the page and the server apply one rule.
 
+    WR-07 (developer decision option (b), 2026-10-15, UAT G-41.1-1): at a matching site and a full date
+    overlap a pair needs only 0.286 instrument similarity to be High, so a different camera of the same
+    family (``1M0-SCICAM-SOPHIA`` against ``1M0-SCICAM-SINISTRO``, 0.5) is High 0.82. This gate, not the
+    band, keeps it out of the checkbox: the sole High candidate must have instrument similarity strictly
+    above ``INSTRUMENT_FAMILY_ONLY_SIMILARITY`` (``AttributionCandidate.checkbox_eligible``). Like a site
+    mismatch it still counts as a High candidate, stays listed and can be confirmed one at a time;
+    attribution design D-11 still holds for the band.
+
     Args:
         candidates: the orphan's FULL candidate list (uncapped), already sorted.
 
     Returns:
         int | None: the sole High-band run's pk, or None if zero or 2+ candidates are High or the sole
-            High candidate is a site mismatch.
+            High candidate is a site mismatch or has instrument similarity no higher than the family-only score.
     """
     high = [c for c in candidates if c.band == BAND_HIGH]
-    if len(high) == 1 and not high[0].site_mismatch:
+    if len(high) == 1 and high[0].checkbox_eligible:
         return high[0].run.pk
     return None
 

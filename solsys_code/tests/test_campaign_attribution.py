@@ -40,9 +40,11 @@ from solsys_code.campaign_attribution import (
     WEIGHT_DATE_OVERLAP,
     WEIGHT_INSTRUMENT_SIMILARITY,
     WEIGHT_TELESCOPE_MATCH,
+    AttributionCandidate,
     _aperture_class,
     _record_window,
     _record_window_label,
+    _sole_high_candidate_pk,
     _telescope_match,
     band_for_score,
     candidates_for_event,
@@ -1859,16 +1861,86 @@ class TestInstrumentFamilyEvidence(TestCase):
         self.assertEqual(same_model.band, BAND_HIGH)
         self.assertEqual(same_model.score, 0.9)
 
-    def test_a_different_model_at_a_matching_site_stays_high(self):
-        """Attribution design D-11: the instrument is one of three signals and no single signal rules a pair out."""
+    def _lsc_site_and_run(self, name):
         obscode = sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])[0]
         site = Observatory.objects.create(obscode=obscode, name='Cerro Tololo 1m', short_name='LSC-1m0')
-        campaign, run = self._campaign_with_run('FAM Site Campaign', self.INSTRUMENT, '1m0', site=site)
+        return self._campaign_with_run(name, self.INSTRUMENT, '1m0', site=site)
+
+    def test_a_different_model_at_a_matching_site_stays_high_but_gets_no_bulk_checkbox(self):
+        """Attribution design D-11: the band and score stay High 0.82, because the instrument is one of three
+        signals and no single signal rules a pair out. The bulk-confirm checkbox now needs instrument
+        evidence above the family-only 0.5 (WR-07 option (b), developer decision 2026-10-15, UAT G-41.1-1),
+        so this pair stays listed with its own Confirm but is never the sole-High checkbox candidate."""
+        campaign, run = self._lsc_site_and_run('FAM Site Campaign')
         event = self._event(campaign, 'LSC-1m0', '1M0-SCICAM-SOPHIA')
-        candidate = {c.run.pk: c for c in candidates_for_event(event)}[run.pk]
+        candidates = candidates_for_event(event)
+        candidate = {c.run.pk: c for c in candidates}[run.pk]
         self.assertEqual(candidate.band, BAND_HIGH)
         self.assertEqual(candidate.score, 0.82)
         self.assertTrue(candidate.instrument_evidence.endswith('tokenised similarity 0.50'), candidate)
+        self.assertFalse(candidate.site_mismatch)
+        self.assertEqual(candidate.instrument_score, INSTRUMENT_FAMILY_ONLY_SIMILARITY)
+        self.assertFalse(candidate.checkbox_eligible)
+        self.assertIsNone(_sole_high_candidate_pk(candidates))
+        self.assertFalse(_is_sole_high_candidate('event', event.pk, run.pk))
+        groups = {g.orphan.pk: g for g in event_attribution_backlog()}
+        group = groups[event.pk]
+        self.assertEqual([(c.run.pk, c.band) for c in group.candidates], [(run.pk, BAND_HIGH)])
+        self.assertIsNone(group.sole_high_candidate_pk)
+
+    def test_the_same_model_at_a_matching_site_keeps_the_bulk_checkbox(self):
+        """The control: the same fixture with the run's own model scores 1.0 and keeps the checkbox."""
+        campaign, run = self._lsc_site_and_run('FAM Same Model Campaign')
+        event = self._event(campaign, 'LSC-1m0', self.INSTRUMENT)
+        candidates = candidates_for_event(event)
+        candidate = {c.run.pk: c for c in candidates}[run.pk]
+        self.assertEqual(candidate.band, BAND_HIGH)
+        self.assertEqual(candidate.score, 1.0)
+        self.assertEqual(candidate.instrument_score, 1.0)
+        self.assertTrue(candidate.checkbox_eligible)
+        self.assertEqual(_sole_high_candidate_pk(candidates), run.pk)
+        self.assertTrue(_is_sole_high_candidate('event', event.pk, run.pk))
+
+    def test_the_gate_needs_instrument_evidence_above_the_family_only_score(self):
+        """WR-07 option (b): ``instrument_score`` must be strictly above ``INSTRUMENT_FAMILY_ONLY_SIMILARITY``;
+        the 0.0 default fails closed; two High candidates never give a checkbox whatever their scores."""
+        _campaign, run = self._campaign_with_run('FAM Gate Campaign', self.INSTRUMENT, '1m0')
+        second = CampaignRun.objects.create(
+            campaign=run.campaign,
+            telescope_instrument=self.INSTRUMENT,
+            telescope_class='1m0',
+            window_start=date(2026, 8, 31),
+            window_end=date(2026, 9, 3),
+        )
+
+        def candidate(for_run, **kwargs):
+            return AttributionCandidate(
+                run=for_run,
+                score=0.82,
+                band=BAND_HIGH,
+                telescope_evidence='',
+                date_evidence='',
+                campaign_evidence='',
+                instrument_evidence='',
+                **kwargs,
+            )
+
+        for label, kwargs, expected in (
+            ('family-only 0.5', {'instrument_score': 0.5}, None),
+            ('spelling overlap 2/7', {'instrument_score': 2 / 7}, None),
+            ('omitted, the 0.0 default', {}, None),
+            ('just above 0.5', {'instrument_score': 0.5000001}, run.pk),
+            ('0.857', {'instrument_score': 0.857}, run.pk),
+            ('1.0', {'instrument_score': 1.0}, run.pk),
+            ('1.0 but a site mismatch', {'instrument_score': 1.0, 'site_mismatch': True}, None),
+        ):
+            with self.subTest(case=label):
+                built = candidate(run, **kwargs)
+                self.assertEqual(built.checkbox_eligible, expected is not None)
+                self.assertEqual(_sole_high_candidate_pk([built]), expected)
+        with self.subTest(case='two High candidates at 1.0'):
+            both = [candidate(run, instrument_score=1.0), candidate(second, instrument_score=1.0)]
+            self.assertIsNone(_sole_high_candidate_pk(both))
 
 
 class TestSiteMismatchCheckboxGate(TestCase):

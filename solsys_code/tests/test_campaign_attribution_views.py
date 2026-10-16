@@ -35,6 +35,7 @@ from solsys_code.allocation_projector import allocation_events
 from solsys_code.campaign_attribution import (
     LCO_SITE_CLASS_OBSCODES,
     candidates_for_event,
+    candidates_for_record,
     event_attribution_backlog,
 )
 from solsys_code.campaign_reconciler import reconcile_run
@@ -2238,8 +2239,10 @@ class TestRecordWorklistTelescopeToken(AttributionViewTestBase):
 class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
     """41.1-21 (WR-02 decision (a); FIX-12): a sole High candidate whose Telescope fact is a site mismatch is
     listed with its High badge but offered no bulk-confirm checkbox, the server refuses it in a bulk POST,
-    and a single Confirm still writes the link. The class has a campaign and target of its own, so the base
-    E10 July run is never eligible. Obscodes come from ``LCO_SITE_CLASS_OBSCODES``."""
+    and a single Confirm still writes the link. 41.1-25 (WR-07 option (b)): a sole High whose instrument is a
+    different camera at a matching site (instrument similarity 0.50) is withheld the same way. The class has a
+    campaign and target of its own, so the base E10 July run is never eligible. Obscodes come from
+    ``LCO_SITE_CLASS_OBSCODES``."""
 
     INSTRUMENT = '1M0-SCICAM-SINISTRO'
     GATE_REFUSAL = 'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.'
@@ -2272,7 +2275,7 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
             site=site,
         )
 
-    def _mm_record(self, observation_id='WR02-VIEW', target=None):
+    def _mm_record(self, observation_id='WR02-VIEW', target=None, instrument=None):
         """A queued LCO record restricted to lsc; bulk_create draws no calendar event for it."""
         record = ObservationRecord(
             target=self.mm_target if target is None else target,
@@ -2282,7 +2285,7 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
             status='PENDING',
             parameters={
                 'proposal': 'TEST',
-                'instrument_type': self.INSTRUMENT,
+                'instrument_type': instrument or self.INSTRUMENT,
                 'request_site': 'lsc',
                 'start': datetime(2026, 9, 1, 22, 0).isoformat(),
                 'end': datetime(2026, 9, 2, 6, 0).isoformat(),
@@ -2384,14 +2387,22 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         sole_target, sole_run = self._second_campaign_run('WR-02 sole High campaign', self.lsc_site)
         sole_record = self._mm_record('WR02-SOLE', target=sole_target)
 
+        # WR-07: a sole High whose instrument is a different camera at a matching site, a False outcome.
+        camera_target, camera_run = self._second_campaign_run('WR-07 different camera campaign', self.lsc_site)
+        camera_record = self._mm_record('WR07-PARITY', target=camera_target, instrument='1M0-SCICAM-SOPHIA')
+
         record_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == record.pk)
         sole_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == sole_record.pk)
+        camera_group = next(
+            g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == camera_record.pk
+        )
         event_group = next(g for g in event_attribution_backlog() if g.orphan.pk == event.pk)
         outcomes = []
         for kind, orphan, group, runs in (
             ('record', record, record_group, (lsc_run, cpt_run, event_run)),
             ('event', event, event_group, (lsc_run, cpt_run, event_run)),
             ('record', sole_record, sole_group, (sole_run,)),
+            ('record', camera_record, camera_group, (camera_run,)),
         ):
             for run in runs:
                 with self.subTest(kind=kind, run=run.pk):
@@ -2413,6 +2424,85 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
         bulk = self._bulk_post('event', event.pk, e10_run.pk)
         self.assertEqual(bulk.status_code, 302)
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_different_camera_sole_high_record_has_no_checkbox_and_a_refused_bulk_post(self):
+        """WR-07 option (b) (UAT G-41.1-1): SOPHIA against a SINISTRO run at the matching site is High 0.82 but
+        its instrument similarity is only the family-only 0.50, so it gets no checkbox and a bulk POST is refused."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record('WR07-SOPHIA', instrument='1M0-SCICAM-SOPHIA')
+
+        candidate = candidates_for_record(record)[0]
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertEqual(candidate.score, 0.82)
+        self.assertFalse(candidate.site_mismatch)
+
+        response = self._page()
+        self.assertNotContains(response, f'value="record:{record.pk}:{lsc_run.pk}"')
+        row = self._row(response, lsc_run.pk)
+        self.assertIn('badge text-bg-success">High', row)
+        self.assertNotIn('type="checkbox"', row)
+        self.assertFalse(_is_sole_high_candidate('record', record.pk, lsc_run.pk))
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, lsc_run))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_different_camera_sole_high_record_is_still_confirmable_one_at_a_time(self):
+        """The single Confirm checks only that the pair is offered, so it still writes the link."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record('WR07-SINGLE', instrument='1M0-SCICAM-SOPHIA')
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'record', 'orphan_pk': record.pk, 'run_pk': lsc_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(self._linked(record, lsc_run))
+        self.assertIn('Attribution confirmed.', self._message_strings(single))
+
+    def test_a_different_camera_sole_high_event_gets_no_checkbox_or_bulk_confirm(self):
+        lsc_run = self._mm_run(self.lsc_site)
+        event = self._make_event(
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            telescope='LSC-1m0',
+            instrument='1M0-SCICAM-SOPHIA',
+            target_list=self.mm_campaign,
+        )
+
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertEqual(candidate.score, 0.82)
+        response = self._page()
+        self.assertNotContains(response, f'value="event:{event.pk}:{lsc_run.pk}"')
+        self.assertIn('badge text-bg-success">High', self._row(response, lsc_run.pk))
+        self.assertFalse(_is_sole_high_candidate('event', event.pk, lsc_run.pk))
+
+        bulk = self._bulk_post('event', event.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'event', 'orphan_pk': event.pk, 'run_pk': lsc_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(CalendarEventMeta.objects.filter(event=event, run=lsc_run).exists())
+
+    def test_a_run_whose_instrument_changed_after_the_render_is_refused_at_post_time(self):
+        """Edge FIX-12 concurrency (WR-07): the POST re-scores from the database, nothing is cached."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record('WR07-MOVED')
+        self.assertContains(self._page(), f'value="record:{record.pk}:{lsc_run.pk}"')
+
+        CampaignRun.objects.filter(pk=lsc_run.pk).update(telescope_instrument='1M0-SCICAM-SOPHIA')
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, lsc_run))
         self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
 
     def test_an_observed_telescope_mismatch_sole_high_keeps_its_checkbox_by_the_step_2_scope(self):
