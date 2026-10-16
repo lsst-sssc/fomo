@@ -148,7 +148,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 39.1: Test-Suite Speed-Up (INSERTED)** - The unit-test suite the `django-test` hook and CI run finishes in about a minute instead of about ten (memoised `sun_event()`, cheaper crossing search, `--parallel`, fast test hasher, tagged migration tests) so code commits stop needing `SKIP=django-test`, with the 2-minute skycalc sun-event accuracy kept (completed 2026-10-09)
 - [x] **Phase 40: Notebook Isolation & Attribution Page** - Every pre-executed demo notebook runs on its own scratch database with a guard that catches one that does not, and the staff attribution page renders and pages correctly under Bootstrap 5.3, closing the last six Phase 37.1 review warnings (completed 2026-10-12)
 - [x] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction (completed 2026-10-13)
-- [ ] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed with a reason in its ledger or the 40-UI-SPEC.md F6 row
+- [x] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed with a reason in its ledger or the 40-UI-SPEC.md F6 row (completed 2026-10-15)
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
 
 **An inserted phase follows Phase 41.** TRIAGE-02 turned each todo marked *fix now* into its own REQ-ID (FIX-01..FIX-15) in Phase 41.1, inserted after Phase 41 with `/gsd-phase --insert` on 2026-10-12; it is discussed, planned and verified like any other phase and lands before Phase 42. Its FIX requirements come from Phase 41's triage note (`.planning/v2.5-TRIAGE.md`). At the Phase 41 UAT (2026-10-13) the developer also routed into it every review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage: the 23 review findings (gap G-41-2) and the four accessibility items in 40-UI-SPEC.md F6 and 40-UI-REVIEW.md (gap G-41-5). They are a scope list in the 41.1 section with one success criterion and no REQ-IDs.
@@ -482,7 +482,7 @@ Closed at the same UAT instead of routed here: round-5 IN-01 (the same finding a
   4. The `django-test` hook's unit-suite command passes.
   5. Each review finding in the list above, and each Phase 40 UI item, is fixed -- with a regression test, or a doc change for a doc-only finding, and its paired notebook or runbook section updated under the CLAUDE.md rule -- or closed with a reason in its ledger (in STATE.md for decision 39-05, in the 40-UI-SPEC.md F6 row for a Phase 40 UI item); none is left `deferred` to Phase 41.1, and the 40-UI-SPEC.md F6 row records each UI item's outcome.
 
-**Plans**: 25 plans (25 executed): 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, 2 gap-closure plans (41.1-19..20) from the second, 2 gap-closure plans (41.1-21..22) from the third, 2 gap-closure plans (41.1-23..24) from the fourth, and 1 gap-closure plan (41.1-25) from the 41.1-UAT.md round (gap G-41.1-1, WR-07 option (b)) (sequential: nearly every plan edits the operator runbook)
+**Plans**: 25/25 plans complete (25 executed): 14, plus 4 gap-closure plans (41.1-15..18) from the first 41.1-VERIFICATION.md round, 2 gap-closure plans (41.1-19..20) from the second, 2 gap-closure plans (41.1-21..22) from the third, 2 gap-closure plans (41.1-23..24) from the fourth, and 1 gap-closure plan (41.1-25) from the 41.1-UAT.md round (gap G-41.1-1, WR-07 option (b)) (sequential: nearly every plan edits the operator runbook)
 
 Plans:
 **Wave 1**
@@ -634,7 +634,7 @@ Plans:
 | 39.1. Test-Suite Speed-Up (INSERTED) | v2.5 | 4/4 | Complete    | 2026-10-09 |
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
-| 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | In Progress | - |
+| 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
