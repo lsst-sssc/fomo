@@ -163,11 +163,15 @@ BAND_LOW = 'low'
 # D-09: the High band is what gates checkbox-eligible multi-select confirmation, so this
 # cut-point is a correctness decision, not a display preference (CONTEXT.md). At these
 # weights, a perfect date overlap plus a perfect telescope match alone is only
-# 0.40 + 0.25 = 0.65 -- BELOW this cut-point -- so real instrument evidence is always
-# required too before a pair can be checkbox-confirmable. These two worked numbers are
+# 0.40 + 0.25 = 0.65 -- BELOW this cut-point -- so High needs instrument similarity of at least
+# (0.75 - 0.65) / 0.35 = 0.286. That bar is low: the SCICAM family word alone
+# (``INSTRUMENT_FAMILY_ONLY_SIMILARITY``, 0.5) gives 0.825, and even the spelling overlap of two different
+# model names (SOPHIA against SINISTRO, 2/7) gives exactly 0.75. WR-07 option (b) (developer decision
+# 2026-10-15): the gate (``AttributionCandidate.checkbox_eligible``, read by ``_sole_high_candidate_pk()``),
+# not the band, keeps a different camera out of the bulk-confirm checkbox. These worked numbers are
 # recorded here so a future retune has to confront them, not silently drift past them.
 # WR-02: a full date overlap (0.40) plus a matching instrument (0.35) reach exactly this 0.75 even when the
-# telescope fact is a site mismatch; that case is kept out of the bulk-confirm checkbox by the gate
+# telescope fact is a site mismatch; that case is kept out of the bulk-confirm checkbox by the same gate
 # (``_sole_high_candidate_pk()``), not by moving the band.
 HIGH_BAND_MIN = 0.75
 MEDIUM_BAND_MIN = 0.50
@@ -225,10 +229,12 @@ def instrument_similarity(left: str, right: str) -> float:
     the result is the larger of (a) the model evidence -- the best model-token-pair ratio, or the
     ratio of the two space-joined model-token strings in either argument order, 0.0 when a side
     has no model token -- and (b) ``INSTRUMENT_FAMILY_ONLY_SIMILARITY`` (0.5) when both sides carry
-    the same family word. So the same model is 1.0 (``1M0-SCICAM-SINISTRO`` vs ``SINISTRO``), a
-    different model in the same family is exactly 0.5 (``0M4-SCICAM-QHY600`` vs
-    ``0M4-SCICAM-SBIG``, or against ``1M0-SCICAM-SINISTRO`` across classes), and a family word
-    on one side only adds nothing. Strings with no family word take the path above unchanged.
+    the same family word. So the same model is 1.0 (``1M0-SCICAM-SINISTRO`` vs ``SINISTRO``); a model
+    name with no close spelling to the other side's scores the family-only 0.5 (``0M4-SCICAM-QHY600`` vs
+    ``0M4-SCICAM-SBIG``, ``1M0-SCICAM-SINISTRO`` vs ``1M0-SCICAM-SOPHIA``, or against
+    ``1M0-SCICAM-SINISTRO`` across classes); similar model names are still compared by spelling
+    (``2M0-SCICAM-MUSCAT3`` vs ``2M0-SCICAM-MUSCAT4`` is 0.857); and a family word on one side only adds
+    nothing. Strings with no family word take the path above unchanged.
 
     Args:
         left: one instrument/telescope-instrument string (e.g. a CalendarEvent's

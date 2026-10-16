@@ -1586,8 +1586,9 @@ _ATTRIBUTION_KINDS = ('event', 'record')
 _UNDO_CONFIRMATION_DEFAULT_REASON = 'Undone by staff.'
 
 # IN-03 (round-3 review): the warning for a bulk-confirm pair that is still offered but fails the bulk gate
-# (not High, not the orphan's only High-band candidate, or a site mismatch) -- named once so the view, the
-# tests and the UI contract (41.1-UI-SPEC.md, F9) quote the same string.
+# (not High, not the orphan's only High-band candidate, a site mismatch, or instrument evidence no stronger
+# than the shared family word, WR-07) -- named once so the view, the tests and the UI contract
+# (41.1-UI-SPEC.md, F9) quote the same string.
 _BULK_CONFIRM_GATE_REFUSAL = (
     'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.'
 )
@@ -1595,17 +1596,20 @@ _BULK_CONFIRM_GATE_REFUSAL = (
 
 def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
     """D-09's checkbox gate, re-derived server-side (ASVS V5): True only when ``run_pk`` is
-    the orphan's SOLE High-band candidate across its FULL candidate list and that candidate is
-    not a site mismatch -- never trusted from the fact that the template only rendered a
-    checkbox for a High-band row. Distinct from (and additional to) ``is_offered_candidate()``,
+    the orphan's SOLE High-band candidate across its FULL candidate list, that candidate is
+    not a site mismatch and its instrument similarity is above ``INSTRUMENT_FAMILY_ONLY_SIMILARITY``
+    (through ``AttributionCandidate.checkbox_eligible``) -- never trusted from the fact that the
+    template only rendered a checkbox for a High-band row. Distinct from (and additional to) ``is_offered_candidate()``,
     which only confirms the pair is currently offered at all, not that it is the sole High-band
     one.
 
     The orphan is re-scored from the database at call time and the page's own rule,
     ``campaign_attribution._sole_high_candidate_pk()``, is applied to that list (IN-02), so the page
     gate and this server gate cannot drift: there is no second copy of the High count or of the
-    site-mismatch test here. WR-02: a candidate whose Telescope fact is a definite site mismatch is
-    refused even when it is the only High-band candidate; it stays confirmable one at a time.
+    site-mismatch and instrument checks here. WR-02: a candidate whose Telescope fact is a definite site
+    mismatch is refused even when it is the only High-band candidate; it stays confirmable one at a time.
+    WR-07: a different camera at a matching site (instrument similarity no higher than the family-only
+    score) is refused too and stays confirmable one at a time.
 
     Args:
         kind: ``'event'`` or ``'record'``.
@@ -1763,9 +1767,10 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         update naming every checked pk at once, which can only set one run for every matched
         row while each checked pair may name a DIFFERENT run (RESEARCH.md Anti-Pattern).
 
-        A pair is written only when all three conditions hold, each re-derived from the database
-        at POST time: it is in the High band, it is the orphan's only High-band candidate, and its
-        Telescope fact is not a site mismatch (the last two through ``_is_sole_high_candidate()``).
+        A pair is written only when all four conditions hold, each re-derived from the database
+        at POST time: it is in the High band, it is the orphan's only High-band candidate, its
+        Telescope fact is not a site mismatch, and its instrument similarity is above
+        ``INSTRUMENT_FAMILY_ONLY_SIMILARITY`` (the last three through ``_is_sole_high_candidate()``).
         Two kinds of refusal write nothing and are reported apart (IN-03): a pair that is no longer
         offered, or whose write is claimed by someone else first, gives "This candidate was already
         confirmed or dismissed by someone else."; a pair that is still offered but fails the bulk
@@ -1790,10 +1795,11 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         any_gate_refused = False
         with transaction.atomic():
             for kind, orphan_pk, run_pk in parsed:
-                # D-09/ASVS V5: re-derive the offer itself and all three bulk conditions here,
-                # server-side -- the High band, being the orphan's only High-band candidate, and
-                # no site mismatch on the Telescope fact (the gate is enforced here, not by the
-                # fact that the template only rendered checkboxes on eligible rows).
+                # D-09/ASVS V5: re-derive the offer itself and all four bulk conditions here,
+                # server-side -- the High band, being the orphan's only High-band candidate, no
+                # site mismatch on the Telescope fact, and instrument similarity above the
+                # family-only score (the gate is enforced here, not by the fact that the template
+                # only rendered checkboxes on eligible rows).
                 candidate = campaign_attribution.is_offered_candidate(kind, orphan_pk, run_pk)
                 if candidate is None:
                     any_claimed = True

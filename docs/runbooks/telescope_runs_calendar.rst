@@ -1061,10 +1061,14 @@ campaign the run belongs to, and the instrument-string similarity between
 the orphan's instrument text and the run's. The instrument fact reads the
 instrument's model name: the LCO family word ``SCICAM``, shared by every
 LCO imager name (``1M0-SCICAM-SINISTRO``, ``0M4-SCICAM-QHY600``), counts
-only as partial evidence, a similarity of 0.50, so a different model under
-the same family -- ``SINISTRO`` against ``SOPHIA``, or ``QHY600`` against
-``SBIG`` -- is not read as the same instrument, and a full match needs the
-same model. The numeric score is additional to these facts, never a
+only as partial evidence, a similarity of 0.50. A model name that shares
+no close spelling with the other side's -- ``SINISTRO`` against ``SOPHIA``,
+or ``QHY600`` against ``SBIG`` -- scores that family-only 0.50, while
+similar model names are still compared by spelling (``MUSCAT3`` against
+``MUSCAT4`` scores 0.86). A different model at the matching telescope can
+still be High, because the date and telescope facts carry most of the
+score, but it gets no bulk-confirm checkbox (see "The checkbox gate."
+below). The numeric score is additional to these facts, never a
 replacement for them -- it renders as a small, visually subordinate chip
 after the evidence, there for staff to sanity-check the banding while the
 matcher is new, not to be read on its own. Each row is also tagged with a named confidence band -- **High**,
@@ -1116,31 +1120,43 @@ COJ 1-metre run to Q63 or Q64) gives an event scored against it the
 site-level match. If that record is missing, create it from Observatories
 -> Create with the telescope's MPC code.
 
-**The checkbox gate.** A checkbox appears on a candidate row only when it
-is a High-band candidate, the only High-band candidate for its orphan, and
-its Telescope fact is not a site mismatch. The **High** badge sits beside
+**The checkbox gate.** A checkbox appears on a candidate row only when
+all four conditions hold: it is a High-band candidate, it is the only
+High-band candidate for its orphan, its Telescope fact is not a site
+mismatch, and its instrument similarity is above 0.50, the score the shared
+``SCICAM`` family word alone gives. The **High** badge sits beside
 the checkbox. If two candidates for the same orphan are both High, both
 show the badge but neither gets a checkbox, and a staff member must pick
 one explicitly with the per-row Confirm button instead. A candidate whose
 Telescope fact is a site mismatch between an LCO ``<SITE>-<class>`` token
 and a run at another listed LCO telescope (its evidence reads "none of
 which is the run's site obscode ...") never gets a checkbox, even when it
-is the only High-band candidate. Other telescope mismatches -- an ``FTN``,
-``FTS`` or ``SOAR`` observation against a run at another site, a
-classical telescope at another site, or a different aperture class --
-keep the checkbox when they are the only High-band candidate (a
-developer decision of 2026-10-15), so read the Telescope fact before
-ticking a box. Such a pair can still be High, because a full
-date overlap (0.40) and a matching instrument (0.35) already reach 0.75,
-the lowest High score, and no single fact rules a pair out. It keeps its
-**High** badge and its place in the list, and it can be confirmed
-one at a time with its Confirm button. A screen reader announces each
+is the only High-band candidate. A site-mismatched pair can still be High,
+because a full date overlap (0.40) and a matching instrument (0.35)
+already reach 0.75, the lowest High score, and no single fact rules a pair
+out. It keeps its **High** badge and its place in the list, and it can be
+confirmed one at a time with its Confirm button. The same holds for a
+different camera at the matching telescope (a developer decision of
+2026-10-15, review WR-07): an ``LSC-1m0`` observation taken with
+``1M0-SCICAM-SOPHIA`` against a run at W85 with ``1M0-SCICAM-SINISTRO``
+scores 0.82 (date 0.40, telescope 0.25 and the family word's 0.50 giving
+0.175), so it is High and keeps its badge and its Confirm button, but gets
+no checkbox. Other telescope mismatches -- an ``FTN``, ``FTS`` or ``SOAR``
+observation against a run at another site, a classical telescope at
+another site, or a different aperture class -- keep the checkbox when they
+are the only High-band candidate and their instrument similarity is above
+0.50 (a developer decision of 2026-10-15), so read the Telescope fact
+before ticking a box. Instrument text that shares other words -- model
+names spelt alike, such as ``MUSCAT3`` and ``MUSCAT4``, or a classical
+run's telescope name, such as ``NTT/EFOSC2`` and ``NTT/SOFI`` -- can score
+above 0.50, so read the Instrument fact too. A screen reader announces each
 checkbox by the run's instrument, the run number and the orphan it would
-be confirmed for. The server re-checks all three conditions again when a
+be confirmed for. The server re-checks all four conditions again when a
 bulk "Confirm selected" submission arrives, never trusting that a checkbox
 was only rendered for an eligible row. A selected pair that no longer
-passes them -- for example because its run moved to another telescope
-after the page was drawn -- is not confirmed, and you see "Some selected
+passes them -- for example because its run moved to another telescope or
+its instrument was edited after the page was drawn -- is not confirmed,
+and you see "Some selected
 candidates are no longer eligible for bulk confirm; confirm them one at a time."
 A pair someone else confirmed or dismissed first still gives "This
 candidate was already confirmed or dismissed by someone else." A checkbox
