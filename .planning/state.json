@@ -240,9 +240,9 @@
     }
   ],
   "next": {
-    "command": "/gsd:progress --next",
+    "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 41.1 of 7 · 100% · executing"
+    "reason": "Phase 6 of 7 · 100% · executing"
   },
-  "updated_at": "2026-10-15T18:15:25.881Z"
+  "updated_at": "2026-10-16T03:13:54.080Z"
 }
