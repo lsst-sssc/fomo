@@ -1,8 +1,8 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "UAT gap G-41.1-1 (Phase 41.1 Triage Fixes, test 1, round-4 code review finding WR-07). The developer chose option (b): a sole High attribution candidate whose instrument is a DIFFERENT camera at a MATCHING site must NOT keep the bulk-confirm checkbox. Today it does."
 created: 2026-10-15T00:00:00Z
-updated: 2026-10-15T01:20:00Z
+updated: 2026-10-16T03:40:18Z
 goal: find_root_cause_only
 ---
 
