@@ -8,6 +8,10 @@ with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 **Status: none of these are fixed.** Nothing was changed in the repo by the review. Line numbers
 refer to `b937bd34` and will drift as fixes land; tick items off here as they are done.
 
+A separate session re-checked every finding on 2026-11-17 and found that all 15 hold. See
+[Independent verification](#independent-verification-2026-11-17) at the end for what was and was
+not confirmed.
+
 The companion document is `docs/plans/visibility_windows.md` (the design and hand-off for the
 branch itself).
 
@@ -351,3 +355,106 @@ Both `offline.plot(..., output_type='div')` calls use the default `include_plotl
   (`/tmp/claude-10007/-home-tlister-git-fomo/f503f9cb-c7db-4391-b132-57eb48c6ab6a/scratchpad/`,
   subdirectories `exp1`–`exp5`, `angle_*`, `sweep`). They are not in the repo and may be gone;
   rebuild reproductions from the descriptions above.
+
+### Independent verification, 2026-11-17
+
+A fresh session, with no access to the review's scratch files, re-checked each finding on
+`feature/visibility-windows` at `2eac4b5c` (the merge of `main` at `b4f64aad`). The merge did not
+touch the affected code, and the line numbers cited above still match. Nothing in the repo was
+changed. Reproductions used the Django test client on an in-memory database, the pure functions, and
+unsaved `Target` / `Observatory` instances.
+
+**Result: all 15 findings hold.**
+
+| # | Result | What was checked |
+|---|---|---|
+| 1 | Reproduced | `get_nonsidereal_visibility` (two sites, two days, 15-minute step) from threads. Two threads, six rounds: 4 of 12 runs raised (`SpiceDAFBEGGTEND`, `SpiceHANDLENOTFOUND`, `SpiceBADTIMESTRING` twice), the other 8 matched the serial result. Four threads: `SPICE(BADSUBSCRIPT)` abort, exit 134, in the first round. Serial runs were repeatable. |
+| 2 | Reproduced | Same `ValueError` at `visibility.py:216`; with `&sites=cpt` the "not observable" message. |
+| 3 | Reproduced | The table above, exactly. The two blank steps are 865 min (180 days) and 1755 min (365 days). |
+| 4 | Reproduced | `airmass=` gives "17:14–20:30 UTC (3.3 h)"; `airmass=2.5` or no key gives "17:14–18:45 UTC (1.5 h)". |
+| 5 | Reproduced | A target without `perihdist` / `epoch_of_perihelion` raises at `ephem_utils.py:102`. Start dates 1800-05-10 and 2205-05-10 raise `SpiceSPKINSUFFDATA`; 2099-12-01 raises `SpiceFRAMEDATANOTFOUND`. |
+| 6 | Confirmed | `expand_cadence_request` in `observation_portal/requestgroups/cadence.py` on observation-portal `main` matches the logic quoted above. Still not tried against a live cadence request. |
+| 7 | Reproduced | `airmass=0` and `airmass=-0.5` raise at `visibility.py:103`. `airmass=-2` and `airmass=0.5` return 200 with the "not observable" message. |
+| 8 | Reproduced | Pure case: 9.7 min reported against 36.4 min true, start 26.7 min late. Real ephemerides compared with 1-minute sampling: see below. |
+| 9 | Reproduced | The six invented rows after one GET, and the `IntegrityError` when another row is already called "Sutherland-LCO". Unsaved `Observatory` instances work with both functions. |
+| 10 | Reproduced | LSC only: coverage 10 May 23:22 → 11 May 01:28, midpoint 11 May 00:25, last sample 11 May 00:00. All six sites: coverage to 11 May 10:43, midpoint 11 May 01:59. |
+| 11 | Reproduced | 56 samples instead of 57, and 4 instead of 5; the leap-second `ValueError` for 2016-12-31 → 2017-01-01. Whole-day ranges give the right count. |
+| 12 | Partly | The 30-day plan has 18 valid samples in 18 single-sample runs and the trace is `mode='lines'`. The plot was not rendered in a browser. The 120-, 180- and 365-day plans are also all single-sample runs. |
+| 13 | Reproduced | `slope=0.0` gives the same `APmag` as 0.15; `ObjID` comes back int64; `to_csv()`, `copy().iterrows()`, `['sky_motion'].tolist()` and a scalar `Time` raise the errors listed. |
+| 14 | Confirmed | The copy differs from the installed tomtoolkit 3.1.1 template only in the comment, the `load` line and the two Plan-tab lines. The `target_detail_tabs` hook exists in 3.1.1. |
+| 15 | Reproduced | 9.16 MB and two bundles without a plan; 18.32 MB and four bundles with one. The `include_plotlyjs=False` fix was not tried. |
+
+Finding 8 with real ephemerides for (33933), from 2025-05-10, each edge compared with the same
+window found at 1-minute sampling:
+
+| Site, limit, step | Night | Reported | True | Edge error |
+|---|---|---|---|---|
+| LSC, 1.85, 35 min | 10 May | 3 min | 33 min | start 1746 s late |
+| | 11 May | 11 min | 31 min | start 1209 s late |
+| | 12 May | 15 min | 30 min | start 886 s late |
+| | 13 May | 18 min | 29 min | start 594 s late |
+| | 14 May | 21 min | 27 min | start 311 s late |
+| | 15 May | 25 min | 26 min | start 32 s late, end 57 s early |
+| | 16 May | 18 min | 25 min | end 430 s early |
+| CPT, 1.8, 15 min | 10 May | 1 min | 6 min | end 278 s early |
+| | 11 May | 3 min | 5 min | end 101 s early |
+| | 12 May | 3 min | 4 min | start 25 s late |
+| LSC, 2.5, 15 min | 10–11 May | | | every edge within 4 s |
+
+Every error shortens the window, so the effect is to under-report observable time, not to request
+unobservable time. No window was missed altogether in these three runs.
+
+**Claims not confirmed** (neither confirmed nor contradicted):
+
+- Finding 1: the "silently wrong samples" outcome. Only exceptions and the abort were seen, in 12
+  two-thread runs and the one four-thread round.
+- Finding 5: the "roughly 1850 to August 2099" bounds were not bracketed.
+- Finding 8: the "2.3% of edges are off by more than 60 s" figure.
+- Finding 9: the Observatories → Create failure, the `TypeError` on NULL coordinates and the
+  `ImportError` when LCO is removed from `TOM_FACILITY_CLASSES`.
+- Finding 12: the headless-Chromium rendering.
+- Finding 14: that TOM calls the tab context function twice per page.
+- Most of the smaller items. Those checked hold:
+  - `'500'` is still compared as a string at `ephem_utils.py:507` and `forms.py:33` (codes 244 and
+    248 were not tried).
+  - `docs/plans/visibility_windows.md` contains the internal hostname (line 19) and "175 tests"
+    (line 142). The same hostname is already in `deploy/gunicorn.conf.py` on `main`.
+  - A 300-day plan computes 301 samples.
+  - Unticking every site selects all six, and `visibility_windows` does not length-check `margins`
+    (both by reading).
+
+**Notes on priority.** These are the verifying session's judgement, not something Tim has agreed.
+
+- Finding 1 should move up to the first batch. It is the only finding that kills a worker and it
+  took seconds to trigger. A process-wide lock inside `compute_ephemeris` is recommended over
+  single-threaded workers: it also covers `runserver`, the Ephemeris view and any change to
+  `FOMO_THREADS`. The cost is that plans in one worker queue behind each other.
+- Finding 4 is the most visible bug: it is the default path for every first press of Plan.
+- Finding 7 needs only a `min_value` on the form field to close both 500s. Merging the two helper
+  functions is optional and fits better with finding 8, which reshapes the margins anyway.
+- Finding 9 was a deliberate design: `test_plots_and_cadence_window` asserts that the rows are
+  created and `docs/visibility.rst` documents it, so the fix changes both.
+- Findings 12 and 15 are one-line fixes that can go with the first batch.
+- Findings 13 and 14 could be separate issues: 13 pre-dates the PR and 14 is a maintenance cost.
+- Finding 11 is low priority: it needs a time of day in the URL or a range crossing a past leap
+  second.
+
+**Open decisions for Tim.**
+
+1. Finding 1: a lock or single-threaded workers.
+2. Finding 3: what cap to put on the date range or the step. Even at 30 days every nightly run is a
+   single sample.
+3. Finding 2: whether the same date in both boxes should mean that whole UTC day or be a form error.
+4. Finding 10: whether to draw "All sites" on a folded axis or shift it into the sampled range.
+
+The verification scripts are in that session's scratch directory. They are not in the repo and may
+be gone:
+
+```
+/tmp/claude-10007/-home-tlister-git-fomo/c4c9baa0-2dce-4419-bd92-920b9a20b775/scratchpad/exp_b.py
+/tmp/claude-10007/-home-tlister-git-fomo/c4c9baa0-2dce-4419-bd92-920b9a20b775/scratchpad/exp_edges.py
+/tmp/claude-10007/-home-tlister-git-fomo/c4c9baa0-2dce-4419-bd92-920b9a20b775/scratchpad/exp_threads.py
+```
+
+`exp_b.py` covers findings 2 to 5, 7, 9 to 13 and 15; `exp_edges.py` covers finding 8;
+`exp_threads.py` (arguments: thread count, rounds) covers finding 1.
