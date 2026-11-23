@@ -14,6 +14,7 @@ from tom_targets.models import Target
 from solsys_code.forms import EphemerisForm
 from solsys_code.solsys_code_observatory.models import Observatory
 from solsys_code.templatetags.visibility_extras import (
+    MAX_PLOTTED_AIRMASS,
     airmass_figure,
     cadence_figure,
     sampling_interval,
@@ -243,6 +244,78 @@ class TestNonsiderealTargetPlan(TestCase):
         self.assertIn('Start time must be before end time', content)
         self.assertNotIn('id="nonsidereal-airmass"', content)
 
+    def test_same_start_and_end_date_plans_that_day(self):
+        response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-10&airmass=3&sites=lsc')
+        one_day = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3&sites=lsc')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('id="cadence-window"', response.content.decode())
+        self.assertEqual(response.context['window_summary'], one_day.context['window_summary'])
+
+    def test_range_shorter_than_the_sampling_interval(self):
+        # A single sample, observable from LSC, gives a zero-width interval that no cadence window can be built from
+        response = self.client.get(
+            self.url + '?start_time=2025-05-10T00:00&end_time=2025-05-10T00:10&airmass=3&sites=lsc'
+        )
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('not observable', content)
+        self.assertNotIn('id="cadence-window"', content)
+
+    def test_airmass_box_starts_at_2_5(self):
+        response = self.client.get(self.url)
+
+        self.assertIn('value="2.5"', response.content.decode())
+
+    def test_blank_airmass_means_2_5(self):
+        blank = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=&sites=cpt')
+        explicit = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=2.5&sites=cpt')
+        loose = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=10&sites=cpt')
+
+        self.assertTrue(explicit.context['window_summary'])
+        self.assertEqual(blank.context['window_summary'], explicit.context['window_summary'])
+        self.assertNotEqual(blank.context['window_summary'], loose.context['window_summary'])
+        self.assertIn('value="2.5"', blank.content.decode())
+
+    def test_airmass_99_means_no_limit(self):
+        # sec z passes 99 about half a degree above the horizon, so a literal limit of 99 would close the window sooner
+        no_limit = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=99&sites=cpt')
+        higher = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=500&sites=cpt')
+        literal = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=98&sites=cpt')
+
+        self.assertTrue(no_limit.context['window_summary'])
+        self.assertEqual(no_limit.context['window_summary'], higher.context['window_summary'])
+        self.assertNotEqual(no_limit.context['window_summary'], literal.context['window_summary'])
+
+    def test_airmass_below_1_shows_form_error(self):
+        for airmass in ('0', '-0.5', '0.5'):
+            with self.subTest(airmass=airmass):
+                response = self.client.get(self.url + f'?start_time=2025-05-10&end_time=2025-05-11&airmass={airmass}')
+                content = response.content.decode()
+
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('greater than or equal to 1', content)
+                self.assertNotIn('id="nonsidereal-airmass"', content)
+
+    def test_missing_orbital_elements_shows_message(self):
+        Target.objects.filter(pk=self.target.pk).update(perihdist=None, epoch_of_perihelion=None)
+
+        response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11')
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Epoch of Perihelion, Perihelion Distance', content)
+        self.assertNotIn('id="nonsidereal-airmass"', content)
+
+    def test_dates_outside_the_spice_kernels_show_message(self):
+        response = self.client.get(self.url + '?start_time=2205-05-10&end_time=2205-05-11&sites=lsc')
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('could not be computed', content)
+        self.assertNotIn('id="nonsidereal-airmass"', content)
+
 
 class TestVisibilityFigures(SimpleTestCase):
     def setUp(self):
@@ -259,6 +332,24 @@ class TestVisibilityFigures(SimpleTestCase):
         self.assertEqual(list(fig.data[0].x), self.times)
         self.assertEqual(list(fig.data[1].y), [None, None, 2.0, 1.8])
         self.assertEqual(fig.layout.yaxis.autorange, 'reversed')
+
+    def test_airmass_figure_cuts_the_axis_off_at_15_deg_altitude(self):
+        visibility = {'COJ': (self.times, [57.3, 5.8, 1.2, None])}
+
+        fig = airmass_figure(visibility)
+
+        # sec z at 15 deg altitude at the bottom of the reversed axis; the samples themselves are untouched
+        self.assertAlmostEqual(fig.layout.yaxis.range[0], 3.864, places=3)
+        self.assertLess(fig.layout.yaxis.range[1], 1.0)
+        self.assertEqual(list(fig.data[0].y), [57.3, 5.8, 1.2, None])
+
+    def test_airmass_figure_axis_at_the_cut_off_is_left_to_autorange(self):
+        visibility = {'COJ': (self.times, [MAX_PLOTTED_AIRMASS, 2.0, 1.2, None])}
+
+        fig = airmass_figure(visibility)
+
+        self.assertEqual(fig.layout.yaxis.autorange, 'reversed')
+        self.assertIsNone(fig.layout.yaxis.range)
 
     def test_airmass_figure_greys_out_sites_with_no_visibility(self):
         visibility = {'COJ': (self.times, [None] * 4), 'OGG': (self.times, [None, 1.3, 1.1, None])}

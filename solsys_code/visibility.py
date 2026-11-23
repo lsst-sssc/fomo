@@ -25,6 +25,10 @@ LCO_SITES = {
     'ogg': ('Haleakala', 'T04'),
 }
 
+# An airmass limit of this or more means no limit, as for astroquery's Horizons queries (``airmass_lessthan=99``).
+# sec z has no finite value at the horizon, so a number has to stand for it.
+NO_AIRMASS_LIMIT = 99
+
 
 class CadenceWindow(NamedTuple):
     """
@@ -54,6 +58,15 @@ def _is_valid(airmass) -> bool:
         return True
 
 
+def _sec_z_limit(airmass_limit) -> float:
+    """The sec z that ``airmass_limit`` stands for: 10 for ``None``, infinity for ``NO_AIRMASS_LIMIT`` or more."""
+    if airmass_limit is None:
+        return 10.0
+    if airmass_limit < 1:
+        raise ValueError(f'airmass_limit must be at least 1, not {airmass_limit}')
+    return math.inf if airmass_limit >= NO_AIRMASS_LIMIT else float(airmass_limit)
+
+
 def airmass_samples(altitudes_deg, sun_altitudes_deg, airmass_limit=None, sun_alt_limit_deg=-18.0) -> list:
     """
     Converts sampled target and Sun altitudes into the ``[airmass | None]`` list used by ``visibility_windows``.
@@ -64,13 +77,14 @@ def airmass_samples(altitudes_deg, sun_altitudes_deg, airmass_limit=None, sun_al
 
     :param altitudes_deg: Target altitude at each sample (degrees)
     :param sun_altitudes_deg: Sun altitude at each sample (degrees)
-    :param airmass_limit: Maximum acceptable airmass; ``None`` means 10
+    :param airmass_limit: Maximum acceptable airmass, at least 1; ``None`` means 10 and ``NO_AIRMASS_LIMIT`` (99)
+        or more means no limit, i.e. anything above the horizon
     :param sun_alt_limit_deg: Samples with the Sun above this altitude are rejected
     :return: Airmass per sample, or ``None`` where the sample is not observable
     :rtype: list
+    :raises ValueError: if ``airmass_limit`` is below 1
     """
-    if airmass_limit is None:
-        airmass_limit = 10
+    airmass_limit = _sec_z_limit(airmass_limit)
     airmasses = []
     for alt, sun_alt in zip(altitudes_deg, sun_altitudes_deg, strict=True):
         # `not alt > 0` rather than `alt <= 0` so that a NaN altitude (e.g. the geocentre) is also rejected
@@ -93,14 +107,14 @@ def observability_margins(altitudes_deg, sun_altitudes_deg, airmass_limit=None, 
 
     :param altitudes_deg: Target altitude at each sample (degrees)
     :param sun_altitudes_deg: Sun altitude at each sample (degrees)
-    :param airmass_limit: Maximum acceptable airmass; ``None`` means 10
+    :param airmass_limit: Maximum acceptable airmass, at least 1; ``None`` means 10 and ``NO_AIRMASS_LIMIT`` (99)
+        or more means no limit, i.e. the clearance is measured from the horizon
     :param sun_alt_limit_deg: Samples with the Sun above this altitude are not observable
     :return: Margin per sample in degrees; NaN where the target altitude is NaN (e.g. the geocentre)
     :rtype: list
+    :raises ValueError: if ``airmass_limit`` is below 1
     """
-    if airmass_limit is None:
-        airmass_limit = 10
-    altitude_limit_deg = math.degrees(math.asin(min(1.0, 1.0 / airmass_limit)))
+    altitude_limit_deg = math.degrees(math.asin(1.0 / _sec_z_limit(airmass_limit)))
     return [
         float(min(alt - altitude_limit_deg, sun_alt_limit_deg - sun_alt)) if alt == alt else math.nan
         for alt, sun_alt in zip(altitudes_deg, sun_altitudes_deg, strict=True)

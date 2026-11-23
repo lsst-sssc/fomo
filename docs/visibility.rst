@@ -18,10 +18,16 @@ Fill in the form and press **Plan**:
 
 Start Time, End Time
    UTC dates (times are taken as 00:00 UTC). One or two nights is the usual
-   choice; longer ranges work but are sampled more coarsely (see below).
+   choice; longer ranges work but are sampled more coarsely (see below). The
+   same date in both boxes means that one UTC day.
 
 Maximum Airmass
-   Samples above this airmass are treated as not observable. Defaults to 2.5.
+   Samples above this airmass are treated as not observable. Defaults to 2.5,
+   also when the box is left blank, and must be at least 1. Enter 99 (or more)
+   for no airmass limit, which keeps every sample with the target above the
+   horizon. This is the value astroquery's JPL Horizons queries use for "no
+   limit". The airmass is the plane-parallel sec z, which has no finite value
+   at the horizon, so a limit just below 99 still stops about 0.6° above it.
 
 Sites
    The LCO sites to sample: Cerro Tololo (LSC), Sutherland (CPT), Siding Spring
@@ -38,7 +44,12 @@ What is shown
 **Airmass plot.** One line per site, airmass increasing downwards as in the TOM
 Toolkit's own plot. A sample is dropped (the line is broken) when the target is
 below the horizon, above the airmass limit, or the Sun is above -18° (i.e.
-outside astronomical night). A site from which the target is never observable
+outside astronomical night). The airmass axis stops at 3.86 (15° altitude),
+because sec z grows without limit towards the horizon and would squash the
+rest of the plot. With a higher limit, or none, the lines run off the bottom
+of the plot; the samples are still there, so drag the axis to see them, and
+the cadence window still uses the limit that was asked for. A site from which
+the target is never observable
 in the range is left greyed out in the legend; click it to show the (empty)
 trace anyway.
 
@@ -67,8 +78,11 @@ The summary maps directly onto the fields of an LCO cadence (``period`` /
 
 - ``period``: 24 hours (the folding period);
 - ``jitter``: the window duration (23.0 h in the example);
-- the first observing window is centred on the midpoint (20:30 UTC), so the
-  request's start should be ``midpoint - jitter/2`` on the first night.
+- ``start``: the midpoint itself (20:30 UTC) on the first night. LCO centres
+  each cadence window on ``start`` plus a whole number of periods and extends
+  it by ``jitter/2`` either side, so this puts every window on the reported
+  one. No window can begin before ``start``, so the first night gets only the
+  second half of its window.
 
 The scheduler is then free to place each night's observation at whichever site
 is up at the time, and the window excludes only the part of the day when no
@@ -92,6 +106,10 @@ Notes and limitations
   row for each site (MPC codes W85, K91, Q63, Z31, V38 and T04). Missing rows
   are created automatically from the LCO facility's site list.
 - Positions are topocentric and airless; magnitude is not considered.
+- The panel shows a message in place of the plots when the target lacks an
+  orbital element the calculation needs (for example the perihelion distance
+  or epoch of perihelion) or when the dates are outside the time span covered
+  by the SPICE kernels.
 
 Using it from code
 ------------------

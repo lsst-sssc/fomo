@@ -5,8 +5,9 @@ Hand-off for a fresh session. These are the findings of a `/code-review max` run
 midpoint for non-sidereal targets"), branch `feature/visibility-windows` at `b937bd34`, compared
 with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 
-**Status: none of these are fixed.** Nothing was changed in the repo by the review. Line numbers
-refer to `b937bd34` and will drift as fixes land; tick items off here as they are done.
+**Status: findings 2, 4, 5, 6 and 7 are fixed; the rest are not.** Nothing was changed in the repo
+by the review itself. Line numbers refer to `b937bd34` and will drift as fixes land; tick items off
+here as they are done.
 
 A separate session re-checked every finding on 2026-11-17 and found that all 15 hold. See
 [Independent verification](#independent-verification-2026-11-17) at the end for what was and was
@@ -64,7 +65,9 @@ worker corrupt SPICE's global state.
 
 ### 2. Same start and end date gives a 500 — `solsys_code/templatetags/visibility_extras.py:193`
 
-- [ ] Not fixed
+- [x] Fixed. The form takes the same start and end to mean the one day from then, and the tag no
+  longer counts zero-width intervals (a range shorter than the sampling step still gives one
+  sample, and now shows the "not observable" message instead of a 500).
 
 Entering the same Start and End date yields one sample. If it is observable, `visibility_windows`
 returns a zero-width interval that passes `if intervals:` in the tag, but `cadence_window` filters
@@ -103,7 +106,11 @@ windows can be missed, not that false ones appear.
 
 ### 4. Blank airmass means 10, not 2.5 — `solsys_code/templatetags/visibility_extras.py:168`
 
-- [ ] Not fixed
+- [x] Fixed. A blank box means 2.5 and the box starts at 2.5. At Tim's request the limit can also be
+  switched off: 99 or more (`NO_AIRMASS_LIMIT`, the value astroquery's Horizons queries use for no
+  cutoff) keeps every sample above the horizon. Because sec z runs to several hundred near the
+  horizon, the airmass plot's axis is cut off at 3.86 (15° altitude, `MAX_PLOTTED_AIRMASS`); the
+  cadence window still uses the limit asked for. Tim wants the reviewers' opinion on that cut-off.
 
 The 2.5 default applies only when the `airmass` key is absent from the URL. The form renders the
 box empty and submits `airmass=`, which cleans to `None` and falls through to the helpers' default
@@ -117,7 +124,9 @@ of 10. This contradicts `docs/visibility.rst` ("Defaults to 2.5").
 
 ### 5. No error handling around the pipeline — `solsys_code/templatetags/visibility_extras.py:179`
 
-- [ ] Not fixed
+- [x] Fixed for the two cases below. The tag checks the orbital elements before computing and
+  catches `SpiceyError` from the pipeline (logged as a warning); both show a message in the panel.
+  Other exceptions still propagate, deliberately, so that bugs are not hidden.
 
 The tag calls the ephemeris pipeline with no error handling and no validation beyond date order, so
 any failure inside it turns the whole target detail page into a 500. Before the PR the page showed a
@@ -133,7 +142,8 @@ static "not supported" note.
 
 ### 6. Docs give the wrong cadence start — `docs/visibility.rst:71`
 
-- [ ] Not fixed
+- [x] Fixed. The docs give the midpoint as the start and say that the first night gets only the
+  second half of its window.
 
 The docs tell users to set the LCO cadence request's start to `midpoint - jitter/2`. The LCO portal
 centres every cadence window on `start + n*period` (± `jitter/2`, clipped at start), so that recipe
@@ -150,7 +160,8 @@ window anchored at midpoint").
 
 ### 7. Airmass 0 or negative gives a 500 — `solsys_code/visibility.py:103`
 
-- [ ] Not fixed
+- [x] Fixed. The form field has `min_value=1`, and both helpers take the limit through one function
+  (`_sec_z_limit`) that raises `ValueError` below 1. The two helpers were not merged.
 
 `observability_margins` evaluates `asin(min(1.0, 1.0 / airmass_limit))` on an unvalidated user
 value; the inherited `DecimalField` has no `min_value`.

@@ -9,7 +9,10 @@ from django.urls import reverse
 from tom_targets.forms import TargetVisibilityForm
 
 from solsys_code.solsys_code_observatory.models import Observatory
-from solsys_code.visibility import LCO_SITES
+from solsys_code.visibility import LCO_SITES, NO_AIRMASS_LIMIT
+
+# Airmass limit of the non-sidereal Plan panel when the box is left blank
+DEFAULT_MAX_AIRMASS = 2.5
 
 
 class EphemerisForm(forms.Form):
@@ -90,6 +93,13 @@ class NonSiderealVisibilityForm(TargetVisibilityForm):
     plus a choice of LCO sites to sample.
     """
 
+    airmass = forms.DecimalField(
+        required=False,
+        min_value=1,
+        initial=DEFAULT_MAX_AIRMASS,
+        label='Maximum Airmass',
+        help_text=f'{NO_AIRMASS_LIMIT} or more means no limit: anything above the horizon.',
+    )
     sites = forms.MultipleChoiceField(
         choices=[(sitecode, f'{name} ({sitecode.upper()})') for sitecode, (name, _) in LCO_SITES.items()],
         initial=list(LCO_SITES),
@@ -98,10 +108,16 @@ class NonSiderealVisibilityForm(TargetVisibilityForm):
     )
 
     def clean(self):
-        """Checks the date range only; skips ``TargetVisibilityForm``'s rejection of non-sidereal targets."""
+        """
+        Checks the date range only; skips ``TargetVisibilityForm``'s rejection of non-sidereal targets.
+        The same start and end is taken to mean the one day from then.
+        """
         cleaned_data = forms.Form.clean(self)
         start_time = cleaned_data.get('start_time')
         end_time = cleaned_data.get('end_time')
-        if start_time and end_time and end_time < start_time:
-            raise forms.ValidationError('Start time must be before end time')
+        if start_time and end_time:
+            if end_time < start_time:
+                raise forms.ValidationError('Start time must be before end time')
+            if end_time == start_time:
+                cleaned_data['end_time'] = start_time + timedelta(days=1)
         return cleaned_data

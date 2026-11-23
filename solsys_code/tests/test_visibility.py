@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from math import nan
 
 import numpy as np
@@ -7,6 +7,7 @@ from astropy import units as u
 from django.test import SimpleTestCase
 
 from solsys_code.visibility import (
+    NO_AIRMASS_LIMIT,
     CadenceWindow,
     airmass_samples,
     cadence_window,
@@ -62,6 +63,21 @@ class TestAirmassSamples(SimpleTestCase):
 
     def test_airmass_limit(self):
         self.assertAirmasses(airmass_samples([30.0, 31.0], [-30.0, -30.0], airmass_limit=2.0), [None, 1.942])
+
+    def test_no_airmass_limit_reaches_the_horizon(self):
+        # 99 or more means no limit, however large sec z gets (114.6 at 0.5 deg); below the horizon is still rejected
+        for airmass_limit in (NO_AIRMASS_LIMIT, 150):
+            with self.subTest(airmass_limit=airmass_limit):
+                airmasses = airmass_samples([0.5, 0.0], [-30.0, -30.0], airmass_limit=airmass_limit)
+                self.assertAirmasses(airmasses, [114.593, None])
+
+    def test_airmass_limit_just_under_no_limit_still_applies(self):
+        self.assertAirmasses(airmass_samples([0.5, 1.0], [-30.0, -30.0], airmass_limit=98.9), [None, 57.299])
+
+    def test_airmass_limit_below_1_raises(self):
+        for airmass_limit in (0, -0.5, -2, 0.5):
+            with self.subTest(airmass_limit=airmass_limit), self.assertRaises(ValueError):
+                airmass_samples([30.0], [-30.0], airmass_limit=airmass_limit)
 
     def test_numpy_inputs(self):
         self.assertAirmasses(airmass_samples(np.array([90.0, -1.0]), np.array([-30.0, -30.0])), [1.0, None])
@@ -191,6 +207,18 @@ class TestObservabilityMargins(SimpleTestCase):
     def test_default_airmass_limit_is_10(self):
         self.assertMargins(observability_margins([10.0], [-60.0]), [10.0 - 5.739])
 
+    def test_no_airmass_limit_measures_from_the_horizon(self):
+        margins = observability_margins([0.5, -1.0], [-60.0, -60.0], airmass_limit=NO_AIRMASS_LIMIT)
+        self.assertMargins(margins, [0.5, -1.0])
+
+    def test_airmass_limit_of_1_is_the_zenith(self):
+        self.assertMargins(observability_margins([80.0], [-60.0], airmass_limit=1), [-10.0])
+
+    def test_airmass_limit_below_1_raises(self):
+        for airmass_limit in (0, -0.5, -2, 0.5):
+            with self.subTest(airmass_limit=airmass_limit), self.assertRaises(ValueError):
+                observability_margins([30.0], [-30.0], airmass_limit=airmass_limit)
+
     def test_sun_alt_limit(self):
         self.assertMargins(observability_margins([80.0], [-15.0], sun_alt_limit_deg=-12.0), [3.0])
 
@@ -308,11 +336,11 @@ class TestCadenceWindow(SimpleTestCase):
         )
 
     def test_timezone_aware_datetimes(self):
-        aware = [(s.replace(tzinfo=timezone.utc), e.replace(tzinfo=timezone.utc)) for s, e in [COJ, CPT, LSC]]
+        aware = [(s.replace(tzinfo=UTC), e.replace(tzinfo=UTC)) for s, e in [COJ, CPT, LSC]]
 
         window = cadence_window(aware)
 
-        self.assertEqual(window.midpoint, t(16, 2030).replace(tzinfo=timezone.utc))
+        self.assertEqual(window.midpoint, t(16, 2030).replace(tzinfo=UTC))
         self.assertEqual(window.duration, timedelta(hours=23))
         self.assertIsNotNone(window.start.tzinfo)
 

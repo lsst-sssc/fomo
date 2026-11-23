@@ -658,7 +658,8 @@ def get_nonsidereal_visibility(target, sites, start_time, end_time, interval, ai
     :type end_time: datetime
     :param interval: Sampling interval in minutes
     :type interval: int
-    :param airmass_limit: Maximum acceptable airmass; ``None`` means 10
+    :param airmass_limit: Maximum acceptable airmass, at least 1; ``None`` means 10 and 99 or more means no
+        limit, i.e. anything above the horizon
     :type airmass_limit: float
     :return: ``{site: (datetimes, airmasses, margins)}`` with one entry per site and one sample per time;
         ``margins`` are in degrees (see ``solsys_code.visibility.observability_margins``)

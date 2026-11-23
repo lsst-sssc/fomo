@@ -2,22 +2,41 @@
 Template tags for non-sidereal visibility: TOM's airmass "Plan" panel plus the multi-site cadence window.
 """
 
+import logging
 import math
 
 from django import template
 from plotly import graph_objs as go
 from plotly import offline
 from plotly.colors import qualitative
+from spiceypy.utils.exceptions import SpiceyError
 from tom_observations.facility import get_service_class
 
 from solsys_code.ephem_utils import get_nonsidereal_visibility
-from solsys_code.forms import NonSiderealVisibilityForm
+from solsys_code.forms import DEFAULT_MAX_AIRMASS, NonSiderealVisibilityForm
 from solsys_code.solsys_code_observatory.models import Observatory
 from solsys_code.visibility import LCO_SITES, cadence_window, visibility_windows
+
+logger = logging.getLogger(__name__)
 
 register = template.Library()
 
 MAX_SAMPLES_PER_SITE = 300
+
+# The airmass plot's axis stops at sec z for 15 degrees altitude (3.86): sec z grows without limit towards the
+# horizon and would otherwise squash the useful part of the plot when the airmass limit is high or off
+MAX_PLOTTED_AIRMASS = 1 / math.sin(math.radians(15))
+
+# Target fields that ``convert_target_to_layup`` cannot do without
+ORBITAL_ELEMENTS = (
+    'epoch_of_elements',
+    'epoch_of_perihelion',
+    'perihdist',
+    'eccentricity',
+    'inclination',
+    'lng_asc_node',
+    'arg_of_perihelion',
+)
 
 
 def lco_observatories(sitecodes):
@@ -51,7 +70,8 @@ def lco_observatories(sitecodes):
 def airmass_figure(visibility, width=600, height=400):
     """
     Airmass against time, one line per site, in the same style as TOM's ``target_plan`` tag. Sites with no
-    visible samples are left greyed out in the legend (``visible='legendonly'``).
+    visible samples are left greyed out in the legend (``visible='legendonly'``). The airmass axis is cut off
+    at ``MAX_PLOTTED_AIRMASS``; samples beyond it stay in the traces and can be reached by zooming out.
 
     :param visibility: ``{site: (times, airmasses, ...)}`` as returned by ``get_nonsidereal_visibility``
     :rtype: plotly.graph_objs.Figure
@@ -66,9 +86,15 @@ def airmass_figure(visibility, width=600, height=400):
         )
         for site, (times, airmasses, *_) in visibility.items()
     ]
-    layout = go.Layout(
-        xaxis={'title': 'UTC'}, yaxis={'autorange': 'reversed', 'title': 'Airmass'}, width=width, height=height
-    )
+    yaxis = {'title': 'Airmass', 'autorange': 'reversed'}
+    if any(
+        airmass is not None and airmass > MAX_PLOTTED_AIRMASS
+        for _, airmasses, *_ in visibility.values()
+        for airmass in airmasses
+    ):
+        # sec z is never below 1; 0.9 leaves the same room above the best airmass as autorange would
+        yaxis = {'title': 'Airmass', 'range': [MAX_PLOTTED_AIRMASS, 0.9]}
+    layout = go.Layout(xaxis={'title': 'UTC'}, yaxis=yaxis, width=width, height=height)
     return go.Figure(data=data, layout=layout)
 
 
@@ -165,7 +191,7 @@ def nonsidereal_target_plan(context, interval=15, width=600, height=400):
         {
             'start_time': request.GET['start_time'],
             'end_time': request.GET['end_time'],
-            'airmass': request.GET.get('airmass', 2.5),
+            'airmass': request.GET.get('airmass') or DEFAULT_MAX_AIRMASS,
             'sites': request.GET.getlist('sites') or list(LCO_SITES),
         }
     )
@@ -173,23 +199,36 @@ def nonsidereal_target_plan(context, interval=15, width=600, height=400):
     if not form.is_valid():
         return result
 
+    missing = [target._meta.get_field(name).verbose_name for name in ORBITAL_ELEMENTS if getattr(target, name) is None]
+    if missing:
+        result['message'] = f'This target cannot be planned because it has no {", ".join(missing)}.'
+        return result
+
     start_time = form.cleaned_data['start_time']
     end_time = form.cleaned_data['end_time']
-    airmass_limit = form.cleaned_data['airmass']
-    visibility = get_nonsidereal_visibility(
-        target,
-        lco_observatories(form.cleaned_data['sites']),
-        start_time,
-        end_time,
-        sampling_interval(start_time, end_time, interval),
-        None if airmass_limit is None else float(airmass_limit),
-    )
+    try:
+        visibility = get_nonsidereal_visibility(
+            target,
+            lco_observatories(form.cleaned_data['sites']),
+            start_time,
+            end_time,
+            sampling_interval(start_time, end_time, interval),
+            float(form.cleaned_data['airmass']),
+        )
+    except SpiceyError:
+        logger.warning('No visibility for %s from %s to %s', target, start_time, end_time, exc_info=True)
+        result['message'] = (
+            'The ephemeris could not be computed for these dates. They may be outside the time span covered by '
+            'the SPICE kernels.'
+        )
+        return result
     result['airmass_graph'] = offline.plot(
         airmass_figure(visibility, width, height), output_type='div', show_link=False
     )
 
     windows = visibility_windows(visibility)
-    intervals = [site_interval for site_intervals in windows.values() for site_interval in site_intervals]
+    # cadence_window ignores zero-width intervals (a range of one sample), so they must not count here either
+    intervals = [(start, end) for site_intervals in windows.values() for start, end in site_intervals if end > start]
     if intervals:
         window = cadence_window(intervals)
         result['window_summary'] = window_summary(window)
