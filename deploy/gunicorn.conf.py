@@ -20,6 +20,8 @@ control_socket_disable = True
 
 # Each worker holds its own copy of the SPICE kernels/ASSIST ephemeris (~450 MB RSS). Threads give
 # concurrency within a worker; keep the process count low because the database is SQLite.
+# SPICE is not thread-safe, so a lock in solsys_code.ephem_utils lets one thread per worker compute an
+# ephemeris at a time: `workers` is how many ephemerides run at once, `threads` only keeps other pages moving.
 workers = int(os.environ.get('FOMO_WORKERS', 3))
 worker_class = 'gthread'
 threads = int(os.environ.get('FOMO_THREADS', 4))

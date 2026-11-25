@@ -1,6 +1,10 @@
+import threading
+import time
 from collections import namedtuple
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import erfa
 import numpy as np
@@ -9,7 +13,7 @@ from astropy import units as u
 from astropy.coordinates import ICRS, TETE, SkyCoord
 from astropy.time import Time
 from django.test import SimpleTestCase, TestCase, tag
-from numpy.testing import assert_almost_equal, assert_array_almost_equal
+from numpy.testing import assert_almost_equal, assert_array_almost_equal, assert_array_equal
 from tom_targets.models import Target
 
 # Import module to test
@@ -380,6 +384,74 @@ class TestGetNonsiderealVisibility(TestCase):
     def test_end_before_start_raises(self):
         with self.assertRaises(ValueError):
             get_nonsidereal_visibility(self.target, {'CPT': self.cpt}, self.end, self.start, 60)
+
+
+class TestComputeEphemerisFromThreads(SimpleTestCase):
+    """
+    CSPICE and the shared ASSIST ephemeris are not thread-safe: overlapping calculations gave spurious SPICE
+    errors and aborted the process, so ``compute_ephemeris`` must run one at a time within a process.
+    """
+
+    def setUp(self):
+        # Unsaved instances: the calculation does not touch the database, which worker threads could not share
+        self.cpt = Observatory(
+            obscode='K93', name='Sutherland-LCO Dome C', lat=-32.380667412, lon=20.81011, altitude=1808.33
+        )
+        self.target = Target(
+            name='33933',
+            type='NON_SIDEREAL',
+            scheme='MPC_MINOR_PLANET',
+            epoch_of_elements=61000.0,
+            mean_anomaly=342.8987983972185,
+            arg_of_perihelion=197.2440098291647,
+            eccentricity=0.21317079351206,
+            lng_asc_node=55.4085914553028,
+            inclination=1.0791909799414,
+            semimajor_axis=2.186745866749343,
+            epoch_of_perihelion=59874.98228566302,
+            perihdist=1.72059551512517,
+            abs_mag=14.89,
+            slope=0.15,
+        )
+        self.times = Time(datetime(2025, 5, 10)) + np.arange(96) * 15 * u.min
+
+    def test_calls_from_several_threads_do_not_overlap(self):
+        # The probe stands in for the first SPICE-using step and stops the calculation there, so that this
+        # test fails cleanly, without touching SPICE from two threads, if the calls are ever let through together
+        class ProbedError(Exception):
+            pass
+
+        counter = threading.Lock()
+        running = most_at_once = 0
+
+        def probe(target):
+            nonlocal running, most_at_once
+            with counter:
+                running += 1
+                most_at_once = max(most_at_once, running)
+            time.sleep(0.1)
+            with counter:
+                running -= 1
+            raise ProbedError
+
+        with patch('solsys_code.ephem_utils.convert_target_to_layup', side_effect=probe):
+            with ThreadPoolExecutor(4) as pool:
+                futures = [pool.submit(compute_ephemeris, self.target, self.cpt, self.times) for _ in range(4)]
+
+        for future in futures:
+            self.assertIsInstance(future.exception(), ProbedError)
+        self.assertEqual(most_at_once, 1)
+
+    def test_results_from_several_threads_match_a_serial_run(self):
+        expected = compute_ephemeris(self.target, self.cpt, self.times)
+
+        with ThreadPoolExecutor(4) as pool:
+            futures = [pool.submit(compute_ephemeris, self.target, self.cpt, self.times) for _ in range(8)]
+
+        for future in futures:
+            predictions = future.result()
+            for column in ('RA_deg', 'Dec_deg', 'Obs_Alt_deg', 'Obs_Az_deg', 'APmag'):
+                assert_array_equal(predictions[column], expected[column])
 
 
 class TestCloseApproach2025FA22(TestCase):

@@ -1,4 +1,6 @@
+import functools
 import logging
+import threading
 from collections import defaultdict, namedtuple
 from csv import writer
 from io import StringIO
@@ -74,6 +76,23 @@ sorcha_logger = logging.getLogger('sorcha.ephemeris.simulation_setup')
 sorcha_logger.setLevel(logging.WARNING)
 ephem, gm_sun, gm_total = create_assist_ephemeris(args, auxiliaryConfigs())
 observatories = SorchaObservatory(args, auxiliaryConfigs())
+
+# CSPICE keeps its state in process-wide globals and the ASSIST ephemeris above is a single shared object, so
+# neither may be used from two threads at once: overlapping calculations gave spurious SPICE errors and aborted
+# the process. Servers that run requests in threads (gunicorn's gthread workers, runserver) rely on this lock.
+# It is per process, which is all that is needed: each worker process has its own SPICE state.
+_EPHEMERIS_LOCK = threading.Lock()
+
+
+def _one_at_a_time(func):
+    """Makes ``func`` hold ``_EPHEMERIS_LOCK`` while it runs; calls from other threads wait their turn."""
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _EPHEMERIS_LOCK:
+            return func(*args, **kwargs)
+
+    return wrapper
 
 
 def convert_target_to_layup(target, sun_dict=None):
@@ -474,6 +493,7 @@ def build_apco_context(pointing, observatory):
     )
 
 
+@_one_at_a_time
 def compute_ephemeris(target, observatory, times):
     """
     Compute a topocentric ephemeris for a non-sidereal Target as seen from an Observatory.
@@ -481,6 +501,9 @@ def compute_ephemeris(target, observatory, times):
     The Target's orbital elements are converted to a barycentric state vector, integrated with
     REBOUND+ASSIST, light-time corrected (sorcha), and transformed to observed Alt/Az/HA with erfa.
     Apparent magnitude and sky motion columns are appended.
+
+    Safe to call from several threads: SPICE and ASSIST are not thread-safe, so only one call runs at a time
+    in a process and the others wait (see ``_EPHEMERIS_LOCK``).
 
     :param target: Target with orbital elements
     :type target: tom_targets.models.Target

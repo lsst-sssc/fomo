@@ -5,7 +5,7 @@ Hand-off for a fresh session. These are the findings of a `/code-review max` run
 midpoint for non-sidereal targets"), branch `feature/visibility-windows` at `b937bd34`, compared
 with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 
-**Status: findings 2, 4, 5, 6 and 7 are fixed; the rest are not.** Nothing was changed in the repo
+**Status: findings 1, 2, 4, 5, 6 and 7 are fixed; the rest are not.** Nothing was changed in the repo
 by the review itself. Line numbers refer to `b937bd34` and will drift as fixes land; tick items off
 here as they are done.
 
@@ -41,7 +41,10 @@ This order is a suggestion from the session that ran the review, not something T
 
 ### 1. Unsynchronised SPICE calls from threaded workers — `solsys_code/ephem_utils.py:566`
 
-- [ ] Not fixed
+- [x] Fixed with a process-wide lock (Tim's choice): `compute_ephemeris` holds `_EPHEMERIS_LOCK`
+  for the whole calculation, which covers the Plan panel and the Ephemeris view. Each gunicorn
+  worker process has its own SPICE state and its own lock, so `workers` sets how many ephemerides
+  run at once. Checked with threads in one process, not under gunicorn itself.
 
 `compute_ephemeris` makes thousands of unsynchronised CSPICE calls (sorcha's
 `barycentricObservatoryRates`, `convert_target_to_layup`), and the Plan panel runs it for up to six
