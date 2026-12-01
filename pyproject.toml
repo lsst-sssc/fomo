@@ -23,7 +23,7 @@ dependencies = [
     "tom_fink>=2.0.1",
     "tom_eso>=0.3.1",
     "tom_jpl>=0.3.0",
-    "numpy>1.24",
+    "numpy>=2.4.6",
     "sbpy>=0.6.0",  # We don't use sbpy directly, but sorcha does and sbpy 0.6.0 is needed for astropy 7.2.0+
     "sorcha",
     "whitenoise>=6.12.0", # Serves collected static files when DEBUG=False (no separate web server needed)
