@@ -219,7 +219,7 @@ def generate_assist_simulations(ephem, orbit_data):
         epoch += 2400000.5
 
     # Instantiate a rebound particle
-    x, y, z, vx, vy, vz = (orbit_data[col] for col in ['x', 'y', 'z', 'xdot', 'ydot', 'zdot'])
+    x, y, z, vx, vy, vz = (orbit_data[col][0] for col in ['x', 'y', 'z', 'xdot', 'ydot', 'zdot'])
     ic = rebound.Particle(x=x, y=y, z=z, vx=vx, vy=vy, vz=vz)
     sim = rebound.Simulation()
     sim.t = epoch - ephem.jd_ref
