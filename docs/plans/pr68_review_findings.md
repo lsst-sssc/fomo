@@ -5,7 +5,7 @@ Hand-off for a fresh session. These are the findings of a `/code-review max` run
 midpoint for non-sidereal targets"), branch `feature/visibility-windows` at `b937bd34`, compared
 with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 
-**Status: findings 1 to 8, 10, 11, 12 and 15 are fixed; 9, 13 and 14 are not.** Nothing was changed in the repo
+**Status: findings 1 to 12 and 15 are fixed; 13 is partly fixed and 14 is not.** Nothing was changed in the repo
 by the review itself. Line numbers refer to `b937bd34` and will drift as fixes land; tick items off
 here as they are done.
 
@@ -226,7 +226,23 @@ sampling interval, not the "few seconds" / "about 20 s" the docstring and docs c
 
 ### 9. Database writes while rendering a GET — `solsys_code/templatetags/visibility_extras.py:38`
 
-- [ ] Not fixed
+- [x] Fixed by seeding (Tim's choice). The rows are now made once by a management command and the
+  panel only reads them.
+  - `python manage.py seed_lco_observatories` queries the MPC Observatory Codes API for the six
+    codes in `LCO_SITES` through `MPCObscodeFetcher`. A row that already exists is updated in place
+    (`to_observatory` takes an optional existing `Observatory`), which corrects the invented rows
+    on any database where Plan had been pressed. A site that fails (no MPC data, a network error,
+    or its MPC name already used under another code) is reported, the others are still done, and
+    the command exits with an error.
+  - `lco_observatories` no longer writes or asks the LCO facility for its site list, so removing
+    LCO from `TOM_FACILITY_CLASSES` no longer breaks the page. If a selected site has no row, or a
+    row without a position, the panel names the site and the command in place of the plots.
+  - Run against the live MPC API on Tim's dev database on 2026-12-09: all six rows were updated in
+    place (five invented ones and a genuine Z31 row) and the table stayed at 19 rows. The tests
+    mock the query. A deployed database needs the same one-off run.
+  - `docs/installation.rst`, `docs/deploy/gunicorn_systemd.rst`, `docs/visibility.rst` and
+    `CLAUDE.md` name the new setup step. Tests make the rows from the bundled `ObsCodes.json.gz`
+    (`solsys_code/tests/lco_observatories.py`).
 
 `lco_observatories` runs `get_or_create` while rendering a GET. The first Plan request by anyone
 (anonymous visitors included, for `OPEN` targets) inserts `Observatory` rows under real MPC codes
@@ -328,7 +344,10 @@ empty although the trace is `visible=True` and a cadence window is reported unde
 
 ### 13. Defects carried into the public `compute_ephemeris` — `solsys_code/ephem_utils.py:632`
 
-- [ ] Not fixed
+- [ ] Partly fixed. The first item below is done: `compute_ephemeris` uses the defaults (H = 22.0,
+  G = 0.15) only when the value is `None`, so H = 0.0 and G = 0.0 are used as given. Tim notes that
+  it was not a major problem in practice: no asteroid has H = 0.0 and one, (1580) Betulia, has
+  G = 0.0. The other three items are not fixed.
 
 These pre-date the PR but are now part of a public function.
 

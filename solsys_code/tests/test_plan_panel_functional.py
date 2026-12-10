@@ -10,6 +10,7 @@ from django.test import tag
 from django.urls import reverse
 from tom_targets.models import Target
 
+from solsys_code.tests.lco_observatories import create_lco_observatories
 from solsys_code.tests.playwright_case import PlaywrightTestCase
 
 
@@ -35,6 +36,7 @@ class TestNonsiderealPlanPanel(PlaywrightTestCase):
             abs_mag=14.89,
             slope=0.15,
         )
+        create_lco_observatories()
         User.objects.create_user(username='planner', password='pw')
         self.path = reverse('targets:detail', kwargs={'pk': self.target.pk})
         self.url = f'{self.live_server_url}{self.path}'

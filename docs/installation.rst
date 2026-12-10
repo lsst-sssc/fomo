@@ -95,6 +95,17 @@ The second command creates an admin user for FOMO; this can be anything for loca
 
    User <foo> is not logged in. Cannot re-encrypt sensitive data. Clearing all encrypted fields instead.
 
+A third command adds the observatory entries for the six LCO sites, which the Plan panel of
+non-sidereal targets needs (see :doc:`visibility`):
+
+.. code-block:: console
+
+   >> python3 manage.py seed_lco_observatories
+
+It queries the Minor Planet Center's Observatory Codes API, so it needs a network connection. It is
+safe to run again: entries that already exist are updated from the MPC. If the MPC cannot be reached for
+a site, the command says which and exits with an error; run it again later.
+
 Starting up the webserver
 --------------------------------
 

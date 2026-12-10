@@ -10,7 +10,6 @@ from plotly import graph_objs as go
 from plotly import offline
 from plotly.colors import qualitative
 from spiceypy.utils.exceptions import SpiceyError
-from tom_observations.facility import get_service_class
 
 from solsys_code.ephem_utils import get_nonsidereal_visibility
 from solsys_code.forms import DEFAULT_MAX_AIRMASS, NonSiderealVisibilityForm
@@ -42,30 +41,21 @@ ORBITAL_ELEMENTS = (
 
 def lco_observatories(sitecodes):
     """
-    Maps LCO site codes to ``Observatory`` rows keyed by upper-case site code, creating any that are missing
-    from the LCO facility's site list.
+    Maps LCO site codes to the ``Observatory`` rows of their MPC codes, keyed by upper-case site code.
+
+    Nothing is created here: a site whose row is missing, or has no position, is left out. The rows are made
+    by the ``seed_lco_observatories`` management command.
 
     :param sitecodes: LCO site codes, e.g. ``['lsc', 'cpt', 'coj']`` (keys of ``LCO_SITES``)
     :type sitecodes: list[str]
     :rtype: dict[str, Observatory]
     """
-    lco_sites = get_service_class('LCO')().get_observing_sites()
-    by_sitecode = {details['sitecode']: details for details in lco_sites.values()}
-    observatories = {}
-    for sitecode in sitecodes:
-        name, obscode = LCO_SITES[sitecode]
-        details = by_sitecode[sitecode]
-        observatory, _ = Observatory.objects.get_or_create(
-            obscode=obscode,
-            defaults={
-                'name': f'{name}-LCO',
-                'lat': details['latitude'],
-                'lon': details['longitude'],
-                'altitude': details['elevation'],
-            },
-        )
-        observatories[sitecode.upper()] = observatory
-    return observatories
+    obscodes = {sitecode: LCO_SITES[sitecode][1] for sitecode in sitecodes}
+    rows = Observatory.objects.filter(
+        obscode__in=obscodes.values(), lat__isnull=False, lon__isnull=False, altitude__isnull=False
+    )
+    by_obscode = {observatory.obscode: observatory for observatory in rows}
+    return {sitecode.upper(): by_obscode[obscode] for sitecode, obscode in obscodes.items() if obscode in by_obscode}
 
 
 def airmass_figure(visibility, width=600, height=400):
@@ -217,12 +207,22 @@ def nonsidereal_target_plan(context, interval=15, width=600, height=400):
         result['message'] = f'This target cannot be planned because it has no {", ".join(missing)}.'
         return result
 
+    sites = form.cleaned_data['sites']
+    observatories = lco_observatories(sites)
+    missing = [f'{site.upper()} ({LCO_SITES[site][1]})' for site in sites if site.upper() not in observatories]
+    if missing:
+        result['message'] = (
+            f'There is no observatory entry with a position for {", ".join(missing)}. An administrator can add '
+            'the LCO sites with: python manage.py seed_lco_observatories'
+        )
+        return result
+
     start_time = form.cleaned_data['start_time']
     end_time = form.cleaned_data['end_time']
     try:
         visibility = get_nonsidereal_visibility(
             target,
-            lco_observatories(form.cleaned_data['sites']),
+            observatories,
             start_time,
             end_time,
             sampling_interval(start_time, end_time, interval),

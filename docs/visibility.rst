@@ -113,8 +113,12 @@ Notes and limitations
   a second for one or two nights and around two seconds for a week over all six
   sites.
 - The panel needs an :class:`~solsys_code.solsys_code_observatory.models.Observatory`
-  row for each site (MPC codes W85, K91, Q63, Z31, V38 and T04). Missing rows
-  are created automatically from the LCO facility's site list.
+  row for each selected site (MPC codes W85, K91, Q63, Z31, V38 and T04). They
+  are made once, from the MPC Observatory Codes API, with
+  ``python manage.py seed_lco_observatories`` (see :doc:`installation`). The
+  panel itself never creates them: if a selected site has no row, or its row
+  has no position, the panel names the site and the command in place of the
+  plots.
 - Positions are topocentric and airless; magnitude is not considered.
 - The panel shows a message in place of the plots when the target lacks an
   orbital element the calculation needs (for example the perihelion distance
@@ -124,7 +128,8 @@ Notes and limitations
 Using it from code
 ------------------
 
-The pieces are available separately for scripts and notebooks:
+The pieces are available separately for scripts and notebooks (the example
+needs the observatory rows that ``seed_lco_observatories`` makes):
 
 .. code-block:: python
 

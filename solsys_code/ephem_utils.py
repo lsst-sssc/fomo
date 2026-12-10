@@ -653,8 +653,9 @@ def compute_ephemeris(target, observatory, times):
     output.seek(0)
     predictions = pd.read_csv(output, dtype=column_types)
     # Add magnitude column
-    H = target.abs_mag or 22.0
-    G = target.slope or 0.15
+    # Zero is a real value for both (G = 0.0 for (1580) Betulia), so only a missing one gets the default
+    H = target.abs_mag if target.abs_mag is not None else 22.0
+    G = target.slope if target.slope is not None else 0.15
     comet = target.scheme == 'MPC_COMET'
     predictions = add_magnitude(predictions, H, G, comet)
     # Add sky motion rate column

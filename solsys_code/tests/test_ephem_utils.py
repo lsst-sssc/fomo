@@ -501,6 +501,56 @@ class TestComputeEphemerisFromThreads(SimpleTestCase):
                 assert_array_equal(predictions[column], expected[column])
 
 
+class TestComputeEphemerisMagnitude(SimpleTestCase):
+    def setUp(self):
+        self.cpt = Observatory(
+            obscode='K93', name='Sutherland-LCO Dome C', lat=-32.380667412, lon=20.81011, altitude=1808.33
+        )
+        self.times = Time(datetime(2025, 5, 10)) + np.arange(2) * 12 * u.h
+
+    def ephemeris(self, abs_mag, slope):
+        target = Target(
+            name='33933',
+            type='NON_SIDEREAL',
+            scheme='MPC_MINOR_PLANET',
+            epoch_of_elements=61000.0,
+            mean_anomaly=342.8987983972185,
+            arg_of_perihelion=197.2440098291647,
+            eccentricity=0.21317079351206,
+            lng_asc_node=55.4085914553028,
+            inclination=1.0791909799414,
+            semimajor_axis=2.186745866749343,
+            epoch_of_perihelion=59874.98228566302,
+            perihdist=1.72059551512517,
+            abs_mag=abs_mag,
+            slope=slope,
+        )
+        return compute_ephemeris(target, self.cpt, self.times)
+
+    def test_zero_slope_is_used(self):
+        # G = 0.0 is a real value, e.g. for (1580) Betulia, and must not be replaced by the default of 0.15
+        predictions = self.ephemeris(14.89, 0.0)
+        geometry = pd.DataFrame(
+            {column: predictions[column].to_numpy() for column in ('Range_LTC_au', 'Helio_LTC_au', 'phase_deg')}
+        )
+
+        assert_almost_equal(predictions['APmag'].to_numpy(), add_magnitude(geometry, 14.89, 0.0)['APmag'].to_numpy(), 6)
+        default_slope = self.ephemeris(14.89, 0.15)['APmag'].to_numpy()
+        self.assertTrue(np.all(predictions['APmag'].to_numpy() - default_slope > 0.01))
+
+    def test_zero_abs_mag_is_used(self):
+        zero = self.ephemeris(0.0, 0.15)['APmag'].to_numpy()
+        reference = self.ephemeris(14.89, 0.15)['APmag'].to_numpy()
+
+        assert_almost_equal(zero, reference - 14.89, 6)
+
+    def test_missing_abs_mag_and_slope_use_the_defaults(self):
+        missing = self.ephemeris(None, None)['APmag'].to_numpy()
+        defaults = self.ephemeris(22.0, 0.15)['APmag'].to_numpy()
+
+        assert_almost_equal(missing, defaults, 6)
+
+
 class TestCloseApproach2025FA22(TestCase):
     """
     2025 FA22 passed 0.0056 au from the Earth on 2025-09-18 07:43 TDB, arriving from the daytime sky

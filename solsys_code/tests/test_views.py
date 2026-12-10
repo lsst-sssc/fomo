@@ -22,6 +22,7 @@ from solsys_code.templatetags.visibility_extras import (
     sampling_interval,
     window_summary,
 )
+from solsys_code.tests.lco_observatories import create_lco_observatories
 from solsys_code.views import JPLSBDBQuery, split_number_unit_regex
 from solsys_code.visibility import CadenceWindow, cadence_window
 
@@ -181,6 +182,7 @@ class TestNonsiderealTargetPlan(TestCase):
             abs_mag=14.89,
             slope=0.15,
         )
+        create_lco_observatories()
         self.url = reverse('targets:detail', kwargs={'pk': self.target.pk})
         self.client = Client()
         self.client.force_login(User.objects.create_user(username='planner', password='pw'))
@@ -210,11 +212,49 @@ class TestNonsiderealTargetPlan(TestCase):
         self.assertIn('id="nonsidereal-airmass"', content)
         self.assertIn('id="cadence-window"', content)
         self.assertIn('midpoint', content)
-        # Observatory rows for the default LCO sites are created on demand
-        self.assertEqual(
-            set(Observatory.objects.filter(obscode__in=['W85', 'K91', 'Q63']).values_list('obscode', flat=True)),
-            {'W85', 'K91', 'Q63'},
+
+    def test_plan_reads_the_observatories_and_writes_none(self):
+        before = list(Observatory.objects.order_by('pk').values())
+
+        response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3')
+
+        self.assertIn('id="cadence-window"', response.content.decode())
+        self.assertEqual(list(Observatory.objects.order_by('pk').values()), before)
+
+    def test_missing_observatories_show_message_and_are_not_created(self):
+        Observatory.objects.all().delete()
+
+        response = self.client.get(
+            self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3&sites=lsc&sites=cpt'
         )
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('LSC (W85), CPT (K91)', content)
+        self.assertIn('seed_lco_observatories', content)
+        self.assertNotIn('id="nonsidereal-airmass"', content)
+        self.assertEqual(Observatory.objects.count(), 0)
+
+    def test_only_the_selected_sites_need_an_observatory(self):
+        Observatory.objects.filter(obscode='W85').delete()
+
+        cpt = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3&sites=cpt')
+        lsc = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3&sites=lsc&sites=cpt')
+
+        self.assertIn('id="cadence-window"', cpt.content.decode())
+        self.assertIn('LSC (W85)', lsc.content.decode())
+        self.assertNotIn('CPT (K91)', lsc.content.decode())
+        self.assertNotIn('id="nonsidereal-airmass"', lsc.content.decode())
+
+    def test_observatory_without_a_position_counts_as_missing(self):
+        Observatory.objects.filter(obscode='W85').update(lat=None)
+
+        response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3&sites=lsc')
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('LSC (W85)', content)
+        self.assertIn('seed_lco_observatories', content)
 
     def test_plan_adds_one_copy_of_plotlyjs(self):
         # The bundle is 4.6 MB; the cadence figure uses the copy that the airmass figure above it has loaded
@@ -230,8 +270,10 @@ class TestNonsiderealTargetPlan(TestCase):
         content = response.content.decode()
 
         self.assertIn('id="cadence-window"', content)
-        self.assertTrue(Observatory.objects.filter(obscode='K91').exists())
-        self.assertFalse(Observatory.objects.filter(obscode__in=['W85', 'Q63']).exists())
+        # Only the selected site is plotted
+        self.assertIn('"name":"CPT"', content)
+        self.assertNotIn('"name":"LSC"', content)
+        self.assertNotIn('"name":"COJ"', content)
 
     def test_unknown_site_shows_form_error(self):
         response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&sites=xxx')
