@@ -412,13 +412,14 @@ def add_sky_motion(pandain, motion_units=u.arcsec / u.minute):
     -------
     pandain : Pandas dataframe
         Dataframe of observations modified with calculated apparent
-        rate of motion ("sky_motion") and position angle ("sky_motion_PA_deg")
-        columns added.
+        rate of motion ("sky_motion", plain floats in `motion_units`) and
+        position angle ("sky_motion_PA_deg") columns added.
     """
 
     sky_motion = np.sqrt(pandain['RARateCosDec_deg_day'].values ** 2 + pandain['DecRate_deg_day'].values ** 2)
     sky_motion *= u.deg / u.day
-    pandain['sky_motion'] = sky_motion.to(motion_units)
+    # Plain floats: a Quantity stored in the column breaks to_csv(), copy().iterrows() and tolist()
+    pandain['sky_motion'] = sky_motion.to_value(motion_units)
     # I doubt this is all that's needed to get the right angle in all cases but we'll see...
     sky_PA = atan2(pandain['RARateCosDec_deg_day'], pandain['DecRate_deg_day'])
     pandain['sky_motion_PA_deg'] = np.degrees(sky_PA)

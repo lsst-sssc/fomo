@@ -347,7 +347,11 @@ empty although the trace is `visible=True` and a cadence window is reported unde
 - [ ] Partly fixed. The first item below is done: `compute_ephemeris` uses the defaults (H = 22.0,
   G = 0.15) only when the value is `None`, so H = 0.0 and G = 0.0 are used as given. Tim notes that
   it was not a major problem in practice: no asteroid has H = 0.0 and one, (1580) Betulia, has
-  G = 0.0. The other three items are not fixed.
+  G = 0.0. The second item is done too: `add_sky_motion` stores `sky_motion` as plain floats in the
+  requested units (arcsec/min by default), so `to_csv()`, `copy().iterrows()` and `tolist()` work
+  on the frame `compute_ephemeris` returns. The Ephemeris page is unchanged, since it already read
+  plain floats out of `iterrows()`. The last two items (the `column_types` dtypes and a scalar
+  `Time`) are not fixed.
 
 These pre-date the PR but are now part of a public function.
 

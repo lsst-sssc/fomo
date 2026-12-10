@@ -3,6 +3,7 @@ import time
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -189,6 +190,24 @@ class TestAddSkyMotion(SimpleTestCase):
         self.assertIn('sky_motion_PA_deg', obs_df.columns)
         assert_almost_equal(expected_rate, obs_df['sky_motion'], 5)
         assert_almost_equal(expected_pa, obs_df['sky_motion_PA_deg'], 6)
+
+    def test_sky_motion_is_a_column_of_plain_floats(self):
+        # An astropy Quantity stored in the column breaks ordinary DataFrame operations
+        obs_df = pd.DataFrame(
+            {
+                'RARateCosDec_deg_day': (([69.70892, 74.46485] * self.jpl).to(self.sorcha)).value,
+                'DecRate_deg_day': (([-26.6820, -29.3780] * self.jpl).to(self.sorcha)).value,
+            }
+        )
+
+        obs_df = add_sky_motion(obs_df)
+
+        self.assertNotIsInstance(obs_df['sky_motion'].values, u.Quantity)
+        assert_almost_equal(obs_df['sky_motion'].tolist(), [1.2440149, 1.3341748], 6)
+        rows = [row for _, row in obs_df.copy().iterrows()]
+        self.assertAlmostEqual(rows[1]['sky_motion'], 1.3341748, places=6)
+        round_trip = pd.read_csv(StringIO(obs_df.to_csv(index=False)))
+        assert_almost_equal(round_trip['sky_motion'], [1.2440149, 1.3341748], 6)
 
 
 class TestBuildAPCOContext(TestCase):
@@ -711,6 +730,18 @@ class TestDistantObject2026ED138(TestCase):
         dec_rate_of_date = ra_rate * np.sin(rotation) + dec_rate * np.cos(rotation)
         self.assertLess(np.abs(ra_rate_of_date - self.horizons['ra_rate_arcsec_hr']).max(), 0.002)
         self.assertLess(np.abs(dec_rate_of_date - self.horizons['dec_rate_arcsec_hr']).max(), 0.002)
+
+    def test_ephemeris_can_be_copied_and_written_to_csv(self):
+        predictions = compute_ephemeris(self.target, self.soar, self.times)
+
+        round_trip = pd.read_csv(StringIO(predictions.to_csv(index=False)))
+        rows = [row for _, row in predictions.copy().iterrows()]
+
+        self.assertEqual(len(rows), len(self.times))
+        assert_almost_equal(round_trip['sky_motion'], predictions['sky_motion'].tolist(), 9)
+        # arcsec/min, from the rates in deg/day
+        expected = np.hypot(predictions['RARateCosDec_deg_day'], predictions['DecRate_deg_day']) * 3600.0 / 1440.0
+        assert_almost_equal(predictions['sky_motion'].tolist(), expected, 9)
 
     def test_visibility_windows_from_soar(self):
         # Expected edges are interpolated from Horizons 1-minute airless elevations of the target and the
