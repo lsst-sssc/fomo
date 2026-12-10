@@ -5,7 +5,7 @@ Hand-off for a fresh session. These are the findings of a `/code-review max` run
 midpoint for non-sidereal targets"), branch `feature/visibility-windows` at `b937bd34`, compared
 with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 
-**Status: findings 1 to 12 and 15 are fixed; 13 is partly fixed and 14 is not.** Nothing was changed in the repo
+**Status: findings 1 to 12, 14 and 15 are fixed; 13 is partly fixed.** Nothing was changed in the repo
 by the review itself. Line numbers refer to `b937bd34` and will drift as fixes land; tick items off
 here as they are done.
 
@@ -362,7 +362,15 @@ These pre-date the PR but are now part of a public function.
 
 ### 14. Template override can drift from upstream — `src/templates/tom_targets/target_detail.html:1`
 
-- [ ] Not fixed
+- [x] Fixed by keeping the copy and testing it (Tim's choice).
+  `solsys_code/tests/test_template_overrides.py` compares the copy with the installed tomtoolkit
+  template and fails if they differ in anything but the copy's leading comment, the
+  `load visibility_extras` line and the two Plan-tab lines. A second test changes one upstream line
+  and checks that the comparison notices. The upstream template is the same in tomtoolkit 3.1.1 and
+  3.2.0 (the version installed here), so the test passes on both. It will fail in CI as soon as a
+  tomtoolkit release changes that template, which is the intended warning. The project's two other
+  overrides of TOM templates (`tom_common/index.html` and
+  `tom_targets/partials/module_buttons.html`) pre-date this PR and are not covered.
 
 A 156-line verbatim copy of tomtoolkit 3.1.1's `target_detail.html` is added to change three lines,
 while `pyproject.toml` allows any `tomtoolkit>=3.1.0` and nothing detects drift.
