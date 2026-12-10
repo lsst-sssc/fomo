@@ -1,7 +1,7 @@
 import functools
 import logging
 import threading
-from collections import defaultdict, namedtuple
+from collections import namedtuple
 from csv import writer
 from datetime import UTC, timedelta
 from io import StringIO
@@ -573,7 +573,10 @@ def compute_ephemeris(target, observatory, times):
         'Obs_Alt_deg',
         'Obs_HA_deg',
     )
-    column_types = defaultdict(ObjID=str, FieldID=str).setdefault(float)  # type: ignore
+    # Every column is a float except the two text ones. Left to infer the types, pandas reads a name such as
+    # "00001" (a packed MPC designation) back as the integer 1, and gives an empty table untyped columns.
+    # Each column is listed because pandas does not apply a defaultdict's default to an empty table.
+    column_types = dict.fromkeys(column_names, float) | {'ObjID': str, 'epoch_UTC': str}
     in_memory_csv.writerow(column_names)
 
     # Make equivalent `pointings_df`

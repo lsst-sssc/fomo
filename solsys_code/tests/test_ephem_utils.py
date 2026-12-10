@@ -751,6 +751,30 @@ class TestDistantObject2026ED138(TestCase):
         self.assertEqual(len(scalar), 1)
         pd.testing.assert_frame_equal(scalar, one_element)
 
+    def test_object_name_is_kept_as_text(self):
+        # Packed MPC designations of numbered objects are zero-padded, e.g. 00001 for (1) Ceres in MPCORB.dat
+        for name in ('00001', '33933', '2026 ED138'):
+            with self.subTest(name=name):
+                self.target.name = name
+
+                predictions = compute_ephemeris(self.target, self.soar, self.times[:2])
+
+                self.assertEqual(predictions['ObjID'].tolist(), [name, name])
+
+    def test_columns_other_than_the_name_and_epoch_are_floats(self):
+        predictions = compute_ephemeris(self.target, self.soar, self.times[:2])
+
+        others = predictions.drop(columns=['ObjID', 'epoch_UTC'])
+        self.assertEqual({str(dtype) for dtype in others.dtypes}, {'float64'})
+        self.assertIsInstance(predictions['epoch_UTC'].iloc[0], str)
+
+    def test_no_times_gives_no_rows(self):
+        predictions = compute_ephemeris(self.target, self.soar, self.times[:0])
+
+        self.assertEqual(len(predictions), 0)
+        self.assertIn('sky_motion', predictions.columns)
+        self.assertIn('APmag', predictions.columns)
+
     def test_visibility_windows_from_soar(self):
         # Expected edges are interpolated from Horizons 1-minute airless elevations of the target and the
         # Sun from I33 on the night of 2026-06-20: where the target crosses 30 deg (airmass 2), and where

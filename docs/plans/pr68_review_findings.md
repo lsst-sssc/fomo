@@ -5,7 +5,7 @@ Hand-off for a fresh session. These are the findings of a `/code-review max` run
 midpoint for non-sidereal targets"), branch `feature/visibility-windows` at `b937bd34`, compared
 with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 
-**Status: findings 1 to 12, 14 and 15 are fixed; 13 is partly fixed.** Nothing was changed in the repo
+**Status: all 15 findings are fixed; the smaller items listed after them are not.** Nothing was changed in the repo
 by the review itself. Line numbers refer to `b937bd34` and will drift as fixes land; tick items off
 here as they are done.
 
@@ -344,7 +344,7 @@ empty although the trace is `visible=True` and a cadence window is reported unde
 
 ### 13. Defects carried into the public `compute_ephemeris` — `solsys_code/ephem_utils.py:632`
 
-- [ ] Partly fixed. The first item below is done: `compute_ephemeris` uses the defaults (H = 22.0,
+- [x] Fixed, one item at a time. The first item below is done: `compute_ephemeris` uses the defaults (H = 22.0,
   G = 0.15) only when the value is `None`, so H = 0.0 and G = 0.0 are used as given. Tim notes that
   it was not a major problem in practice: no asteroid has H = 0.0 and one, (1580) Betulia, has
   G = 0.0. The second item is done too: `add_sky_motion` stores `sky_motion` as plain floats in the
@@ -352,9 +352,15 @@ empty although the trace is `visible=True` and a cadence window is reported unde
   on the frame `compute_ephemeris` returns. The Ephemeris page is unchanged, since it already read
   plain floats out of `iterrows()`. The fourth item is done: a scalar `Time` gives a one-row
   ephemeris, identical to the one for a one-element array (it used to produce no rows, on which
-  `add_sky_motion` then raised). An empty `Time` array still raises the same `IndexError`: the
-  empty frame comes back from the CSV round trip with object columns, which is the third item.
-  That third item (the `column_types` dtypes) is the only one not fixed.
+  `add_sky_motion` then raised). The third item is done: `column_types` now names a type for every column (`str` for `ObjID` and
+  `epoch_UTC`, `float` for the rest), so the object's name comes back as text. This matters beyond
+  "33933": packed MPC designations are zero-padded ("00001" for Ceres in MPCORB.dat) and came back
+  as the integer 1. An empty `Time` array now gives an empty, typed frame. A `defaultdict` with a
+  float default was not enough for that, because pandas 3.1.1 ignores the default for a table with
+  no rows. For three target names at a site and at the geocentre, the only change in the output is
+  the `ObjID` type; every number and epoch is identical. The line was copied from sorcha
+  (`simulation_driver.py:160`, still the same on its `main` and in 1.2.1), which hides the effect by
+  casting `ObjID` to a string straight afterwards; no upstream issue was found.
 
 These pre-date the PR but are now part of a public function.
 
