@@ -511,7 +511,7 @@ def compute_ephemeris(target, observatory, times):
     :type target: tom_targets.models.Target
     :param observatory: Observatory to compute the ephemeris for
     :type observatory: solsys_code.solsys_code_observatory.models.Observatory
-    :param times: Times at which to evaluate the ephemeris
+    :param times: Times at which to evaluate the ephemeris; a scalar ``Time`` gives a single row
     :type times: astropy.time.Time
     :return: One row per time. Columns include ``epoch_UTC``, ``RA_deg``, ``Dec_deg``, ``Obs_Az_deg``,
         ``Obs_Alt_deg``, ``Obs_HA_deg``, ``APmag``, ``sky_motion``, ``sky_motion_PA_deg``, ``Helio_LTC_au``,
@@ -531,6 +531,9 @@ def compute_ephemeris(target, observatory, times):
     obscode = observatory.obscode
     geocentric = obscode == '500'
     times = times.utc
+    if times.isscalar:
+        # A scalar assigned to a column of the empty pointings frame below would give no rows at all
+        times = times.reshape(1)
 
     data = convert_target_to_layup(target)
 

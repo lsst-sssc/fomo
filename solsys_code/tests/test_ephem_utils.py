@@ -743,6 +743,14 @@ class TestDistantObject2026ED138(TestCase):
         expected = np.hypot(predictions['RARateCosDec_deg_day'], predictions['DecRate_deg_day']) * 3600.0 / 1440.0
         assert_almost_equal(predictions['sky_motion'].tolist(), expected, 9)
 
+    def test_scalar_time_gives_one_row(self):
+        scalar = compute_ephemeris(self.target, self.soar, self.times[0])
+        one_element = compute_ephemeris(self.target, self.soar, self.times[:1])
+
+        self.assertTrue(self.times[0].isscalar)
+        self.assertEqual(len(scalar), 1)
+        pd.testing.assert_frame_equal(scalar, one_element)
+
     def test_visibility_windows_from_soar(self):
         # Expected edges are interpolated from Horizons 1-minute airless elevations of the target and the
         # Sun from I33 on the night of 2026-06-20: where the target crosses 30 deg (airmass 2), and where

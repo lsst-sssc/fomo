@@ -350,8 +350,11 @@ empty although the trace is `visible=True` and a cadence window is reported unde
   G = 0.0. The second item is done too: `add_sky_motion` stores `sky_motion` as plain floats in the
   requested units (arcsec/min by default), so `to_csv()`, `copy().iterrows()` and `tolist()` work
   on the frame `compute_ephemeris` returns. The Ephemeris page is unchanged, since it already read
-  plain floats out of `iterrows()`. The last two items (the `column_types` dtypes and a scalar
-  `Time`) are not fixed.
+  plain floats out of `iterrows()`. The fourth item is done: a scalar `Time` gives a one-row
+  ephemeris, identical to the one for a one-element array (it used to produce no rows, on which
+  `add_sky_motion` then raised). An empty `Time` array still raises the same `IndexError`: the
+  empty frame comes back from the CSV round trip with object columns, which is the third item.
+  That third item (the `column_types` dtypes) is the only one not fixed.
 
 These pre-date the PR but are now part of a public function.
 
