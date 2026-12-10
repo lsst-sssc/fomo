@@ -2,7 +2,7 @@ import threading
 import time
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -355,8 +355,8 @@ class TestGetNonsiderealVisibility(TestCase):
         self.assertEqual(len(times), 25)
         self.assertEqual(len(airmasses), 25)
         self.assertEqual(len(margins), 25)
-        # A sample is observable exactly where its margin is positive
-        self.assertEqual([airmass is not None for airmass in airmasses], [margin > 0 for margin in margins])
+        # A sample is observable exactly where its clearances from both limits are positive
+        self.assertEqual([airmass is not None for airmass in airmasses], [min(margin) > 0 for margin in margins])
         self.assertEqual(times[0], self.start)
         self.assertEqual(times[-1], self.end)
 
@@ -384,6 +384,53 @@ class TestGetNonsiderealVisibility(TestCase):
     def test_end_before_start_raises(self):
         with self.assertRaises(ValueError):
             get_nonsidereal_visibility(self.target, {'CPT': self.cpt}, self.end, self.start, 60)
+
+    def test_part_day_range_includes_the_end_sample(self):
+        for start, end, n_samples in [
+            (datetime(2025, 5, 10, 12), datetime(2025, 5, 11, 2), 57),
+            (datetime(2025, 5, 10, 18), datetime(2025, 5, 10, 19), 5),
+        ]:
+            with self.subTest(start=start, end=end):
+                times, airmasses, margins = get_nonsidereal_visibility(self.target, {'CPT': self.cpt}, start, end, 15)[
+                    'CPT'
+                ]
+                self.assertEqual(len(times), n_samples)
+                self.assertEqual(len(airmasses), n_samples)
+                self.assertEqual(len(margins), n_samples)
+                self.assertEqual(times[-1], end)
+
+    def test_end_not_on_the_sample_grid(self):
+        times, _, _ = get_nonsidereal_visibility(
+            self.target, {'CPT': self.cpt}, datetime(2025, 5, 10, 18), datetime(2025, 5, 10, 18, 50), 15
+        )['CPT']
+
+        self.assertEqual(len(times), 4)
+        self.assertEqual(times[-1], datetime(2025, 5, 10, 18, 45))
+
+    def test_range_across_a_leap_second(self):
+        # A leap second was inserted at the end of 2016-12-31
+        times, airmasses, _ = get_nonsidereal_visibility(
+            self.target, {'CPT': self.cpt}, datetime(2016, 12, 31), datetime(2017, 1, 1), 60
+        )['CPT']
+
+        self.assertEqual(len(times), 25)
+        self.assertEqual(len(airmasses), 25)
+        self.assertEqual(times[-2], datetime(2016, 12, 31, 23))
+        self.assertEqual(times[-1], datetime(2017, 1, 1))
+
+    def test_aware_datetimes_give_naive_utc_times(self):
+        two_hours_east = timezone(timedelta(hours=2))
+        times, _, _ = get_nonsidereal_visibility(
+            self.target,
+            {'CPT': self.cpt},
+            datetime(2025, 5, 10, 2, tzinfo=two_hours_east),
+            datetime(2025, 5, 11, 2, tzinfo=two_hours_east),
+            60,
+        )['CPT']
+
+        self.assertEqual(len(times), 25)
+        self.assertEqual(times[0], self.start)
+        self.assertEqual(times[-1], self.end)
 
 
 class TestComputeEphemerisFromThreads(SimpleTestCase):

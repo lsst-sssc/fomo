@@ -18,8 +18,9 @@ Fill in the form and press **Plan**:
 
 Start Time, End Time
    UTC dates (times are taken as 00:00 UTC). One or two nights is the usual
-   choice; longer ranges work but are sampled more coarsely (see below). The
-   same date in both boxes means that one UTC day.
+   choice. The range can be up to 7 days; ranges over three and a half days are
+   sampled more coarsely (see below). The same date in both boxes means that
+   one UTC day.
 
 Maximum Airmass
    Samples above this airmass are treated as not observable. Defaults to 2.5,
@@ -67,8 +68,12 @@ starting) are listed but do not break it.
 
 The bar chart underneath shows the same information graphically: one row per
 site with a bar for each visibility window, an **All sites** row with the merged
-coverage inside the cadence window, and a dashed line at the midpoint. Hover
-over a bar for its exact start and end times.
+coverage inside the cadence window, and a dashed line at the midpoint. The
+cadence window recurs every 24 hours, so the **All sites** row and the midpoint
+line are drawn in each day of the range, cut off at its first and last sample;
+only the first midpoint line is labelled. A site whose night runs across 00:00
+UTC therefore shows two part-nights in a one-day plan, each with the **All
+sites** row under it. Hover over a bar for its exact start and end times.
 
 Using the result for an LCO cadence request
 -------------------------------------------
@@ -91,12 +96,17 @@ selected site can see the target.
 Notes and limitations
 ---------------------
 
-- The sampling interval is 15 minutes for ranges up to about three days and is
-  coarsened for longer ranges so that no more than 300 samples per site are
-  computed (35 minutes for a week, about 2.5 hours for a month). Window edges
+- The sampling interval is 15 minutes for ranges up to three and a half days
+  and is coarsened for longer ranges so that no more than 337 samples per site
+  are computed, reaching 30 minutes for a week. Ranges longer than 7 days are
+  rejected: the interval would approach the length of a night's window, and
+  samples from different nights would then join into windows that do not
+  exist. Window edges
   are interpolated between the last observable sample and the first
-  unobservable one, which places them to within a few seconds at 15 minutes and
-  about 20 seconds at 35 minutes. Windows shorter than the interval can still
+  unobservable one, separately for the airmass limit and for twilight. That
+  places most edges to within a few seconds; the worst cases measured were 15
+  seconds at 15 minutes and 51 seconds at 30 minutes. Windows
+  shorter than the interval can still
   be missed altogether, so use a shorter range for objects that are only
   briefly observable.
 - Each sample is a full light-time-corrected integration, so a plan takes about
@@ -132,8 +142,9 @@ The pieces are available separately for scripts and notebooks:
 
 ``get_nonsidereal_visibility`` returns ``{site: (times, airmasses, margins)}``:
 the first two elements are in the same shape as
-``tom_observations.utils.get_sidereal_visibility`` and ``margins`` is how far, in
-degrees, each sample is inside or outside its tightest limit, which
+``tom_observations.utils.get_sidereal_visibility`` and ``margins`` holds, for each
+sample, how far in degrees the target is inside or outside the airmass limit and
+the Sun inside or outside the twilight limit, which
 ``visibility_windows`` uses to interpolate the window edges (it also accepts the
 two-element form and then falls back to the midpoint between samples).
 ``visibility_windows`` and ``cadence_window`` (in ``solsys_code.visibility``) are pure functions with no

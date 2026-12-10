@@ -5,7 +5,7 @@ Hand-off for a fresh session. These are the findings of a `/code-review max` run
 midpoint for non-sidereal targets"), branch `feature/visibility-windows` at `b937bd34`, compared
 with `origin/main` at `fc9ced0b`. The review ran on 2026-11-12.
 
-**Status: findings 1, 2, 4, 5, 6 and 7 are fixed; the rest are not.** Nothing was changed in the repo
+**Status: findings 1 to 8, 10, 11, 12 and 15 are fixed; 9, 13 and 14 are not.** Nothing was changed in the repo
 by the review itself. Line numbers refer to `b937bd34` and will drift as fixes land; tick items off
 here as they are done.
 
@@ -87,7 +87,14 @@ it out and raises `ValueError`.
 
 ### 3. Long ranges invent windows — `solsys_code/templatetags/visibility_extras.py:126`
 
-- [ ] Not fixed
+- [x] Fixed with a cap (Tim's choice): the form rejects a date range longer than 7 days
+  (`MAX_PLAN_RANGE` in `forms.py`), and the step never exceeds 30 minutes. For 7 days at 30 minutes
+  the sample limit went from 300 to 337 per site (`MAX_SAMPLES_PER_SITE`); six sites over 7 days
+  took 0.55 s against 0.47 s at the old 35 minutes. Seven days is about LCO's scheduling horizon;
+  longer-term visibility belongs to `feature/season-observability`. `sampling_interval` now counts
+  the sample at both ends of the range, so it keeps to the limit exactly (it used to give one more,
+  the "301 samples" item below). Direct callers of `get_nonsidereal_visibility` still choose their
+  own step.
 
 `sampling_interval` coarsens the step without limit and nothing caps the date range. For
 multi-month ranges the step exceeds the nightly window (then a whole day), and `visibility_windows`
@@ -179,7 +186,26 @@ value; the inherited `DecimalField` has no `min_value`.
 
 ### 8. Edge interpolation is wrong when the binding limit changes — `solsys_code/visibility.py:105`
 
-- [ ] Not fixed
+- [x] Fixed. `observability_margins` now returns a `(target clearance, Sun clearance)` pair per sample
+  and `visibility_windows` interpolates each one separately, taking the crossing nearest the valid
+  sample. The pure case below is now exact, and the LSC 1.85 / 35-minute starts are within 4 s (the
+  worst was 1746 s late). The accuracy claims in the docstring and `docs/visibility.rst` were
+  corrected from a wider measurement: (33933) from LSC, CPT and COJ, seven nights from 2025-05-10,
+  nine airmass limits from 1.3 to none, each edge compared with 1-minute sampling.
+
+  | Step | Method | Median | 95% | Worst | Over 60 s |
+  |---|---|---|---|---|---|
+  | 15 min | before | 0.7 s | 79 s | 278 s | 5.6% |
+  | 15 min | now | 0.6 s | 11 s | 15 s | 0% |
+  | 30 min | before | 5.4 s | 215 s | 1198 s | 11.9% |
+  | 30 min | now | 2.7 s | 38 s | 51 s | 0% |
+  | 35 min | before | 7.4 s | 529 s | 1746 s | 13.1% |
+  | 35 min | now | 3.6 s | 45 s | 72 s | 1.2% |
+
+  The Plan panel's coarsest step is now 30 minutes (finding 3), so the 35-minute rows only matter to
+  direct callers. What is left comes from interpolating each altitude linearly. Windows shorter than the step are
+  still missed altogether (at 15 minutes, 2 of CPT's 6 windows at limit 1.8), which the docs
+  already say.
 
 Window edges are found by linearly interpolating `min(target clearance, Sun clearance)` between two
 samples. That is wrong whenever the binding limit differs between the two samples: the edge lands
@@ -220,7 +246,36 @@ then block the MPC-sourced record.
 
 ### 10. One-day plans draw "All sites" and the midpoint a day late — `solsys_code/templatetags/visibility_extras.py:85`
 
-- [ ] Not fixed
+- [x] Fixed (Tim's choice, from mock-ups of both drawings). The cadence window recurs every 24
+  hours, so `cadence_figure` now draws its coverage and midpoint line in each day of the sampled
+  range, cut off at the first and last sample (`repeat_cadence_window` in `visibility.py`). Only the
+  first midpoint line is labelled, and the time axis spans the sampled range. `cadence_window` and
+  the summary text are unchanged. Re-running the checks below against it: in the year of
+  fortnightly one-day plans for each of the six sites, and in the one- and two-day cases listed,
+  every real bar has the row under it and nothing is drawn outside the sampled range.
+
+  The defect was re-checked on 2026-12-09, before the fix, for TFN and CPT, whose nights always straddle 00:00 UTC
+  (the review tried only LSC and all six sites). (33933), airmass 2.5, 15-minute step:
+  - One-day plans, one site: whenever the target is up across 00:00 UTC the site has two bars
+    (00:00 to the end of one night, and the start of the next night to 24:00). The "All sites" row
+    is drawn from the evening bar into the next day, past the last sample, and the morning bar has
+    nothing under it. TFN on 2025-01-10: bars 00:00–06:36 and 21:26–24:00, row 10 Jan 21:26 →
+    11 Jan 06:36, midpoint 11 Jan 02:01. CPT the same day: row 10 Jan 21:01 → 11 Jan 02:02.
+  - Over a year of fortnightly one-day plans this happened in 8 of 19 for TFN, 9 of 16 for CPT, 1 of
+    17 for LSC and none for ELP, OGG or COJ. It needs the target to be up at 00:00 UTC, not only the
+    site to be dark, so TFN and CPT are not affected on every date (on 2025-05-10 the target sets
+    before 00:00 UTC at both and the row lines up).
+  - One-day plans, all six sites: worse than described above. On 2025-01-10 the row runs from
+    10 Jan 21:01 to 11 Jan 17:34, so nearly all of it lies in the day after the sampled one. Six of
+    the eight real bars have none of the row under them; only the CPT and TFN evening bars do.
+    2026-08-10 is the same (row 10 Aug 21:03 → 11 Aug 19:21).
+  - Two-day plans: the row sits under one real bar, but which night it lands on varies (from
+    2025-05-10, TFN's first night and CPT's second). Bars of the other night, and part-nights cut
+    off by the ends of the range, have nothing under them.
+  - The window's times of day, length and midpoint are right in every case; only where the row and
+    the midpoint line are drawn is wrong.
+  - Shifting the row by whole days cannot fix a one-day plan that straddles 00:00 UTC: moved a day
+    earlier it starts before the first sample. Hence the repeated row.
 
 For a one-day plan the cadence chart draws the "All sites" row and the dashed midpoint line up to a
 day later than the per-site bars they summarise, beyond the end of the sampled range.
@@ -237,7 +292,8 @@ the same absolute time axis as the raw per-site windows.
 
 ### 11. Sample grid drops the last sample and fails across leap seconds — `solsys_code/ephem_utils.py:671`
 
-- [ ] Not fixed
+- [x] Fixed. The grid is built from datetimes with integer arithmetic. Timezone-aware datetimes are
+  still converted to UTC and the times returned are still naive UTC.
 
 The sample grid is built with astropy `Time` arithmetic.
 `int(((Time(end_time) - start) / (interval * u.min)).decompose()) + 1` truncates a ratio that is
@@ -255,7 +311,10 @@ often a hair under the exact integer and drops the last sample. Stepping in SI s
 
 ### 12. Empty airmass plot on coarse plans — `solsys_code/templatetags/visibility_extras.py:63`
 
-- [ ] Not fixed
+- [x] Fixed with `mode='lines+markers'` and 4-pixel markers, on every plan. Rendered in headless
+  Chromium: the 30-day LSC plan's 18 line paths all have zero length, so nothing was drawn before,
+  and 18 markers are drawn now. The dots on that plot follow a slanted pattern that is an artefact
+  of the 145-minute step, which is finding 3.
 
 `airmass_figure` uses `mode='lines'`, which draws nothing for a valid sample with `None` on both
 sides. Once the step is coarsened every nightly run can be a single sample, so the airmass plot is
@@ -299,7 +358,9 @@ while `pyproject.toml` allows any `tomtoolkit>=3.1.0` and nothing detects drift.
 
 ### 15. Each Plan response inlines two more copies of plotly.js — `solsys_code/templatetags/visibility_extras.py:196`
 
-- [ ] Not fixed
+- [x] Fixed. The cadence figure is rendered with `include_plotlyjs=False`, so a plan adds one bundle
+  to the page, not two (three on the page, not four). The Playwright test still finds the cadence
+  bars. The page size was not measured again.
 
 Both `offline.plot(..., output_type='div')` calls use the default `include_plotlyjs=True`.
 
@@ -338,7 +399,7 @@ Both `offline.plot(..., output_type='div')` calls use the default `include_plotl
   note.
 - **Minor.**
   - `visibility_windows` does not length-check `margins`.
-  - `sampling_interval` can give 301 samples.
+  - `sampling_interval` can give 301 samples. (Fixed with finding 3.)
   - `cadence_figure` hard-codes the `qualitative.Plotly` colours.
   - Unticking every site selects all six.
   - `PlaywrightTestCase.setUpClass` leaks the env var if the browser launch fails.

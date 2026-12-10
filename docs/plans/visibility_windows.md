@@ -112,6 +112,13 @@ To revisit:
   quadratic for the target would reach ~1 s but was judged not worth the dependency. The
   two-element TOM shape is still accepted and falls back to the midpoint. Windows shorter than one
   sampling interval can still be missed entirely.
+  **Corrected 2026-12-09 (PR #68 review finding 8):** interpolating the single tightest-limit margin
+  put the edge next to the valid sample whenever the tighter limit changed between the two samples
+  (up to 29 min late at 35 min for (33933) from LSC at airmass 1.85). The third element is now a
+  `(target clearance, Sun clearance)` pair per sample and each is interpolated separately. Over
+  (33933) from LSC, CPT and COJ for seven nights and nine airmass limits from 1.3 to none, against
+  1-minute sampling: median 0.6 s, 95% within 11 s, worst 15 s at 15 min; median 3.6 s, 95% within
+  45 s, worst 72 s at 35 min. The ≤3.3 s / ≤18 s figures above do not hold over that wider set.
 - **Rapidly moving NEOs** (done): `TestCloseApproach2025FA22` in `test_ephem_utils.py` checks the
   geocentric ephemeris of 2025 FA22 against JPL Horizons through its 0.0056 au approach on
   2025-09-18 (agreement < 0.01", 1e-10 au) and that LCO visibility switches on the night after

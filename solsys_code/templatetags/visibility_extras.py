@@ -15,13 +15,14 @@ from tom_observations.facility import get_service_class
 from solsys_code.ephem_utils import get_nonsidereal_visibility
 from solsys_code.forms import DEFAULT_MAX_AIRMASS, NonSiderealVisibilityForm
 from solsys_code.solsys_code_observatory.models import Observatory
-from solsys_code.visibility import LCO_SITES, cadence_window, visibility_windows
+from solsys_code.visibility import LCO_SITES, cadence_window, repeat_cadence_window, visibility_windows
 
 logger = logging.getLogger(__name__)
 
 register = template.Library()
 
-MAX_SAMPLES_PER_SITE = 300
+# Enough for the longest range the Plan form accepts (7 days) to be sampled every 30 minutes
+MAX_SAMPLES_PER_SITE = 337
 
 # The airmass plot's axis stops at sec z for 15 degrees altitude (3.86): sec z grows without limit towards the
 # horizon and would otherwise squash the useful part of the plot when the airmass limit is high or off
@@ -80,7 +81,9 @@ def airmass_figure(visibility, width=600, height=400):
         go.Scatter(
             x=list(times),
             y=airmasses,
-            mode='lines',
+            # Markers as well, because a line draws nothing for a sample with None on both sides
+            mode='lines+markers',
+            marker={'size': 4},
             name=site,
             visible=True if any(airmass is not None for airmass in airmasses) else 'legendonly',
         )
@@ -98,17 +101,21 @@ def airmass_figure(visibility, width=600, height=400):
     return go.Figure(data=data, layout=layout)
 
 
-def cadence_figure(windows, window, width=600, height=300):
+def cadence_figure(windows, window, start_time, end_time, width=600, height=300):
     """
     Horizontal bars of the visibility windows per site, an "All sites" row of the merged coverage inside
-    the cadence window and a dashed line at its midpoint.
+    the cadence window and a dashed line at its midpoint. The cadence window recurs every 24 hours, so its
+    coverage and midpoint are drawn in each day of the sampled range (see ``repeat_cadence_window``).
 
     :param windows: ``{site: [(start, end), ...]}`` as returned by ``visibility_windows``
     :param window: The ``CadenceWindow`` computed from those intervals
+    :param start_time: Time of the first sample, in the same form as the times in ``windows``
+    :param end_time: Time of the last sample
     :rtype: plotly.graph_objs.Figure
     """
+    coverage, midpoints = repeat_cadence_window(window, start_time, end_time)
     fig = go.Figure()
-    rows = list(windows.items()) + [('All sites', window.coverage)]
+    rows = list(windows.items()) + [('All sites', coverage)]
     for i, (row, intervals) in enumerate(rows):
         color = qualitative.Plotly[i % len(qualitative.Plotly)]
         for start, end in intervals:
@@ -123,18 +130,23 @@ def cadence_figure(windows, window, width=600, height=300):
                     hovertemplate=f'{row}: {start:%Y-%m-%d %H:%M} → {end:%Y-%m-%d %H:%M} UTC<extra></extra>',
                 )
             )
-    fig.add_shape(type='line', x0=window.midpoint, x1=window.midpoint, y0=0, y1=1, yref='paper', line={'dash': 'dash'})
-    fig.add_annotation(
-        x=window.midpoint,
-        y=1,
-        yref='paper',
-        yanchor='bottom',
-        showarrow=False,
-        text=f'midpoint {window.midpoint:%H:%M} UTC',
-    )
+    for midpoint in midpoints:
+        fig.add_shape(type='line', x0=midpoint, x1=midpoint, y0=0, y1=1, yref='paper', line={'dash': 'dash'})
+    # Only the first line is labelled: the time of day is the same on each, and the labels of a week would overlap
+    for midpoint in midpoints[:1]:
+        fig.add_annotation(
+            x=midpoint,
+            y=1,
+            yref='paper',
+            yanchor='bottom',
+            showarrow=False,
+            text=f'midpoint {midpoint:%H:%M} UTC',
+        )
+    # A little room either side keeps a bar at the start of the range clear of the site names
+    padding = (end_time - start_time) / 50
     fig.update_layout(
         barmode='overlay',
-        xaxis={'type': 'date', 'title': 'UTC'},
+        xaxis={'type': 'date', 'title': 'UTC', 'range': [start_time - padding, end_time + padding]},
         yaxis={'autorange': 'reversed'},
         width=width,
         height=height,
@@ -149,7 +161,8 @@ def sampling_interval(start_time, end_time, minimum=15, max_samples=MAX_SAMPLES_
     ephemeris samples per site at or below ``max_samples`` however long the date range is.
     """
     minutes = (end_time - start_time).total_seconds() / 60
-    needed = math.ceil(minutes / max_samples / 5) * 5
+    # A range sampled at both ends has one more sample than it has intervals
+    needed = math.ceil(minutes / (max_samples - 1) / 5) * 5
     return max(minimum, needed)
 
 
@@ -232,8 +245,13 @@ def nonsidereal_target_plan(context, interval=15, width=600, height=400):
     if intervals:
         window = cadence_window(intervals)
         result['window_summary'] = window_summary(window)
+        # The airmass figure above it in the panel has already loaded plotly.js
+        times = next(iter(visibility.values()))[0]
         result['window_graph'] = offline.plot(
-            cadence_figure(windows, window, width, height * 3 // 4), output_type='div', show_link=False
+            cadence_figure(windows, window, times[0], times[-1], width, height * 3 // 4),
+            output_type='div',
+            show_link=False,
+            include_plotlyjs=False,
         )
     else:
         result['message'] = 'Target is not observable from the selected sites in this date range.'

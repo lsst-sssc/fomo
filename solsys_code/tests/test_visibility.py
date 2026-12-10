@@ -12,6 +12,7 @@ from solsys_code.visibility import (
     airmass_samples,
     cadence_window,
     observability_margins,
+    repeat_cadence_window,
     visibility_windows,
 )
 
@@ -156,14 +157,15 @@ class TestVisibilityWindows(SimpleTestCase):
         # Margin rises 2 deg/h through zero a quarter of the way from 01:00 to 02:00 and falls 4 deg/h
         # through zero three quarters of the way from 03:00 to 04:00
         airmasses = [None, None, 1.5, 1.2, None, None]
-        margins = [-2.5, -0.5, 1.5, 3.0, -1.0, -5.0]
+        margins = [(margin,) for margin in (-2.5, -0.5, 1.5, 3.0, -1.0, -5.0)]
         self.assertEqual(
             visibility_windows({'LSC': (self.times, airmasses, margins)}),
             {'LSC': [(t(16, 115), t(16, 345))]},
         )
 
     def test_margins_do_not_extend_runs_at_the_range_edges(self):
-        samples = {'LSC': (self.times, [1.0, 1.0, None, None, 1.0, 1.0], [3.0, 1.0, -1.0, -3.0, 1.0, 2.0])}
+        margins = [(margin,) for margin in (3.0, 1.0, -1.0, -3.0, 1.0, 2.0)]
+        samples = {'LSC': (self.times, [1.0, 1.0, None, None, 1.0, 1.0], margins)}
         self.assertEqual(
             visibility_windows(samples),
             {'LSC': [(t(16, 0), t(16, 130)), (t(16, 345), t(16, 500))]},
@@ -172,15 +174,16 @@ class TestVisibilityWindows(SimpleTestCase):
     def test_unusable_margins_fall_back_to_the_midpoint(self):
         # NaN (no altitude), and margins that do not bracket zero, cannot locate the crossing
         airmasses = [None, 1.5, None, None, 1.2, None]
-        margins = [nan, 1.0, nan, 2.0, 1.0, 0.5]
+        margins = [(margin,) for margin in (nan, 1.0, nan, 2.0, 1.0, 0.5)]
         self.assertEqual(
             visibility_windows({'LSC': (self.times, airmasses, margins)}),
             {'LSC': [(t(16, 30), t(16, 130)), (t(16, 330), t(16, 430))]},
         )
 
     def test_sites_with_and_without_margins(self):
+        margins = [(margin,) for margin in (-3.0, 1.0, 2.0, -2.0, -4.0, -6.0)]
         samples = {
-            'LSC': (self.times, [None, 1.0, 1.0, None, None, None], [-3.0, 1.0, 2.0, -2.0, -4.0, -6.0]),
+            'LSC': (self.times, [None, 1.0, 1.0, None, None, None], margins),
             'COJ': (self.times, [None, 1.0, 1.0, None, None, None]),
         }
         self.assertEqual(
@@ -188,31 +191,51 @@ class TestVisibilityWindows(SimpleTestCase):
             {'LSC': [(t(16, 45), t(16, 230))], 'COJ': [(t(16, 30), t(16, 230))]},
         )
 
+    def test_edges_where_the_tighter_limit_changes_between_samples(self):
+        # 35-minute samples with exactly linear altitudes. The Sun sets through -18 deg 2.5 min after the
+        # first sample and the target falls through 30 deg (airmass 2) 3.9 min after the second, so the Sun
+        # is the tighter limit at the first sample and the target at the second.
+        times = [t(16, 0) + i * timedelta(minutes=35) for i in range(3)]
+        altitudes = [31.0, 30.1, 29.2]
+        sun_altitudes = [-17.5, -24.5, -31.5]
+        samples = {
+            'LSC': (
+                times,
+                airmass_samples(altitudes, sun_altitudes, airmass_limit=2.0),
+                observability_margins(altitudes, sun_altitudes, airmass_limit=2.0),
+            )
+        }
+        ((start, end),) = visibility_windows(samples)['LSC']
+        self.assertAlmostEqual((start - times[0]).total_seconds(), 150.0, delta=0.5)
+        self.assertAlmostEqual((end - times[1]).total_seconds(), 35 * 60 / 9, delta=0.5)
+
 
 class TestObservabilityMargins(SimpleTestCase):
     def assertMargins(self, margins, expected):
         self.assertEqual(len(margins), len(expected))
         for margin, expected_margin in zip(margins, expected, strict=True):
-            self.assertAlmostEqual(margin, expected_margin, places=3)
+            self.assertEqual(len(margin), 2)
+            for clearance, expected_clearance in zip(margin, expected_margin, strict=True):
+                self.assertAlmostEqual(clearance, expected_clearance, places=3)
 
-    def test_target_altitude_is_the_tighter_limit(self):
+    def test_target_clearance_is_measured_from_the_airmass_limit(self):
         # Airmass 2 is reached at 30 deg altitude
         margins = observability_margins([40.0, 30.0, 25.0], [-60.0, -60.0, -60.0], airmass_limit=2.0)
-        self.assertMargins(margins, [10.0, 0.0, -5.0])
+        self.assertMargins(margins, [(10.0, 42.0), (0.0, 42.0), (-5.0, 42.0)])
 
-    def test_sun_altitude_is_the_tighter_limit(self):
+    def test_sun_clearance_is_measured_from_twilight(self):
         margins = observability_margins([80.0, 80.0, 80.0], [-20.0, -18.0, -10.0], airmass_limit=2.0)
-        self.assertMargins(margins, [2.0, 0.0, -8.0])
+        self.assertMargins(margins, [(50.0, 2.0), (50.0, 0.0), (50.0, -8.0)])
 
     def test_default_airmass_limit_is_10(self):
-        self.assertMargins(observability_margins([10.0], [-60.0]), [10.0 - 5.739])
+        self.assertMargins(observability_margins([10.0], [-60.0]), [(10.0 - 5.739, 42.0)])
 
     def test_no_airmass_limit_measures_from_the_horizon(self):
         margins = observability_margins([0.5, -1.0], [-60.0, -60.0], airmass_limit=NO_AIRMASS_LIMIT)
-        self.assertMargins(margins, [0.5, -1.0])
+        self.assertMargins(margins, [(0.5, 42.0), (-1.0, 42.0)])
 
     def test_airmass_limit_of_1_is_the_zenith(self):
-        self.assertMargins(observability_margins([80.0], [-60.0], airmass_limit=1), [-10.0])
+        self.assertMargins(observability_margins([80.0], [-60.0], airmass_limit=1), [(-10.0, 42.0)])
 
     def test_airmass_limit_below_1_raises(self):
         for airmass_limit in (0, -0.5, -2, 0.5):
@@ -220,19 +243,22 @@ class TestObservabilityMargins(SimpleTestCase):
                 observability_margins([30.0], [-30.0], airmass_limit=airmass_limit)
 
     def test_sun_alt_limit(self):
-        self.assertMargins(observability_margins([80.0], [-15.0], sun_alt_limit_deg=-12.0), [3.0])
+        self.assertMargins(observability_margins([80.0], [-15.0], sun_alt_limit_deg=-12.0), [(80.0 - 5.739, 3.0)])
 
-    def test_nan_altitude_gives_nan(self):
-        margins = observability_margins([nan, 80.0], [-30.0, -30.0])
-        self.assertTrue(math.isnan(margins[0]))
-        self.assertFalse(math.isnan(margins[1]))
+    def test_nan_altitude_gives_nan_target_clearance(self):
+        (target_clearance, sun_clearance), (other_target_clearance, _) = observability_margins(
+            [nan, 80.0], [-30.0, -30.0]
+        )
+        self.assertTrue(math.isnan(target_clearance))
+        self.assertAlmostEqual(sun_clearance, 12.0)
+        self.assertFalse(math.isnan(other_target_clearance))
 
     def test_sign_agrees_with_airmass_samples(self):
         altitudes = [-10.0, 3.0, 20.0, 23.6, 40.0, 40.0, nan]
         sun_altitudes = [-40.0, -40.0, -40.0, -40.0, -17.0, -19.0, -40.0]
         airmasses = airmass_samples(altitudes, sun_altitudes, airmass_limit=2.5)
         margins = observability_margins(altitudes, sun_altitudes, airmass_limit=2.5)
-        self.assertEqual([airmass is not None for airmass in airmasses], [margin > 0 for margin in margins])
+        self.assertEqual([airmass is not None for airmass in airmasses], [min(margin) > 0 for margin in margins])
 
 
 class TestCadenceWindow(SimpleTestCase):
@@ -367,3 +393,58 @@ class TestCadenceWindow(SimpleTestCase):
             cadence_window([(t(16, 600), t(16, 500))])
         with self.assertRaises(ValueError):
             cadence_window([(t(16, 500), t(16, 500))])
+
+
+class TestRepeatCadenceWindow(SimpleTestCase):
+    def test_one_day_range_with_a_night_across_midnight(self):
+        # A site whose night straddles 00:00 UTC has two part-nights in a one-day range, and the window built
+        # from them runs from the evening into the day after the range
+        morning, evening = (t(16, 0), t(16, 636)), (t(16, 2126), t(17, 0))
+        window = cadence_window([morning, evening])
+        self.assertEqual((window.start, window.end, window.midpoint), (t(16, 2126), t(17, 636), t(17, 201)))
+
+        coverage, midpoints = repeat_cadence_window(window, t(16, 0), t(17, 0))
+
+        self.assertEqual(coverage, [morning, evening])
+        self.assertEqual(midpoints, [t(16, 201)])
+
+    def test_every_night_of_a_longer_range(self):
+        nights = [(t(16, 0), t(16, 600)), (t(16, 2100), t(17, 600)), (t(17, 2100), t(18, 0))]
+        window = cadence_window(nights)
+
+        coverage, midpoints = repeat_cadence_window(window, t(16, 0), t(18, 0))
+
+        self.assertEqual(coverage, nights)
+        self.assertEqual(midpoints, [t(16, 130), t(17, 130)])
+
+    def test_window_inside_the_range_is_unchanged(self):
+        window = cadence_window([(t(16, 1200), t(16, 1700))])
+
+        coverage, midpoints = repeat_cadence_window(window, t(16, 0), t(17, 0))
+
+        self.assertEqual(coverage, [(t(16, 1200), t(16, 1700))])
+        self.assertEqual(midpoints, [t(16, 1430)])
+
+    def test_gaps_within_the_window_are_kept(self):
+        window = cadence_window([COJ, CPT, LSC])
+
+        coverage, midpoints = repeat_cadence_window(window, t(16, 0), t(17, 0))
+
+        self.assertEqual(coverage, [(t(16, 0), t(16, 800)), (t(16, 900), t(16, 1715)), (t(16, 1730), t(17, 0))])
+        self.assertEqual(midpoints, [t(16, 2030)])
+
+    def test_full_coverage_is_one_interval(self):
+        window = cadence_window([(t(16, 300), t(17, 400))])
+
+        coverage, midpoints = repeat_cadence_window(window, t(16, 0), t(17, 1200))
+
+        self.assertEqual(coverage, [(t(16, 0), t(17, 1200))])
+        self.assertEqual(midpoints, [t(16, 1500)])
+
+    def test_non_daily_period(self):
+        window = cadence_window([(t(16, 100), t(16, 400)), (t(16, 1300), t(16, 1600))], period=12 * u.h)
+
+        coverage, midpoints = repeat_cadence_window(window, t(16, 0), t(17, 0), period=12 * u.h)
+
+        self.assertEqual(coverage, [(t(16, 100), t(16, 400)), (t(16, 1300), t(16, 1600))])
+        self.assertEqual(midpoints, [t(16, 230), t(16, 1430)])

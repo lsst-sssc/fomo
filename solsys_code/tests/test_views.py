@@ -9,19 +9,21 @@ from astropy.table import QTable
 from django.contrib.auth.models import User
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
+from plotly.offline import get_plotlyjs
 from tom_targets.models import Target
 
-from solsys_code.forms import EphemerisForm
+from solsys_code.forms import MAX_PLAN_RANGE, EphemerisForm
 from solsys_code.solsys_code_observatory.models import Observatory
 from solsys_code.templatetags.visibility_extras import (
     MAX_PLOTTED_AIRMASS,
+    MAX_SAMPLES_PER_SITE,
     airmass_figure,
     cadence_figure,
     sampling_interval,
     window_summary,
 )
 from solsys_code.views import JPLSBDBQuery, split_number_unit_regex
-from solsys_code.visibility import CadenceWindow
+from solsys_code.visibility import CadenceWindow, cadence_window
 
 ## Silence logging during tests
 logging.disable(logging.CRITICAL)
@@ -214,6 +216,15 @@ class TestNonsiderealTargetPlan(TestCase):
             {'W85', 'K91', 'Q63'},
         )
 
+    def test_plan_adds_one_copy_of_plotlyjs(self):
+        # The bundle is 4.6 MB; the cadence figure uses the copy that the airmass figure above it has loaded
+        bundle_start = get_plotlyjs()[:100]
+        without_plan = self.client.get(self.url).content.decode()
+        with_plan = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3').content.decode()
+
+        self.assertIn('id="cadence-window"', with_plan)
+        self.assertEqual(with_plan.count(bundle_start), without_plan.count(bundle_start) + 1)
+
     def test_site_selection(self):
         response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-11&airmass=3&sites=cpt')
         content = response.content.decode()
@@ -243,6 +254,22 @@ class TestNonsiderealTargetPlan(TestCase):
 
         self.assertIn('Start time must be before end time', content)
         self.assertNotIn('id="nonsidereal-airmass"', content)
+
+    def test_range_longer_than_7_days_shows_form_error(self):
+        # A longer range is sampled so coarsely that samples from different nights join into false windows
+        response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-18&airmass=3&sites=lsc')
+        content = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('cannot be longer than 7 days', content)
+        self.assertNotIn('id="nonsidereal-airmass"', content)
+
+    def test_7_day_range_is_planned(self):
+        response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-17&airmass=3&sites=lsc')
+        content = response.content.decode()
+
+        self.assertNotIn('cannot be longer than', content)
+        self.assertIn('id="cadence-window"', content)
 
     def test_same_start_and_end_date_plans_that_day(self):
         response = self.client.get(self.url + '?start_time=2025-05-10&end_time=2025-05-10&airmass=3&sites=lsc')
@@ -358,6 +385,13 @@ class TestVisibilityFigures(SimpleTestCase):
 
         self.assertEqual([(trace.name, trace.visible) for trace in fig.data], [('COJ', 'legendonly'), ('OGG', True)])
 
+    def test_airmass_figure_marks_each_sample(self):
+        # A line alone draws nothing for a sample with None on both sides, which is every observable sample
+        # once a long range has coarsened the sampling interval past the nightly window
+        fig = airmass_figure({'LSC': (self.times, [None, 1.5, None, None])})
+
+        self.assertEqual(fig.data[0].mode, 'lines+markers')
+
     def test_cadence_figure_bars_and_midpoint(self):
         windows = {'COJ': [(self.t0, self.t0 + self.hour)], 'CPT': [(self.t0 + 2 * self.hour, self.t0 + 3 * self.hour)]}
         window = CadenceWindow(
@@ -369,7 +403,7 @@ class TestVisibilityFigures(SimpleTestCase):
             gaps=[(self.t0 + self.hour, self.t0 + 2 * self.hour)],
         )
 
-        fig = cadence_figure(windows, window)
+        fig = cadence_figure(windows, window, self.t0 - self.hour, self.t0 + 4 * self.hour)
 
         bars = [(trace.y[0], trace.base[0], trace.x[0]) for trace in fig.data]
         self.assertEqual(
@@ -381,15 +415,49 @@ class TestVisibilityFigures(SimpleTestCase):
                 ('All sites', self.t0 + 2 * self.hour, 3600000.0),
             ],
         )
-        self.assertEqual(fig.layout.shapes[0].x0, window.midpoint)
+        self.assertEqual([shape.x0 for shape in fig.layout.shapes], [window.midpoint])
         self.assertEqual(fig.layout.xaxis.type, 'date')
+
+    def test_cadence_figure_repeats_the_window_across_the_sampled_range(self):
+        # Two days from 00:00 UTC for a site whose night straddles 00:00 UTC: two part-nights and a whole one
+        day = datetime(2026, 9, 16)
+        nights = [
+            (day, day + 6 * self.hour),
+            (day + 21 * self.hour, day + 30 * self.hour),
+            (day + 45 * self.hour, day + 48 * self.hour),
+        ]
+        window = cadence_window(nights)
+
+        fig = cadence_figure({'TFN': nights}, window, day, day + 48 * self.hour)
+
+        bars = {'TFN': [], 'All sites': []}
+        for trace in fig.data:
+            bars[trace.y[0]].append((trace.base[0], trace.base[0] + timedelta(milliseconds=trace.x[0])))
+        # Every bar of the site has the window under it, and nothing is drawn beyond the last sample
+        self.assertEqual(bars['All sites'], nights)
+        self.assertEqual(bars['TFN'], nights)
+        self.assertEqual([shape.x0 for shape in fig.layout.shapes], [day + 1.5 * self.hour, day + 25.5 * self.hour])
+        # One label, on the first midpoint: one per line would overlap on a week-long plan
+        self.assertEqual([annotation.x for annotation in fig.layout.annotations], [day + 1.5 * self.hour])
+        self.assertLessEqual(fig.layout.xaxis.range[0], day)
+        self.assertGreaterEqual(fig.layout.xaxis.range[1], day + 48 * self.hour)
 
     def test_sampling_interval(self):
         self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=1)), 15)
         self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=3)), 15)
-        self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=7)), 35)
-        self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=30)), 145)
+        self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=7)), 30)
+        self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=30)), 130)
         self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(days=1), minimum=10), 10)
+
+    def test_sampling_interval_keeps_to_the_sample_limit(self):
+        # The limit is set so that the longest range the form accepts is sampled every 30 minutes
+        self.assertEqual(MAX_PLAN_RANGE / timedelta(minutes=30) + 1, MAX_SAMPLES_PER_SITE)
+        for minutes in (5040, 5041, 6720, 6721, 10080):
+            with self.subTest(minutes=minutes):
+                interval = sampling_interval(self.t0, self.t0 + timedelta(minutes=minutes))
+                self.assertLessEqual(minutes // interval + 1, MAX_SAMPLES_PER_SITE)
+        self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(minutes=5040)), 15)
+        self.assertEqual(sampling_interval(self.t0, self.t0 + timedelta(minutes=5041)), 20)
 
     def test_window_summary(self):
         window = CadenceWindow(

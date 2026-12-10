@@ -98,41 +98,47 @@ def airmass_samples(altitudes_deg, sun_altitudes_deg, airmass_limit=None, sun_al
 
 def observability_margins(altitudes_deg, sun_altitudes_deg, airmass_limit=None, sun_alt_limit_deg=-18.0) -> list:
     """
-    How far, in degrees, each sample is inside (positive) or outside (negative) its tightest limit.
+    How far, in degrees, each sample is inside (positive) or outside (negative) each of its limits.
 
     The limits are those of ``airmass_samples``: the target above the altitude at which its plane-parallel
-    airmass equals ``airmass_limit``, and the Sun below ``sun_alt_limit_deg``. The margin is the smaller of the
-    two clearances, so it passes through zero where the sample stops being observable, whichever limit causes
-    it. ``visibility_windows`` interpolates that zero crossing to place the window edges.
+    airmass equals ``airmass_limit``, and the Sun below ``sun_alt_limit_deg``. Each sample gets the pair
+    ``(target clearance, Sun clearance)``; it is observable where both are positive. The two are kept apart
+    because ``visibility_windows`` interpolates each one's zero crossing separately to place the window edges.
 
     :param altitudes_deg: Target altitude at each sample (degrees)
     :param sun_altitudes_deg: Sun altitude at each sample (degrees)
     :param airmass_limit: Maximum acceptable airmass, at least 1; ``None`` means 10 and ``NO_AIRMASS_LIMIT`` (99)
         or more means no limit, i.e. the clearance is measured from the horizon
     :param sun_alt_limit_deg: Samples with the Sun above this altitude are not observable
-    :return: Margin per sample in degrees; NaN where the target altitude is NaN (e.g. the geocentre)
+    :return: ``(target clearance, Sun clearance)`` per sample in degrees; the target clearance is NaN where
+        the target altitude is NaN (e.g. the geocentre)
     :rtype: list
     :raises ValueError: if ``airmass_limit`` is below 1
     """
     altitude_limit_deg = math.degrees(math.asin(1.0 / _sec_z_limit(airmass_limit)))
     return [
-        float(min(alt - altitude_limit_deg, sun_alt_limit_deg - sun_alt)) if alt == alt else math.nan
+        (float(alt - altitude_limit_deg), float(sun_alt_limit_deg - sun_alt))
         for alt, sun_alt in zip(altitudes_deg, sun_altitudes_deg, strict=True)
     ]
 
 
 def _crossing_fraction(margins, valid: int, invalid: int) -> float:
     """
-    Fraction of the way from the valid sample to the invalid one at which the margin reaches zero.
+    Fraction of the way from the valid sample to the invalid one at which the first limit is reached.
 
-    Falls back to the midpoint (0.5) without margins, or where they do not bracket zero.
+    Each clearance is interpolated on its own and the crossing nearest the valid sample wins. Interpolating
+    the smaller of the clearances instead puts the edge next to the valid sample whenever the tighter limit
+    differs between the two samples. Falls back to the midpoint (0.5) without margins, or where no clearance
+    brackets zero.
     """
     if margins is None:
         return 0.5
-    inside, outside = margins[valid], margins[invalid]
-    if not (inside >= 0 and outside <= 0 and inside > outside):
-        return 0.5
-    return inside / (inside - outside)
+    fractions = [
+        inside / (inside - outside)
+        for inside, outside in zip(margins[valid], margins[invalid], strict=True)
+        if inside >= 0 and outside <= 0 and inside > outside
+    ]
+    return min(fractions, default=0.5)
 
 
 def _run_interval(times: list, first: int, last: int, margins=None) -> Interval:
@@ -155,16 +161,18 @@ def visibility_windows(samples: dict[str, tuple]) -> dict[str, list[Interval]]:
     Turns sampled visibility into per-site intervals of contiguous valid samples.
 
     The edge of each run lies somewhere between its first (last) valid sample and the invalid sample
-    before (after) it. Where a site's samples carry margins (see ``observability_margins``) the edge is
-    placed where the margin, interpolated linearly between that pair, reaches zero; this is good to a few
-    seconds at a 15-minute interval and about 20 s at 35 minutes. Without margins the midpoint of the pair
+    before (after) it. Where a site's samples carry margins (see ``observability_margins``) each clearance
+    is interpolated linearly between that pair and the edge is placed at the zero crossing nearest the valid
+    sample. Most edges are then good to a few seconds; the worst found against 1-minute sampling were 15 s
+    at a 15-minute interval, 51 s at 30 minutes and 72 s at 35 minutes. Without margins the midpoint of the pair
     is used, which can be wrong by half a sampling interval. Either way a single-sample run keeps a
     non-zero width (``cadence_window`` discards zero-width intervals). A run reaching the first or last
     sample is not extended, as nothing is known beyond the sampled range.
 
     :param samples: ``{site: (times, airmasses)}`` in the shape returned by
         ``tom_observations.utils.get_sidereal_visibility``, or ``{site: (times, airmasses, margins)}`` as
-        returned by ``solsys_code.ephem_utils.get_nonsidereal_visibility``; a sample is valid when its
+        returned by ``solsys_code.ephem_utils.get_nonsidereal_visibility``, where ``margins`` holds one
+        sequence of clearances per sample (one clearance per limit); a sample is valid when its
         airmass is neither ``None`` nor NaN
     :type samples: dict
     :return: ``{site: [(start, end), ...]}``, one interval per run of valid samples
@@ -273,3 +281,37 @@ def cadence_window(intervals, period=24 * u.h) -> CadenceWindow:
         coverage=coverage,
         gaps=sub_gaps,
     )
+
+
+def repeat_cadence_window(
+    window: CadenceWindow, start: datetime, end: datetime, period=24 * u.h
+) -> tuple[list[Interval], list[datetime]]:
+    """
+    Lays a cadence window over the whole of a sampled range, for drawing it against the visibility windows.
+
+    ``cadence_window`` returns one occurrence of a window that recurs every ``period``. That occurrence starts
+    at or after the earliest visibility window, so it can run up to a period beyond the last sample: a one-day
+    range starting at 00:00 UTC for a site whose night straddles 00:00 UTC gives a window from that evening into
+    the following day. Here every occurrence that falls inside ``start`` to ``end`` is kept and cut off at
+    those two times.
+
+    :param window: The window to repeat
+    :param start: Start of the sampled range
+    :param end: End of the sampled range
+    :param period: The cadence period ``window`` was built with
+    :type period: astropy.units.Quantity or datetime.timedelta
+    :return: The window's coverage in each period of the range, merged, and the midpoints inside the range
+    :rtype: tuple[list[Interval], list[datetime]]
+    """
+    period = _as_timedelta(period)
+    coverage = []
+    midpoints = []
+    for repeat in range(math.floor((start - window.end) / period), math.ceil((end - window.start) / period) + 1):
+        shift = repeat * period
+        for cover_start, cover_end in window.coverage:
+            clipped = (max(cover_start + shift, start), min(cover_end + shift, end))
+            if clipped[1] > clipped[0]:
+                coverage.append(clipped)
+        if start <= window.midpoint + shift <= end:
+            midpoints.append(window.midpoint + shift)
+    return _merge(coverage), midpoints

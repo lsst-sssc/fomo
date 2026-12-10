@@ -3,6 +3,7 @@ import logging
 import threading
 from collections import defaultdict, namedtuple
 from csv import writer
+from datetime import UTC, timedelta
 from io import StringIO
 from pathlib import Path
 
@@ -685,15 +686,19 @@ def get_nonsidereal_visibility(target, sites, start_time, end_time, interval, ai
         limit, i.e. anything above the horizon
     :type airmass_limit: float
     :return: ``{site: (datetimes, airmasses, margins)}`` with one entry per site and one sample per time;
-        ``margins`` are in degrees (see ``solsys_code.visibility.observability_margins``)
+        ``margins`` holds a ``(target clearance, Sun clearance)`` pair in degrees per sample (see
+        ``solsys_code.visibility.observability_margins``)
     :rtype: dict
     """
     if end_time < start_time:
         raise ValueError('Start must be before end')
 
-    start = Time(start_time)
-    n_samples = int(((Time(end_time) - start) / (interval * u.min)).decompose()) + 1
-    times = start + np.arange(n_samples) * interval * u.min
+    # The grid is built from datetimes: stepping a Time in SI seconds lands inside any leap second in the
+    # range, which datetime cannot represent, and its float arithmetic can lose the last sample
+    start, end = (time.astimezone(UTC).replace(tzinfo=None) if time.tzinfo else time for time in (start_time, end_time))
+    step = timedelta(minutes=interval)
+    datetimes = [start + i * step for i in range((end - start) // step + 1)]
+    times = Time(datetimes)
     sun = get_sun(times)
 
     visibility = {}
@@ -705,7 +710,7 @@ def get_nonsidereal_visibility(target, sites, start_time, end_time, interval, ai
         predictions = compute_ephemeris(target, observatory, times)
         target_alt = predictions['Obs_Alt_deg']
         visibility[site] = (
-            times.datetime,
+            np.array(datetimes),
             airmass_samples(target_alt, sun_alt, airmass_limit),
             observability_margins(target_alt, sun_alt, airmass_limit),
         )

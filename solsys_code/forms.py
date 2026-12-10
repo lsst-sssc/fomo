@@ -14,6 +14,11 @@ from solsys_code.visibility import LCO_SITES, NO_AIRMASS_LIMIT
 # Airmass limit of the non-sidereal Plan panel when the box is left blank
 DEFAULT_MAX_AIRMASS = 2.5
 
+# Longest date range the non-sidereal Plan panel accepts, which it samples every 30 minutes. A longer range
+# is sampled at an interval that approaches the length of a night's window, and samples from different nights
+# then join into windows that do not exist.
+MAX_PLAN_RANGE = timedelta(days=7)
+
 
 class EphemerisForm(forms.Form):
     """
@@ -110,7 +115,8 @@ class NonSiderealVisibilityForm(TargetVisibilityForm):
     def clean(self):
         """
         Checks the date range only; skips ``TargetVisibilityForm``'s rejection of non-sidereal targets.
-        The same start and end is taken to mean the one day from then.
+        The range can be at most ``MAX_PLAN_RANGE`` long. The same start and end is taken to mean the one day
+        from then.
         """
         cleaned_data = forms.Form.clean(self)
         start_time = cleaned_data.get('start_time')
@@ -118,6 +124,8 @@ class NonSiderealVisibilityForm(TargetVisibilityForm):
         if start_time and end_time:
             if end_time < start_time:
                 raise forms.ValidationError('Start time must be before end time')
+            if end_time - start_time > MAX_PLAN_RANGE:
+                raise forms.ValidationError(f'The date range cannot be longer than {MAX_PLAN_RANGE.days} days')
             if end_time == start_time:
                 cleaned_data['end_time'] = start_time + timedelta(days=1)
         return cleaned_data
