@@ -5,8 +5,8 @@ telescope can actually point at (hour-angle limits, minimum altitude). Written o
 PR #68 (`feature/visibility-windows`) was being prepared for review.
 
 **Status: not started. Deferred until after PR #68 and the v0.9 / v1.0 release.** Nothing here is
-implemented. This branch (`feature/telescope-pointing-limits`) was cut from `feature/visibility-windows`
-at `42c500eb`, because the work builds on the visibility code that PR #68 adds.
+implemented. This branch (`feature/telescope-pointing-limits`) is based on `feature/visibility-windows`
+at `2f7d6341`, because the work builds on the visibility code that PR #68 adds.
 
 ## The problem
 
@@ -68,9 +68,9 @@ classes exist in an untracked `src/fomo/facilities/` directory and are commented
 
 ### The six MPC codes are not all 1m telescopes
 
-`LCO_SITES` picks one MPC code per site for its position ("inter-dome differences are negligible"). That
-is fine for where the site is, but the code does not tell you the telescope class. The names the MPC
-returned when the rows were seeded on 2026-12-10:
+`LCO_SITES` picks one MPC code per site for its position. That is fine for where the site is, but the
+code does not tell you the telescope class. The codes as they stood when this was first written, with
+the names the MPC returned when the rows were seeded on 2026-12-10:
 
 | Site | Code | MPC name |
 |---|---|---|
@@ -84,8 +84,11 @@ returned when the rows were seeded on 2026-12-10:
 Tim confirmed on 2026-12-10 that the first four (W85, K91, Q63 and Z31) are LCO 1m telescopes, as are
 K92 and K93, which also have `Observatory` rows in the development database. V38 and T04 are LCO 0.35m
 telescopes on equatorial mounts, the class the observation portal calls `0m4`. So the panel's "ELP" and
-"OGG" rows are positioned on a different class of telescope from the others, and a limit looked up
-from the code would silently be the wrong class's.
+"OGG" rows were positioned on a different class of telescope from the others, and a limit looked up
+from the code would silently have been the wrong class's.
+
+PR #68 has since changed ELP to V37, a 1m dome (`2f7d6341`). OGG keeps T04, because Haleakala has no
+1m (see the next table), so it is still the odd one out.
 
 Tim also confirmed that the LCO 2m class is alt-azimuth, with MPC codes F65 and E10.
 
@@ -109,7 +112,7 @@ The page also lists SOAR (`4m0a`, Cerro Pachon) as I33.
 What follows from it:
 
 - **Haleakala has no 1m.** A 1m-only panel has five LCO sites, not six, plus Wise if wanted.
-- **ELP's 1m codes are V37 and V39.** The panel's current ELP code, V38, is a 0.35m.
+- **ELP's 1m codes are V37 and V39.** The panel used V38, a 0.35m, until PR #68 switched it to V37.
 - **Every site but Wise has a 0.35m**, and only OGG and COJ have a 2m.
 - The page's names for the Haleakala 0.35m telescopes (T04 "Clamshell #1", T03 "Clamshell #2") differ
   from the MPC's (T04 "OGG B #2", T03 "Clamshell #3"). The codes agree, and the code is what FOMO keys on.
