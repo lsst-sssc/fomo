@@ -15,13 +15,15 @@ from astropy import units as u
 
 Interval = tuple[datetime, datetime]
 
-# LCO site code -> (site name, MPC code of one dome at that site); inter-dome differences are negligible
+# LCO site code -> (site name, MPC code of one telescope at that site); the code only supplies the site's
+# position, and differences between telescopes at a site are negligible. Each is a 1m dome except Haleakala's,
+# which has no 1m: T04 is a 0.35m. See https://lco.global/observatory/sites/mpccodes/
 LCO_SITES = {
     'lsc': ('Cerro Tololo', 'W85'),
     'cpt': ('Sutherland', 'K91'),
     'coj': ('Siding Spring', 'Q63'),
     'tfn': ('Tenerife', 'Z31'),
-    'elp': ('McDonald', 'V38'),
+    'elp': ('McDonald', 'V37'),
     'ogg': ('Haleakala', 'T04'),
 }
 

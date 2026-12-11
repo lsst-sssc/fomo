@@ -453,7 +453,10 @@ Both `offline.plot(..., output_type='div')` calls use the default `include_plotl
 - The `docs/conf.py` guard is correct in a real build.
 - `ruff check` and `ruff format --check` pass.
 - Both browser test classes are tagged `functional`.
-- The six LCO MPC codes are right.
+- The six LCO MPC codes are right. (They are real codes at the right sites, which is all the position
+  needs. On 2026-12-10 ELP's was changed from V38, a 0.35m, to V37, a 1m dome, so that every site with
+  a 1m uses a 1m code; Haleakala has no 1m and keeps T04, a 0.35m. LCO's list is at
+  <https://lco.global/observatory/sites/mpccodes/>.)
 
 ## How far to trust these
 

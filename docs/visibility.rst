@@ -113,7 +113,7 @@ Notes and limitations
   a second for one or two nights and around two seconds for a week over all six
   sites.
 - The panel needs an :class:`~solsys_code.solsys_code_observatory.models.Observatory`
-  row for each selected site (MPC codes W85, K91, Q63, Z31, V38 and T04). They
+  row for each selected site (MPC codes W85, K91, Q63, Z31, V37 and T04). They
   are made once, from the MPC Observatory Codes API, with
   ``python manage.py seed_lco_observatories`` (see :doc:`installation`). The
   panel itself never creates them: if a selected site has no row, or its row
