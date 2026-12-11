@@ -19,12 +19,21 @@ observable on three conditions only:
 
 Nothing looks at the hour angle or at a telescope's own minimum altitude.
 
-The effect is largest for targets whose declination is close to the site's latitude, because they stay
-above the airmass limit for a long time either side of the meridian. A target at declination -30 degrees
-seen from LSC (latitude -30.2) is still at airmass 1.9 at an hour angle of 4.6 h. If the 1m limit is near
-4.6 h, the hour-angle limit ends the window before the default airmass limit does. The 4.6 h figure is
-an unconfirmed recollection, used here only to show the size of the effect. With the airmass limit
-switched off (99 or more) the over-estimate is larger still.
+The LCO 1m is an equatorial design with hour-angle limits of +/- 4.6 hours (confirmed by Tim on
+2026-12-10). For a large part of the sky that limit is reached while the target is still inside the
+default airmass limit of 2.5, so the panel's window is too long at both ends. From the plane-parallel
+airmass at an hour angle of 4.6 h:
+
+| Site (latitude) | Declinations where the hour-angle limit comes first | Airmass at the limit, by declination |
+|---|---|---|
+| LSC (-30.2) | south of about -11 | -60: 1.69, -45: 1.74, -30: 1.92, -15: 2.33 |
+| CPT (-32.4) | south of about -12 | -60: 1.63, -45: 1.69, -30: 1.89, -15: 2.32 |
+| COJ (-31.3) | south of about -12 | -60: 1.66, -45: 1.71, -30: 1.91, -15: 2.32 |
+| TFN (+28.3) | north of about +11 | +15: 2.34, +30: 1.96, +45: 1.79, +60: 1.76 |
+
+On the other side of those declinations the airmass limit of 2.5 is reached first and the hour-angle
+limit changes nothing. With a looser airmass limit, or none (99 or more), the hour-angle limit comes
+first over more of the sky and the over-estimate is larger.
 
 ## What was checked (2026-12-10)
 
@@ -72,15 +81,18 @@ returned when the rows were seeded on 2026-12-10:
 | ELP | V38 | McDonald Observatory-LCO ELP Aqawan A #1 |
 | OGG | T04 | Haleakala-LCO OGG B #2 |
 
-Tim confirmed on 2026-12-10 that V38 and T04 are LCO 0.35m telescopes on equatorial mounts. That is
-the class the observation portal calls `0m4`. The first four look like 1m domes by their names (not
-separately confirmed). So the panel's "ELP" and "OGG" rows are positioned on a different class of
-telescope from the others, and a limit looked up from the code would silently be the wrong class's.
+Tim confirmed on 2026-12-10 that the first four (W85, K91, Q63 and Z31) are LCO 1m telescopes, as are
+K92 and K93, which also have `Observatory` rows in the development database. V38 and T04 are LCO 0.35m
+telescopes on equatorial mounts, the class the observation portal calls `0m4`. So the panel's "ELP" and
+"OGG" rows are positioned on a different class of telescope from the others, and a limit looked up
+from the code would silently be the wrong class's.
 
 Tim also confirmed that the LCO 2m class is alt-azimuth, with MPC codes F65 and E10. In the bundled
 MPC list those are "Haleakala-Faulkes Telescope North" and "Siding Spring-Faulkes Telescope South".
-Whether each site has a 1m at all still needs listing: Haleakala's only LCO entries in that list are
-F65, T03 ("Haleakala-LCO Clamshell #3") and T04, none of which is named as a 1m dome.
+Which sites have a 1m, and under which code, still needs listing for ELP and OGG. In the bundled MPC
+list McDonald has V37 ("McDonald Observatory-LCO ELP") and V39 ("...ELP B") besides V38, which may be
+its 1m domes; Haleakala's only LCO entries are F65, T03 ("Haleakala-LCO Clamshell #3") and T04, none
+of which is named as a 1m dome.
 
 ## Decisions so far
 
@@ -127,21 +139,23 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
 
 ## Open questions
 
-1. **The values.** Hour-angle limits and minimum altitude for the LCO 1m and 0.35m, and the minimum
-   altitude and zenith blind spot for the 2m. They could not be fetched while writing this:
+1. **The values.** Known so far: the LCO 1m hour-angle limits, +/- 4.6 hours. Still needed: the 1m's
+   minimum altitude, the 0.35m's hour-angle limits and minimum altitude, and the 2m's minimum altitude
+   and zenith blind spot. They could not be fetched while writing this:
    - `https://configdb.lco.global/telescopes/` and `/sites/` could not be reached from the development
      machine (the connection failed; no HTTP response).
    - `https://observe.lco.global/api/instruments/` is reachable and lists the classes `0m4`, `1m0`,
      `2m0` and `4m0`, but carries no pointing limits.
 2. **Mount type.** Hour-angle limits belong to equatorial mounts. An alt-azimuth telescope has a zenith
-   blind spot and an elevation limit instead. Confirmed by Tim on 2026-12-10: the LCO 0.35m is
-   equatorial and the LCO 2m is alt-azimuth, so the class table needs both kinds of limit. Still to
-   confirm: the LCO 1m, SOAR, Gemini, the VLT and LDT.
+   blind spot and an elevation limit instead. Confirmed by Tim on 2026-12-10: the LCO 1m and
+   0.35m are equatorial and the LCO 2m is alt-azimuth, so the class table needs both kinds of limit.
+   Still to confirm: SOAR, Gemini, the VLT and LDT.
 3. **Which class the panel assumes.** Today it is a mixture: whichever telescope each site's code
    happens to belong to. Options: 1m only (which drops any site without one), or let the form choose
    the class and offer the sites that have it. Either way it needs the list of which classes each LCO
    site has, and an MPC code for each.
-4. **Are the east and west limits ever different** within a class, or is one number enough?
+4. **Are the east and west limits ever different** within a class, or is one number enough? The 1m's
+   are the same on both sides.
 5. **The sidereal plot.** TOM's `target_plan` will go on ignoring the limits. Leave it, or propose the
    change upstream?
 6. **Showing the hour angle on the Ephemeris page.** It is already computed; adding a column is cheap
