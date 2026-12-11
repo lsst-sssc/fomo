@@ -52,7 +52,7 @@ So neither the non-sidereal panel nor TOM's own sidereal plot applies pointing l
 |---|---|---|
 | tomtoolkit's `Facility` model (`tom_observations/models.py`) | site code, MPC code, names, latitude, longitude, elevation, diameter, seeing | No pointing-limit fields, and it is upstream's model. The dev database has no rows in it. |
 | The facility classes' `get_observing_sites()` | site code, latitude, longitude, elevation, hard-coded per class | The LCO, SOAR, Gemini and ESO classes belong to tomtoolkit or `tom_eso`, so FOMO cannot add to them. They also lack MPC codes. |
-| FOMO's `Observatory` model, plus `LCO_SITES` in `solsys_code/visibility.py` | MPC code, name, geodetic position; `LCO_SITES` maps each LCO site to one 1m dome's MPC code | This is the candidate (see below). |
+| FOMO's `Observatory` model, plus `LCO_SITES` in `solsys_code/visibility.py` | MPC code, name, geodetic position; `LCO_SITES` maps each LCO site to the MPC code of one telescope there | This is the candidate (see below). |
 
 Facility classes configured in `settings.py`: LCO, LCO redirect, Gemini, SOAR and ESO. Rubin and LDT
 classes exist in an untracked `src/fomo/facilities/` directory and are commented out of the setting.
