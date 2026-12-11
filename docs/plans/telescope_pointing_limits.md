@@ -72,10 +72,15 @@ returned when the rows were seeded on 2026-12-10:
 | ELP | V38 | McDonald Observatory-LCO ELP Aqawan A #1 |
 | OGG | T04 | Haleakala-LCO OGG B #2 |
 
-The first four look like 1m domes. V38 is an Aqawan enclosure and T04 is a second Haleakala enclosure;
-both are probably 0.4m telescopes, and Haleakala probably has no 1m at all (**to confirm with Tim**).
-So the panel's "ELP" and "OGG" rows are positioned on a different class of telescope from the others,
-and a limit looked up from the code would silently be the wrong class's.
+Tim confirmed on 2026-12-10 that V38 and T04 are LCO 0.35m telescopes on equatorial mounts. That is
+the class the observation portal calls `0m4`. The first four look like 1m domes by their names (not
+separately confirmed). So the panel's "ELP" and "OGG" rows are positioned on a different class of
+telescope from the others, and a limit looked up from the code would silently be the wrong class's.
+
+Tim also confirmed that the LCO 2m class is alt-azimuth, with MPC codes F65 and E10. In the bundled
+MPC list those are "Haleakala-Faulkes Telescope North" and "Siding Spring-Faulkes Telescope South".
+Whether each site has a 1m at all still needs listing: Haleakala's only LCO entries in that list are
+F65, T03 ("Haleakala-LCO Clamshell #3") and T04, none of which is named as a 1m dome.
 
 ## Decisions so far
 
@@ -103,8 +108,9 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
 ## Sketch of the design
 
 - **`TelescopeClass`** in `solsys_code/solsys_code_observatory/`: a name (for example "LCO 1m"),
-  hour-angle limits east and west, and a minimum altitude. A class without hour-angle limits leaves
-  them empty.
+  hour-angle limits east and west, a minimum altitude and a zenith-avoidance radius. An alt-azimuth
+  class (the LCO 2m, confirmed) leaves the hour-angle limits empty; an equatorial class (the LCO
+  0.35m, confirmed) leaves the zenith radius empty.
 - **`Observatory.telescope_class`**: a nullable link. An observatory nobody has classified keeps today's
   behaviour (horizon, airmass and twilight only).
 - **Sampling**: `get_nonsidereal_visibility` reads `Obs_HA_deg` as well as `Obs_Alt_deg` and passes the
@@ -121,16 +127,16 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
 
 ## Open questions
 
-1. **The values.** Hour-angle limits and minimum altitude for the LCO 1m at least, then the 2m and
-   0.4m. They could not be fetched while writing this:
+1. **The values.** Hour-angle limits and minimum altitude for the LCO 1m and 0.35m, and the minimum
+   altitude and zenith blind spot for the 2m. They could not be fetched while writing this:
    - `https://configdb.lco.global/telescopes/` and `/sites/` could not be reached from the development
      machine (the connection failed; no HTTP response).
    - `https://observe.lco.global/api/instruments/` is reachable and lists the classes `0m4`, `1m0`,
      `2m0` and `4m0`, but carries no pointing limits.
 2. **Mount type.** Hour-angle limits belong to equatorial mounts. An alt-azimuth telescope has a zenith
-   blind spot and an elevation limit instead. Which of the LCO classes, SOAR, Gemini, the VLT and LDT
-   are which needs confirming before the table's columns are fixed; if any are alt-azimuth the class
-   needs a zenith-avoidance field too.
+   blind spot and an elevation limit instead. Confirmed by Tim on 2026-12-10: the LCO 0.35m is
+   equatorial and the LCO 2m is alt-azimuth, so the class table needs both kinds of limit. Still to
+   confirm: the LCO 1m, SOAR, Gemini, the VLT and LDT.
 3. **Which class the panel assumes.** Today it is a mixture: whichever telescope each site's code
    happens to belong to. Options: 1m only (which drops any site without one), or let the form choose
    the class and offer the sites that have it. Either way it needs the list of which classes each LCO
