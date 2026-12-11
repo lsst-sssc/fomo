@@ -87,12 +87,32 @@ telescopes on equatorial mounts, the class the observation portal calls `0m4`. S
 "OGG" rows are positioned on a different class of telescope from the others, and a limit looked up
 from the code would silently be the wrong class's.
 
-Tim also confirmed that the LCO 2m class is alt-azimuth, with MPC codes F65 and E10. In the bundled
-MPC list those are "Haleakala-Faulkes Telescope North" and "Siding Spring-Faulkes Telescope South".
-Which sites have a 1m, and under which code, still needs listing for ELP and OGG. In the bundled MPC
-list McDonald has V37 ("McDonald Observatory-LCO ELP") and V39 ("...ELP B") besides V38, which may be
-its 1m domes; Haleakala's only LCO entries are F65, T03 ("Haleakala-LCO Clamshell #3") and T04, none
-of which is named as a 1m dome.
+Tim also confirmed that the LCO 2m class is alt-azimuth, with MPC codes F65 and E10.
+
+### LCO telescopes by site and class
+
+From LCO's own list at <https://lco.global/observatory/sites/mpccodes/>, read on 2026-12-10. The class
+is the first three characters of the page's `TELID` column (`1m0a` is a 1m, `0m4b` a 0.35m).
+
+| Site | 1m | 0.35m (`0m4`) | 2m |
+|---|---|---|---|
+| OGG (Haleakala) | none | T04, T03 | F65 |
+| ELP (McDonald) | V37, V39 | V38, V45, V47 | none |
+| LSC (Cerro Tololo) | W85, W86, W87 | W89, W79 | none |
+| CPT (Sutherland) | K91, K92, K93 | L09 | none |
+| COJ (Siding Spring) | Q63, Q64 | Q58, Q59 | E10 |
+| TFN (Tenerife) | Z31, Z24 | Z21, Z17 | none |
+| TLV (Wise) | 097 | none | none |
+
+The page also lists SOAR (`4m0a`, Cerro Pachon) as I33.
+
+What follows from it:
+
+- **Haleakala has no 1m.** A 1m-only panel has five LCO sites, not six, plus Wise if wanted.
+- **ELP's 1m codes are V37 and V39.** The panel's current ELP code, V38, is a 0.35m.
+- **Every site but Wise has a 0.35m**, and only OGG and COJ have a 2m.
+- The page's names for the Haleakala 0.35m telescopes (T04 "Clamshell #1", T03 "Clamshell #2") differ
+  from the MPC's (T04 "OGG B #2", T03 "Clamshell #3"). The codes agree, and the code is what FOMO keys on.
 
 ## Decisions so far
 
@@ -121,8 +141,8 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
 
 - **`TelescopeClass`** in `solsys_code/solsys_code_observatory/`: a name (for example "LCO 1m"),
   hour-angle limits east and west, a minimum altitude and a zenith-avoidance radius. An alt-azimuth
-  class (the LCO 2m, confirmed) leaves the hour-angle limits empty; an equatorial class (the LCO
-  0.35m, confirmed) leaves the zenith radius empty.
+  class (the LCO 2m) leaves the hour-angle limits empty; an equatorial class (the LCO 1m and 0.35m)
+  leaves the zenith radius empty.
 - **`Observatory.telescope_class`**: a nullable link. An observatory nobody has classified keeps today's
   behaviour (horizon, airmass and twilight only).
 - **Sampling**: `get_nonsidereal_visibility` reads `Obs_HA_deg` as well as `Obs_Alt_deg` and passes the
@@ -139,9 +159,19 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
 
 ## Open questions
 
-1. **The values.** Known so far: the LCO 1m hour-angle limits, +/- 4.6 hours. Still needed: the 1m's
-   minimum altitude, the 0.35m's hour-angle limits and minimum altitude, and the 2m's minimum altitude
-   and zenith blind spot. They could not be fetched while writing this:
+1. **The values.** From Tim on 2026-12-10:
+
+   | Class | Mount | Hour-angle limits | Minimum altitude | Zenith blind spot |
+   |---|---|---|---|---|
+   | LCO 1m | equatorial | +/- 4.6 h | 15 degrees | not applicable |
+   | LCO 0.35m | equatorial | **needed** | 15 degrees | not applicable |
+   | LCO 2m | alt-azimuth | not applicable | 20 degrees | **needed** |
+
+   A minimum altitude of 15 degrees is an airmass of 3.86 and 20 degrees is 2.92, so at the default
+   airmass limit of 2.5 neither changes anything; they matter once the user loosens the airmass limit
+   or switches it off. (15 degrees is also where the airmass plot's axis is already cut off.)
+
+   The two missing values could not be fetched while writing this:
    - `https://configdb.lco.global/telescopes/` and `/sites/` could not be reached from the development
      machine (the connection failed; no HTTP response).
    - `https://observe.lco.global/api/instruments/` is reachable and lists the classes `0m4`, `1m0`,
@@ -151,9 +181,8 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
    0.35m are equatorial and the LCO 2m is alt-azimuth, so the class table needs both kinds of limit.
    Still to confirm: SOAR, Gemini, the VLT and LDT.
 3. **Which class the panel assumes.** Today it is a mixture: whichever telescope each site's code
-   happens to belong to. Options: 1m only (which drops any site without one), or let the form choose
-   the class and offer the sites that have it. Either way it needs the list of which classes each LCO
-   site has, and an MPC code for each.
+   happens to belong to. Options: 1m only (which drops OGG), or let the form choose the class and
+   offer the sites that have it. The site, class and code list is in the table above.
 4. **Are the east and west limits ever different** within a class, or is one number enough? The 1m's
    are the same on both sides.
 5. **The sidereal plot.** TOM's `target_plan` will go on ignoring the limits. Leave it, or propose the
@@ -161,7 +190,10 @@ classes), which is the kind of drift that PR #68 review finding 9 came from.
 6. **Showing the hour angle on the Ephemeris page.** It is already computed; adding a column is cheap
    and would make the limit visible to users.
 7. **Other telescopes.** SOAR, Gemini, the VLT and LDT each need an MPC code, a position and their
-   limits. The `Observatory` rows for them can come from the MPC as the LCO ones do.
+   limits. The `Observatory` rows for them can come from the MPC as the LCO ones do. SOAR's code is
+   I33; Wise (097) is on LCO's list as a 1m and could be offered with the others.
+8. **Which telescope of a class stands for a site.** Sites have two or three 1m domes. One code per
+   site and class is enough for the position, as today; the seed table should say which.
 
 ## Tests to write first
 
