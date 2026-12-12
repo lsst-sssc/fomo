@@ -24,7 +24,13 @@ from solsys_code.templatetags.visibility_extras import (
 )
 from solsys_code.tests.lco_observatories import create_lco_observatories
 from solsys_code.views import JPLSBDBQuery, split_number_unit_regex
-from solsys_code.visibility import CadenceWindow, cadence_window
+from solsys_code.visibility import (
+    CadenceWindow,
+    airmass_samples,
+    cadence_window,
+    observability_margins,
+    visibility_windows,
+)
 
 ## Silence logging during tests
 logging.disable(logging.CRITICAL)
@@ -433,6 +439,38 @@ class TestVisibilityFigures(SimpleTestCase):
         fig = airmass_figure({'LSC': (self.times, [None, 1.5, None, None])})
 
         self.assertEqual(fig.data[0].mode, 'lines+markers')
+
+    def test_airmass_figure_runs_to_the_interpolated_window_edges(self):
+        # With margins the line is carried to each window edge: here the target sets through airmass 2
+        # (30 deg altitude) three quarters of the way from the second sample to the third
+        altitudes = [36.0, 36.0, 28.0, 20.0]
+        dark = [-60.0] * 4
+        visibility = {
+            'LSC': (self.times, airmass_samples(altitudes, dark, 2.0), observability_margins(altitudes, dark, 2.0))
+        }
+
+        fig = airmass_figure(visibility, airmass_limit=2.0)
+
+        edge = self.times[1] + 0.75 * self.hour
+        self.assertEqual(list(fig.data[0].x), [self.times[0], self.times[1], edge, self.times[2], self.times[3]])
+        self.assertAlmostEqual(fig.data[0].y[2], 2.0, places=9)
+        self.assertEqual(list(fig.data[0].y[3:]), [None, None])
+        # Dots mark the samples only, not the added edge point
+        self.assertEqual(list(fig.data[0].marker.size), [4, 4, 0, 4, 4])
+        self.assertEqual(visibility_windows(visibility)['LSC'], [(self.times[0], edge)])
+
+    def test_airmass_figure_cuts_the_axis_off_for_an_edge_beyond_it(self):
+        # No sample is beyond the cut-off, but the line now runs on to the airmass limit of 5
+        altitudes = [40.0, 30.0, 5.0, 2.0]
+        dark = [-60.0] * 4
+        visibility = {
+            'LSC': (self.times, airmass_samples(altitudes, dark, 5.0), observability_margins(altitudes, dark, 5.0))
+        }
+
+        fig = airmass_figure(visibility, airmass_limit=5.0)
+
+        self.assertAlmostEqual(max(y for y in fig.data[0].y if y is not None), 5.0, places=9)
+        self.assertAlmostEqual(fig.layout.yaxis.range[0], 3.864, places=3)
 
     def test_cadence_figure_bars_and_midpoint(self):
         windows = {'COJ': [(self.t0, self.t0 + self.hour)], 'CPT': [(self.t0 + 2 * self.hour, self.t0 + 3 * self.hour)]}

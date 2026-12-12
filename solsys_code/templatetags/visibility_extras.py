@@ -14,7 +14,13 @@ from spiceypy.utils.exceptions import SpiceyError
 from solsys_code.ephem_utils import get_nonsidereal_visibility
 from solsys_code.forms import DEFAULT_MAX_AIRMASS, NonSiderealVisibilityForm
 from solsys_code.solsys_code_observatory.models import Observatory
-from solsys_code.visibility import LCO_SITES, cadence_window, repeat_cadence_window, visibility_windows
+from solsys_code.visibility import (
+    LCO_SITES,
+    airmass_curve,
+    cadence_window,
+    repeat_cadence_window,
+    visibility_windows,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,33 +64,41 @@ def lco_observatories(sitecodes):
     return {sitecode.upper(): by_obscode[obscode] for sitecode, obscode in obscodes.items() if obscode in by_obscode}
 
 
-def airmass_figure(visibility, width=600, height=400):
+def airmass_figure(visibility, width=600, height=400, airmass_limit=None):
     """
     Airmass against time, one line per site, in the same style as TOM's ``target_plan`` tag. Sites with no
     visible samples are left greyed out in the legend (``visible='legendonly'``). The airmass axis is cut off
     at ``MAX_PLOTTED_AIRMASS``; samples beyond it stay in the traces and can be reached by zooming out.
 
+    Where a site's samples carry margins, each line is carried on from its first and last sample to the
+    interpolated window edge (see ``airmass_curve``), so that it starts and ends where the window does.
+    Dots mark the samples only.
+
     :param visibility: ``{site: (times, airmasses, ...)}`` as returned by ``get_nonsidereal_visibility``
+    :param airmass_limit: The airmass limit ``visibility`` was sampled with; needed to place the edge points
     :rtype: plotly.graph_objs.Figure
     """
-    data = [
-        go.Scatter(
-            x=list(times),
-            y=airmasses,
-            # Markers as well, because a line draws nothing for a sample with None on both sides
-            mode='lines+markers',
-            marker={'size': 4},
-            name=site,
-            visible=True if any(airmass is not None for airmass in airmasses) else 'legendonly',
+    data = []
+    plotted_airmasses = []
+    for site, (times, airmasses, *rest) in visibility.items():
+        if rest:
+            x, y, on_sample = airmass_curve(times, airmasses, rest[0], airmass_limit)
+        else:
+            x, y, on_sample = list(times), list(airmasses), [True] * len(airmasses)
+        plotted_airmasses += y
+        data.append(
+            go.Scatter(
+                x=x,
+                y=y,
+                # Markers as well, because a line draws nothing for a sample with None on both sides
+                mode='lines+markers',
+                marker={'size': [4 if sample else 0 for sample in on_sample]},
+                name=site,
+                visible=True if any(airmass is not None for airmass in y) else 'legendonly',
+            )
         )
-        for site, (times, airmasses, *_) in visibility.items()
-    ]
     yaxis = {'title': 'Airmass', 'autorange': 'reversed'}
-    if any(
-        airmass is not None and airmass > MAX_PLOTTED_AIRMASS
-        for _, airmasses, *_ in visibility.values()
-        for airmass in airmasses
-    ):
+    if any(airmass is not None and airmass > MAX_PLOTTED_AIRMASS for airmass in plotted_airmasses):
         # sec z is never below 1; 0.9 leaves the same room above the best airmass as autorange would
         yaxis = {'title': 'Airmass', 'range': [MAX_PLOTTED_AIRMASS, 0.9]}
     layout = go.Layout(xaxis={'title': 'UTC'}, yaxis=yaxis, width=width, height=height)
@@ -236,7 +250,9 @@ def nonsidereal_target_plan(context, interval=15, width=600, height=400):
         )
         return result
     result['airmass_graph'] = offline.plot(
-        airmass_figure(visibility, width, height), output_type='div', show_link=False
+        airmass_figure(visibility, width, height, float(form.cleaned_data['airmass'])),
+        output_type='div',
+        show_link=False,
     )
 
     windows = visibility_windows(visibility)

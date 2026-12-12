@@ -9,6 +9,7 @@ from django.test import SimpleTestCase
 from solsys_code.visibility import (
     NO_AIRMASS_LIMIT,
     CadenceWindow,
+    airmass_curve,
     airmass_samples,
     cadence_window,
     observability_margins,
@@ -259,6 +260,104 @@ class TestObservabilityMargins(SimpleTestCase):
         airmasses = airmass_samples(altitudes, sun_altitudes, airmass_limit=2.5)
         margins = observability_margins(altitudes, sun_altitudes, airmass_limit=2.5)
         self.assertEqual([airmass is not None for airmass in airmasses], [min(margin) > 0 for margin in margins])
+
+
+class TestAirmassCurve(SimpleTestCase):
+    def setUp(self):
+        self.times = [t(16, 0) + i * timedelta(hours=1) for i in range(6)]
+        self.dark = [-60.0] * 6
+
+    def curve(self, altitudes, sun_altitudes, airmass_limit):
+        airmasses = airmass_samples(altitudes, sun_altitudes, airmass_limit)
+        margins = observability_margins(altitudes, sun_altitudes, airmass_limit)
+        windows = visibility_windows({'LSC': (self.times, airmasses, margins)})['LSC']
+        return airmass_curve(self.times, airmasses, margins, airmass_limit), windows
+
+    def test_run_ends_on_the_airmass_limit_at_the_window_edges(self):
+        # Airmass 2 is 30 deg altitude: the target rises through it a quarter of the way from 01:00 to 02:00
+        # and sets through it three quarters of the way from 03:00 to 04:00
+        (times, airmasses, on_sample), windows = self.curve([20.0, 28.0, 36.0, 36.0, 28.0, 20.0], self.dark, 2.0)
+
+        self.assertEqual(
+            times, [t(16, 0), t(16, 100), t(16, 115), t(16, 200), t(16, 300), t(16, 345), t(16, 400), t(16, 500)]
+        )
+        self.assertEqual(on_sample, [True, True, False, True, True, False, True, True])
+        self.assertEqual([airmasses[i] for i in (0, 1, 6, 7)], [None] * 4)
+        for index in (2, 5):
+            self.assertAlmostEqual(airmasses[index], 2.0, places=9)
+        for index in (3, 4):
+            self.assertAlmostEqual(airmasses[index], 1.0 / math.sin(math.radians(36.0)), places=9)
+        # The line ends where the window does
+        self.assertEqual(windows, [(times[2], times[5])])
+
+    def test_twilight_edge_has_the_airmass_of_the_target_there(self):
+        # The Sun sets through -18 deg half way from 01:00 to 02:00, when the rising target is at 46 deg
+        altitudes = [40.0, 44.0, 48.0, 52.0, 56.0, 60.0]
+        sun_altitudes = [-10.0, -14.0, -22.0, -30.0, -38.0, -46.0]
+
+        (times, airmasses, on_sample), windows = self.curve(altitudes, sun_altitudes, 2.5)
+
+        self.assertEqual(times[:4], [t(16, 0), t(16, 100), t(16, 130), t(16, 200)])
+        self.assertEqual(on_sample[:4], [True, True, False, True])
+        self.assertAlmostEqual(airmasses[2], 1.0 / math.sin(math.radians(46.0)), places=9)
+        self.assertEqual(windows[0][0], times[2])
+
+    def test_runs_reaching_the_ends_of_the_range_get_no_extra_point(self):
+        altitudes = [40.0, 36.0, 28.0, 28.0, 36.0, 40.0]
+
+        (times, airmasses, on_sample), windows = self.curve(altitudes, self.dark, 2.0)
+
+        self.assertEqual(times[0], self.times[0])
+        self.assertEqual(times[-1], self.times[-1])
+        self.assertEqual(on_sample, [True, True, False, True, True, False, True, True])
+        self.assertEqual(windows, [(times[0], times[2]), (times[5], times[7])])
+
+    def test_single_sample_run_becomes_a_line_between_its_edges(self):
+        (times, airmasses, on_sample), windows = self.curve([10.0, 10.0, 26.0, 34.0, 26.0, 10.0], self.dark, 2.0)
+
+        self.assertEqual(on_sample, [True, True, True, False, True, False, True, True])
+        self.assertEqual(times[3:6], [t(16, 230), t(16, 300), t(16, 330)])
+        self.assertAlmostEqual(airmasses[3], 2.0, places=9)
+        self.assertAlmostEqual(airmasses[5], 2.0, places=9)
+        self.assertEqual(windows, [(times[3], times[5])])
+
+    def test_horizon_edge_without_an_airmass_limit_is_left_out(self):
+        # sec z has no finite value at the horizon, so there is nothing to plot at that edge
+        altitudes = [-5.0, 5.0, 15.0, 15.0, 5.0, -5.0]
+
+        (times, airmasses, on_sample), _ = self.curve(altitudes, self.dark, NO_AIRMASS_LIMIT)
+
+        self.assertEqual(times, self.times)
+        self.assertEqual(on_sample, [True] * 6)
+
+    def test_default_airmass_limit_is_10(self):
+        (times, airmasses, on_sample), _ = self.curve([0.0, 4.0, 8.0, 12.0, 16.0, 20.0], self.dark, None)
+
+        self.assertEqual(on_sample, [True, True, False, True, True, True, True])
+        self.assertAlmostEqual(airmasses[2], 10.0, places=9)
+
+    def test_unusable_margins_add_no_point(self):
+        airmasses = [None, 1.5, 1.2, None, None, None]
+        margins = [(nan, 30.0), (10.0, 30.0), (20.0, 30.0), (nan, 30.0), (nan, 30.0), (nan, 30.0)]
+
+        times, curve_airmasses, on_sample = airmass_curve(self.times, airmasses, margins, 2.0)
+
+        self.assertEqual(times, self.times)
+        self.assertEqual(curve_airmasses, airmasses)
+        self.assertEqual(on_sample, [True] * 6)
+
+    def test_numpy_times(self):
+        altitudes = [20.0, 28.0, 36.0, 36.0, 28.0, 20.0]
+        airmasses = airmass_samples(altitudes, self.dark, 2.0)
+        margins = observability_margins(altitudes, self.dark, 2.0)
+
+        times, _, on_sample = airmass_curve(np.array(self.times), airmasses, margins, 2.0)
+
+        self.assertEqual(times[2], t(16, 115))
+        self.assertEqual(on_sample.count(False), 2)
+
+    def test_no_samples(self):
+        self.assertEqual(airmass_curve([], [], [], 2.0), ([], [], []))
 
 
 class TestCadenceWindow(SimpleTestCase):

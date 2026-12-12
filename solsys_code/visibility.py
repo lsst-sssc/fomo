@@ -69,6 +69,11 @@ def _sec_z_limit(airmass_limit) -> float:
     return math.inf if airmass_limit >= NO_AIRMASS_LIMIT else float(airmass_limit)
 
 
+def _altitude_limit_deg(airmass_limit) -> float:
+    """The altitude at which the plane-parallel airmass equals ``airmass_limit``; the horizon for no limit."""
+    return math.degrees(math.asin(1.0 / _sec_z_limit(airmass_limit)))
+
+
 def airmass_samples(altitudes_deg, sun_altitudes_deg, airmass_limit=None, sun_alt_limit_deg=-18.0) -> list:
     """
     Converts sampled target and Sun altitudes into the ``[airmass | None]`` list used by ``visibility_windows``.
@@ -117,7 +122,7 @@ def observability_margins(altitudes_deg, sun_altitudes_deg, airmass_limit=None, 
     :rtype: list
     :raises ValueError: if ``airmass_limit`` is below 1
     """
-    altitude_limit_deg = math.degrees(math.asin(1.0 / _sec_z_limit(airmass_limit)))
+    altitude_limit_deg = _altitude_limit_deg(airmass_limit)
     return [
         (float(alt - altitude_limit_deg), float(sun_alt_limit_deg - sun_alt))
         for alt, sun_alt in zip(altitudes_deg, sun_altitudes_deg, strict=True)
@@ -198,6 +203,60 @@ def visibility_windows(samples: dict[str, tuple]) -> dict[str, list[Interval]]:
             intervals.append(_run_interval(times, first, len(valid) - 1, margins))
         windows[site] = intervals
     return windows
+
+
+def _edge_point(times: list, margins, valid: int, invalid: int, altitude_limit_deg: float) -> list:
+    """
+    The point to plot at the window edge between a valid sample and the invalid one next to it, as a
+    one-element list of ``(time, airmass, False)``; empty where the airmass there cannot be worked out.
+    """
+    fraction = _crossing_fraction(margins, valid, invalid)
+    inside, outside = margins[valid][0], margins[invalid][0]
+    altitude_deg = altitude_limit_deg + inside + (outside - inside) * fraction
+    # Not `altitude_deg <= ...`, so that a NaN altitude is rejected too. The small margin is for an edge at
+    # the horizon (no airmass limit), where rounding leaves the altitude a hair either side of zero.
+    if not altitude_deg > 1e-6:
+        return []
+    time = times[valid] + (times[invalid] - times[valid]) * fraction
+    return [(time, 1.0 / math.sin(math.radians(altitude_deg)), False)]
+
+
+def airmass_curve(times, airmasses, margins, airmass_limit=None) -> tuple[list, list, list]:
+    """
+    One site's airmass samples with a point added at each interpolated window edge, for plotting.
+
+    A line through the samples alone stops on the last observable sample, up to one sampling interval short
+    of the window edge that ``visibility_windows`` reports. This adds the edge itself to both ends of each
+    run of observable samples: at the time of the window edge, with the airmass the target has there (the
+    airmass limit itself where that limit ends the window, otherwise from the target's altitude interpolated
+    between the two samples).
+
+    No point is added where a run reaches the first or last sample, as the window is not extended there
+    either, or where the airmass at the edge cannot be worked out: with margins that hold no target altitude,
+    or at the horizon when there is no airmass limit.
+
+    :param times: Time of each sample
+    :param airmasses: Airmass of each sample, ``None`` where it is not observable (see ``airmass_samples``)
+    :param margins: ``(target clearance, Sun clearance)`` of each sample, from ``observability_margins`` with
+        the same ``airmass_limit``
+    :param airmass_limit: The airmass limit the samples were made with
+    :return: ``(times, airmasses, on_sample)`` with the edge points in place; ``on_sample`` is ``False`` for
+        the added points and ``True`` for the samples
+    :rtype: tuple[list, list, list]
+    :raises ValueError: if ``airmass_limit`` is below 1
+    """
+    times = list(times)
+    altitude_limit_deg = _altitude_limit_deg(airmass_limit)
+    valid = [_is_valid(airmass) for _, airmass in zip(times, airmasses, strict=True)]
+    curve = []
+    for index, airmass in enumerate(airmasses):
+        if valid[index] and index > 0 and not valid[index - 1]:
+            curve += _edge_point(times, margins, index, index - 1, altitude_limit_deg)
+        curve.append((times[index], airmass, True))
+        if valid[index] and index < len(times) - 1 and not valid[index + 1]:
+            curve += _edge_point(times, margins, index, index + 1, altitude_limit_deg)
+    curve_times, curve_airmasses, on_sample = ([point[i] for point in curve] for i in range(3))
+    return curve_times, curve_airmasses, on_sample
 
 
 def _as_timedelta(period) -> timedelta:

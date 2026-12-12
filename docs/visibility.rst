@@ -45,7 +45,12 @@ What is shown
 **Airmass plot.** One line per site, airmass increasing downwards as in the TOM
 Toolkit's own plot. A sample is dropped (the line is broken) when the target is
 below the horizon, above the airmass limit, or the Sun is above -18° (i.e.
-outside astronomical night). The airmass axis stops at 3.86 (15° altitude),
+outside astronomical night). Dots mark the samples, which are 15 to 30 minutes
+apart. Each line is carried on past its first and last sample to the start and
+end of the visibility window, which are interpolated between samples, so the
+line begins and ends at the same times as the site's bar in the cadence chart
+below. Where the airmass limit ends the window, the line ends on the limit.
+The airmass axis stops at 3.86 (15° altitude),
 because sec z grows without limit towards the horizon and would squash the
 rest of the plot. With a higher limit, or none, the lines run off the bottom
 of the plot; the samples are still there, so drag the axis to see them, and
