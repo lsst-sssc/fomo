@@ -79,6 +79,21 @@ class TestMPCObscodeFetcher(TestCase):
         self.assertEqual(obs.created, datetime(2019, 5, 25, 0, 11, 26, tzinfo=UTC))
         self.assertEqual(obs.modified, datetime(2025, 4, 15, 20, 52, 50, tzinfo=UTC))
 
+    def test_to_observatory_updates_the_one_given(self):
+        existing = Observatory.objects.create(
+            obscode='E10', name='Siding Spring-LCO', short_name='', lat=-31.273, lon=149.071, altitude=1116
+        )
+
+        obs = self.fetcher.to_observatory(existing)
+
+        self.assertEqual(obs.pk, existing.pk)
+        self.assertEqual(Observatory.objects.count(), 1)
+        saved = Observatory.objects.get(obscode='E10')
+        self.assertEqual(saved.name, 'Siding Spring-Faulkes Telescope South')
+        self.assertEqual(saved.short_name, 'Siding Spring-Faulkes Telescope South')
+        self.assertAlmostEqual(saved.lat, -31.272803156)
+        self.assertAlmostEqual(saved.altitude, 1154.26336, 5)
+
     def test_to_radar_observatory(self):
         self.fetcher.obs_data = {
             'created_at': 'Sat, 25 May 2019 00:11:21 GMT',

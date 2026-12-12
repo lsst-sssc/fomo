@@ -25,6 +25,10 @@ python manage.py createsuperuser
 python manage.py fetch_jplsbdb_objects --orbital_constraints "e>=1.2,q<1.3" --group_name NEOs
 python manage.py fetch_jplsbdb_objects --orbit_class IEO
 
+# Custom management command: create/update the Observatory rows of the six LCO sites from the MPC API.
+# One-time setup for the non-sidereal Plan panel, which only reads them; safe to re-run.
+python manage.py seed_lco_observatories
+
 # Tests — the Django test runner is the only test runner (see "Testing" below):
 python manage.py test                          # everything, incl. Playwright browser tests (needs `playwright install chromium`)
 python manage.py test --exclude-tag functional # what pre-commit and the CI unit-test matrix run
