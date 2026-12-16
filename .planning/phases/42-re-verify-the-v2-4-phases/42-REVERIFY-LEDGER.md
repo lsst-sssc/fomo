@@ -5,23 +5,28 @@ A value of `pending` means not yet decided. The order below is the fixed re-run 
 plans' dependencies and never by directory listing order, which puts 37.1 before 37 (D-12).
 
 base: 1003b8d301535f510f8095277fd9b395cc493486
-score_rule: "superseded truths, and truths replaced within v2.4 by a later plan of the same phase, count in neither the numerator nor the denominator; the report states them separately -- proposed, to be confirmed or amended at the Phase 34 checkpoint"
+score_rule: "superseded truths, and truths replaced within v2.4 by a later plan of the same phase, count in neither the numerator nor the denominator; the report states them separately (confirmed at the Phase 34 checkpoint, 2026-12-16)"
 
 ## Phase 34
 
 archived_dir: .planning/milestones/v2.4-phases/34-the-observation-projector-trigger
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-superseded: pending
-gaps: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-inserted_42_1: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 91/94 must-haves verified
+verified: 2026-12-16T23:18:54Z
+trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+superseded: FIX-14 (34 SC 1, a CANCELED record with no stored block has no event); FIX-14 (34-01 truth 1, saving such a record removes its event); FIX-14 (34-01 truth 3, the marked-never-dropped rule for that one case); FIX-15 (34-01 truth 3, [o] instead of [X] for an expired record that took data); FIX-12 (34-02 truth 11, request token instead of coarse aperture token); FIX-12 (34-02 truth 13, request token kept under [O]); Phase 40 D-03/D-04 (34-04 truth 2, takeover shown by the notebook); Phase 40 D-03/D-04 (34-04 truth 5, first and second sweep lines differ); Phase 40 D-03/D-04 (34-07 truth 1, takeover cell shows real work); Phase 40 D-03/D-04 (34-07 truth 2, first sweep non-zero, second zero); Phase 40 D-03/D-04 (34-07 truth 3, empty takeover fails loudly); Phase 40 D-03/D-04 (34-07 truth 4, notebook quotes the observed re-titled pair)
+gaps: G1: demo notebook calls the committed 2026-09-15 baseline JSON the SCHED-06 closure evidence (34-04 truth 6, 34-07 truth 4) -> recorded (wording in a demo notebook, not wrong behaviour; no operator decision in live use is known to have rested on it)
+human_items_left_open: human 1 (SC 4 / SCHED-06 live narrowing [Q] -> [S] -> [O] with the unattended runner as the only actor; record 4472599 first) -- open: forward watch of a queued record on the branch calendar
+finalise_dispatch: yes
+inserted_42_1: no
+fix_ids: none
+decided_at: 2026-12-16T23:16:58Z
+developer_reply: |
+  score_rule: confirm
+  superseded 1-12: agree
+  gap 1: record -- wording in a demo notebook, not wrong behaviour; no operator decision in live use is known to have rested on it
+  human 1: open -- forward watch of a queued record on the branch calendar
+  human 2: pass
 
 ## Phase 35
 
