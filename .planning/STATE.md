@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 42
 current_phase_name: Re-verify the v2.4 Phases
 status: executing
-stopped_at: Completed 42-01-PLAN.md
-last_updated: "2026-10-16T15:41:35.802Z"
-last_activity: 2026-10-16
-last_activity_desc: Plan 42-01 complete
-state_head: 1a752319dcadcdcff7f64e81ba225384bd73f254
+stopped_at: Completed 42-02-PLAN.md
+last_updated: "2026-12-16T23:22:04.240Z"
+last_activity: 2026-12-16
+last_activity_desc: Plan 42-02 complete
+state_head: 988bf496581726f372a435d4aead436e5da7d3e1
 progress:
   total_phases: 7
   completed_phases: 45
   total_plans: 74
-  completed_plans: 68
-  percent: 92
+  completed_plans: 69
+  percent: 93
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42 (Re-verify the v2.4 Phases) — EXECUTING
-Plan: 42-01 complete (2 of 7 next)
-Status: Plan 42-01 complete; ready to execute 42-02
-Last activity: 2026-10-16 — Plan 42-01 complete (BASE 1003b8d3 pinned, suite baseline recorded, five dispatch packets cut)
+Plan: 42-02 complete (2 of 7 complete, 3 of 7 next)
+Status: Plan 42-02 complete; ready to execute 42-03
+Last activity: 2026-12-16 — Plan 42-02 complete (Phase 34 re-verified: gaps_found 91/94, 12 superseded agreed, gap G-34-R1 recorded, human item 1 left open, no Phase 42.1)
 
-Progress: [████████████████████] 67/67 plans ([█████████░] 92%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 not started
+Progress: [█████████░] 69/74 plans (93%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (2 of 7 plans complete)
 
 ## Performance Metrics
 
@@ -109,6 +109,7 @@ Progress: [████████████████████] 67/67 p
 | Phase 41.1 P24 | 8 min | 3 tasks | 7 files |
 | Phase 41.1 P25 | 15 min | 3 tasks | 10 files |
 | Phase 42 P01 | 10 min | 3 tasks | 10 files |
+| Phase 42 P02 | 15min | 3 tasks | 3 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -228,6 +229,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 41.1]: WR-02 decided keep-step-2 (developer, 2026-10-15T18:05:41Z): the sole-High checkbox gate stays on step 2's site mismatch; other telescope mismatches keep the checkbox, runbook says so, test pins it, AR-41.1-06 accepts T-41.1-71
 - [Phase 41.1]: WR-07 option (b) (developer, 2026-10-15), executed in 41.1-25: a different camera at a matching site stays High 0.82 and listed with its own Confirm but gets no bulk-confirm checkbox; AttributionCandidate.checkbox_eligible requires instrument similarity strictly above INSTRUMENT_FAMILY_ONLY_SIMILARITY, read by _sole_high_candidate_pk() at the page and the server; band, score, weights and HIGH_BAND_MIN unchanged
 - [Phase 42]: BASE for Phase 42 is 1003b8d3; one suite run (2649 unit, 15 functional, 38 notebook guard, all OK) is cited by every v2.4 re-verification report (D-11) — The code at BASE equals the last code commit 9517db00, so one run describes it; a 42.1 code change needs a new run
+- [Phase 42]: Phase 34 re-verification: score rule confirmed (superseded truths count in neither numerator nor denominator); all 12 superseded entries agreed; gap G-34-R1 recorded not fixed; human item 1 left open as a forward watch; Phase 42.1 not inserted
 
 ### Pending Todos
 
@@ -304,8 +306,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-10-16T15:41:35.412Z
-**Stopped at:** Completed 42-01-PLAN.md
+**Last session:** 2026-12-16T23:22:03.843Z
+**Stopped at:** Completed 42-02-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

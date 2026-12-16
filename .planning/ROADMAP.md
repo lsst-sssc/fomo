@@ -581,7 +581,7 @@ Plans:
   2. Every gap a re-run finds is either fixed in this milestone under its own REQ-ID or listed with a reason in that report's gaps section and in `.planning/MILESTONES.md`'s v2.4 Known Gaps
   3. `.planning/MILESTONES.md`'s v2.4 entry no longer lists "stale verification reports" as a known gap, and records the re-verification date and outcome for each of the five phases
 
-**Plans**: 1/7 plans executed (one per wave, strictly sequential: a baseline, one re-run per phase in the order 34, 35, 36, 37, 37.1 with a blocking developer checkpoint after each, then the milestone record; the verifier is dispatched by the orchestrating session at each re-run plan's checkpoint, because the executor has no Agent tool)
+**Plans**: 2/7 plans executed (one per wave, strictly sequential: a baseline, one re-run per phase in the order 34, 35, 36, 37, 37.1 with a blocking developer checkpoint after each, then the milestone record; the verifier is dispatched by the orchestrating session at each re-run plan's checkpoint, because the executor has no Agent tool)
 
 Plans:
 
@@ -589,7 +589,7 @@ Plans:
 - [x] 42-01-PLAN.md — Baseline (tracer: Phase 34's packet and every executor-side step a re-run rests on -- pinned BASE, the D-04 manifest, `42-check.sh`, `init.phase-op`, a throwaway fingerprint): the five verifier prompts cut by script from `v2.4-ROADMAP.md` (D-10), the shared verifier brief (D-01..D-09, D-13, D-14, the stock-verifier trap overrides), the one full-suite run at BASE (D-11), the ledger (REVERIFY-01)
 
 **Wave 2** *(blocked on Wave 1 completion; developer checkpoint)*
-- [ ] 42-02-PLAN.md — Phase 34 re-run (tracer: the packet's leads and pre-flight): FIX-14/FIX-12/FIX-06/FIX-15 tested as supersessions under D-02; orchestrator dispatches the verifier; developer triages and confirms the score rule; dispositions recorded, 42.1 inserted at the first fix-now gap (REVERIFY-01, REVERIFY-02)
+- [x] 42-02-PLAN.md — Phase 34 re-run (tracer: the packet's leads and pre-flight): FIX-14/FIX-12/FIX-06/FIX-15 tested as supersessions under D-02; orchestrator dispatches the verifier; developer triages and confirms the score rule; dispositions recorded, 42.1 inserted at the first fix-now gap (REVERIFY-01, REVERIFY-02)
 
 **Wave 3** *(blocked on Wave 2 completion; developer checkpoint)*
 - [ ] 42-03-PLAN.md — Phase 35 re-run (tracer: the D-17 CR-05 trigger check on a stamped read-only snapshot, then the packet): FIX-02/FIX-07 candidates, CR-05 named as the acknowledged SC 3 narrowing; developer triage; the parked todo gains its dated Checked line (REVERIFY-01, REVERIFY-02)
@@ -658,7 +658,7 @@ Plans:
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
-| 42. Re-verify the v2.4 Phases | v2.5 | 1/7 | In Progress | - |
+| 42. Re-verify the v2.4 Phases | v2.5 | 2/7 | In Progress | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
