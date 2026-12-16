@@ -21,6 +21,7 @@ finalise_dispatch: yes
 inserted_42_1: no
 fix_ids: none
 decided_at: 2026-12-16T23:16:58Z
+reply_collected: the developer typed the score_rule line and the human 1 line; superseded, gap 1 and human 2 were chosen in a selection dialog ("Agree with all 12"; "Record", where the option stated the verifier's reason, repeated in the gap 1 line; "Pass", where the option read "All 15 verdicts confirmed and the D-11 sun_event() extension accepted"); before answering human 1 the developer asked for more evidence and a second verifier run on 2026-12-16 added it to the report
 developer_reply: |
   score_rule: confirm
   superseded 1-12: agree
