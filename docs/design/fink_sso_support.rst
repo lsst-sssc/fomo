@@ -256,9 +256,10 @@ What follows from it:
   median of 8.0 minutes, between 5.8 and 13.1.
 * **Reading is limited by the network.**  The median alert was 116 kB.  One
   consumer with the client's default settings read about 14 alerts a second
-  across the ten partitions, so a 56,000-alert night takes around 70 minutes to
-  read; decoding an alert takes 0.1 ms.  Raising the fetch sizes stalled the
-  client and should be avoided.
+  across the ten partitions; decoding an alert takes 0.1 ms.  Raising the fetch
+  sizes stalled the client and should be avoided.  The stream itself, storing
+  what it matched, later averaged 11.7 a second over 60,047 alerts; see `The
+  first full run`_ for the run-time estimate that follows from it.
 
 Science modules
 ^^^^^^^^^^^^^^^
@@ -673,10 +674,10 @@ What the stream does with each alert:
 
   .. code-block:: text
 
-      fink_is_solar_system_lsst: stopped. 60047 alerts read, 23 alerts stored, 3 targets (3 new)
+      fink_is_solar_system_lsst: stopped. 60047 alerts read, 248 alerts stored, 6 targets (6 new)
         Known comets: 0 alerts stored, 0 targets (0 new)
-        NEOs 50-200 m with small Earth MOID: 0 alerts stored, 0 targets (0 new)
-        Trans-Neptunian objects: 23 alerts stored, 3 targets (3 new)
+        NEOs 50-200 m with small Earth MOID: 1 alerts stored, 1 targets (1 new)
+        Trans-Neptunian objects: 247 alerts stored, 5 targets (5 new)
 
   An alert that matches two filters counts once in the total and once for
   each of them, so the filters' counts can add up to more than the total.  The
@@ -686,6 +687,112 @@ A trial of the stream on 400 live alerts into a throwaway database read 13.7
 alerts a second.  With two filters added for the trial it created two
 near-Earth objects as targets, one of them after fetching its MOID from JPL,
 and added photometry to a target that was already there.
+
+The first full run
+^^^^^^^^^^^^^^^^^^
+
+On 2026-12-17 the stream was run into a development database with the three
+starting filters, from the oldest alert the topic retained to the newest:
+60,047 alerts from the nights of 14 to 16 December.  It took 86 minutes, 11.7
+alerts a second, and no alert failed to decode or store.  248 alerts matched a
+filter, for six objects, none of which FOMO held.  The run predates the
+per-filter lines in the log, so the counts by filter below, and in the example
+above, are taken from the database.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 10 10 10 12 24
+
+   * - Target
+     - Filter
+     - a (au)
+     - q (au)
+     - H
+     - Detections
+     - Bands and magnitudes
+   * - 2019 FE
+     - NEO
+     - 1.92
+     - 0.91
+     - 24.2
+     - 1
+     - i, 21.5
+   * - 2025 YC23
+     - TNO
+     - 40.1
+     - 35.9
+     - 6.9
+     - 21
+     - g r i z, 22.2 to 23.6
+   * - (535021) 2014 WL509
+     - TNO
+     - 41.7
+     - 36.3
+     - 6.0
+     - 126
+     - g r i z, 21.3 to 23.2
+   * - 2026 AB27
+     - TNO
+     - 42.0
+     - 37.4
+     - 7.5
+     - 4
+     - g r i, 23.4 to 23.9
+   * - 2026 DS78
+     - TNO
+     - 66.9
+     - 24.1
+     - 7.8
+     - 94
+     - g r i z, 22.2 to 23.8
+   * - 2015 TP362
+     - TNO
+     - 72.3
+     - 37.2
+     - 7.0
+     - 2
+     - i, 22.7 to 22.9
+
+What it showed:
+
+* **How long a run takes.**  About 700 alerts a minute, or 42,000 an hour.
+  From that, as a guide:
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 60 40
+
+     * - To read
+       - Takes about
+     * - A full night of 56,000 alerts
+       - 80 minutes
+     * - The largest night seen, 69,000 alerts
+       - 100 minutes
+     * - Three full nights, as after starting a new consumer group or being
+         down for the retention period
+       - 4 hours
+
+  A full night's alerts arrive over eight hours or so, about two a second, so
+  a stream left running reads several times faster than they arrive and stays
+  within minutes of the newest.  This is one run, with three filters that
+  matched rarely and a SQLite database.  A filter that stores far more, or
+  that needs many MOID lookups at JPL, would slow it.
+
+* **The filters are selective.**  One alert in 240 was stored, and six targets
+  came from three nights.  At that rate the filters, not the alert volume, set
+  how fast FOMO grows.
+* **The NEO filter works on real data.**  2019 FE has an Earth MOID of 0.00095
+  au and an H that puts it near 50 m.  It was detected once.
+* **The comet filter matched nothing**, as expected while alerts associate at
+  1 arcsec; see `Comets`_.
+* **Deep-field objects dominate the photometry.**  Three objects in the COSMOS
+  deep field, where an object is observed many times a night in several bands,
+  account for 241 of the 248 detections.  The magnitudes are as measured in
+  each band, with no colour correction, so a multi-band lightcurve shows the
+  object's colours as offsets between the bands.
+* **The target page shows the result without further work.**  The photometry
+  plot and table display the points by band, and the target carries its other
+  designation as an alias.
 
 Recommended Path
 ----------------
@@ -736,6 +843,11 @@ The first four steps make up a minimum viable product.  Steps 2 to 4 are built.
    ``/api/v1/sso`` for its earlier Rubin detections.
 #. **A brightness-anomaly filter.**  Needs per-object history, so it follows
    the ingestion and backfill steps.
+#. **An orbit type for each target.**  A target shows its elements but not what
+   kind of object it is.  Store a type based on JPL's orbit classes, so that
+   targets can be listed and narrowed by it.  JPL's Small-Body Database returns
+   the class in the same answer as the Earth MOID, and the alert carries MPC's
+   own under ``categorization`` in ``mpc_orb_jsonb``.
 #. **Upstream.**  Offer filters that prove useful to ``fink-filters``.  The
    ``survey`` argument, a multi-survey API URL and the SSO query are general
    ``tom_fink`` problems (#103, #113) and are better fixed there than carried
