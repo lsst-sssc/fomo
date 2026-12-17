@@ -205,8 +205,59 @@ Details that affect how the alert can be used:
 * ``diaObject`` is present as a block but every field in it was null.
 * The message was 194 kB, almost all of it cutouts.
 
-This is one alert.  Which fields are reliably populated needs checking across a
-night's worth before filters depend on them.
+A sample of 500 alerts
+^^^^^^^^^^^^^^^^^^^^^^
+
+On 2026-12-17 the 500 oldest alerts retained in the topic were read and
+checked.  They are a narrow sample: 18 minutes of one night, almost all from the
+COSMOS deep field in the u band, covering 197 distinct objects.  A wide-survey
+night may differ.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 55
+
+   * - Field
+     - Result
+   * - ``ssSource`` and ``mpc_orbits`` blocks
+     - Present in all 500
+   * - ``a``, ``q``, ``e``, ``i``, ``h``, ``g``, ``arc_length_total``, ``nopp``
+     - Always populated
+   * - ``earth_moid``
+     - Missing for 65 of the 197 objects
+   * - ``period``
+     - Missing for 70 of the 197 objects
+   * - ``ephVmag``, along- and cross-track offsets, the ``mpc_orbits``
+       timestamps
+     - Never populated
+   * - ``ephRate``
+     - Always zero
+   * - IAU name in ``mpc_orb_jsonb``
+     - Empty for all, including numbered objects
+   * - ``extendedness``, ``trailLength``
+     - Missing in 17 and 14 alerts
+
+What follows from it:
+
+* **The Earth MOID cannot be relied on.**  The objects without one include a
+  near-Earth object, the Amor (259802) 2004 BJ86.  A filter that constrains
+  the MOID therefore looks it up in JPL's Small-Body Database when the alert
+  has none, but only for an object that has passed every other condition, so
+  that the lookup is made for a few objects a night and not for a third of the
+  stream.
+* **Targets match by number or provisional designation, never by name.**  477
+  of the 500 alerts were for numbered objects, and the number was present for
+  each.  ``ssSource.designation`` is the provisional designation even then.
+* **The orbit class is usable.**  It was Main Belt, Amor, Mars Crosser, Centaur
+  or Other; every object was typed ``Minor Planet``.  No comet appeared, so how
+  a comet is typed is still unknown.
+* **Alerts arrive within minutes.**  Publication trailed observation by a
+  median of 8.0 minutes, between 5.8 and 13.1.
+* **Reading is limited by the network.**  The median alert was 116 kB.  One
+  consumer with the client's default settings read about 14 alerts a second
+  across the ten partitions, so a 56,000-alert night takes around 70 minutes to
+  read; decoding an alert takes 0.1 ms.  Raising the fetch sizes stalled the
+  client and should be avoided.
 
 Science modules
 ^^^^^^^^^^^^^^^
@@ -426,8 +477,9 @@ How three plausible filters map onto what an alert carries:
    * - Filter
      - Feasibility from the alert
    * - New NEO with ``H < 21.25`` and Earth MOID ``< 0.005`` au
-     - Direct.  ``mpc_orbits.h`` and ``mpc_orbits.earth_moid`` are in every
-       alert; ``q`` or the orbit class identifies an NEO.
+     - Direct for ``H`` and ``q``, which are in every alert.
+       ``mpc_orbits.earth_moid`` is missing for about a third of objects and
+       is then looked up at JPL.
    * - New TNO discovered
      - Direct for "TNO": ``mpc_orbits.a``, or the orbit class in
        ``mpc_orb_jsonb``.

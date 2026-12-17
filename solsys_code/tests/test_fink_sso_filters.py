@@ -9,13 +9,16 @@ import copy
 import json
 from importlib.resources import files
 from types import SimpleNamespace
+from unittest import mock
 
+import requests
 from django.contrib import admin
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
+from solsys_code import fink_sso_filters
 from solsys_code.fink_sso_filters import (
     ANY_OBJECT,
     ASTEROID,
@@ -24,6 +27,7 @@ from solsys_code.fink_sso_filters import (
     evaluate_filters,
     filter_matches,
     is_comet,
+    lookup_earth_moid,
     normalise_designation,
     parse_constraints,
 )
@@ -185,6 +189,37 @@ class FilterMatchesTest(SimpleTestCase):
             with self.subTest(overrides=overrides):
                 self.assertIs(filter_matches(alert_filter, make_alert(**{**passing, **overrides})), expected)
 
+    def test_missing_moid_is_looked_up_only_when_it_decides(self):
+        """The lookup is made once everything else has passed, and its answer settles the match."""
+        # The MOID constraint comes first, to show that the constraints after it are still checked before the lookup
+        alert_filter = make_filter(constraints='moid<0.005, q<1.3, 21.25<=H<=24.26')
+        no_moid = dict(q=0.9, h=22.0, earth_moid=None)
+        for label, orbit, looked_up, expected_calls, expected in [
+            ('small MOID from the lookup', no_moid, 0.003, 1, True),
+            ('large MOID from the lookup', no_moid, 0.3, 1, False),
+            ('lookup has no answer', no_moid, None, 1, False),
+            ('alert has its own MOID', {**no_moid, 'earth_moid': 0.003}, 0.3, 0, True),
+            ('q fails', {**no_moid, 'q': 2.0}, 0.003, 0, False),
+            ('H fails', {**no_moid, 'h': 30.0}, 0.003, 0, False),
+        ]:
+            with self.subTest(label):
+                lookup = mock.Mock(return_value=looked_up)
+                alert = make_alert(**orbit)
+                self.assertIs(filter_matches(alert_filter, alert, moid_lookup=lookup), expected)
+                self.assertEqual(lookup.call_count, expected_calls)
+
+    def test_missing_moid_fails_without_a_lookup(self):
+        alert_filter = make_filter(constraints='q<1.3, moid<0.005')
+        self.assertIs(filter_matches(alert_filter, make_alert(q=0.9, earth_moid=None)), False)
+
+    def test_is_defined_never_triggers_the_lookup(self):
+        """``moid is not defined`` asks what the alert carries, so it is answered from the alert alone."""
+        lookup = mock.Mock(return_value=0.003)
+        alert = make_alert(earth_moid=None)
+        self.assertIs(filter_matches(make_filter(constraints='moid is not defined'), alert, moid_lookup=lookup), True)
+        self.assertIs(filter_matches(make_filter(constraints='moid is defined'), alert, moid_lookup=lookup), False)
+        lookup.assert_not_called()
+
     def test_object_type(self):
         asteroid, comet = BASELINE, make_alert(designation='C/2025 M2')
         for object_type, alert, expected in [
@@ -236,6 +271,69 @@ class FilterMatchesTest(SimpleTestCase):
     def test_evaluate_filters_is_keyed_by_name(self):
         alert_filters = [make_filter(constraints='a<5', name='inner'), make_filter(constraints='a>30.1', name='outer')]
         self.assertEqual(evaluate_filters(BASELINE, alert_filters), {'inner': True, 'outer': False})
+
+
+def jpl_response(status_code=200, moid='0.342'):
+    """A stand-in for the JPL Small-Body Database's reply about one object."""
+    response = mock.Mock(status_code=status_code)
+    response.json.return_value = {'object': {}, 'orbit': {'moid': moid}} if status_code == 200 else {'code': '404'}
+    response.raise_for_status.side_effect = None if status_code < 400 else requests.HTTPError(str(status_code))
+    return response
+
+
+@mock.patch('solsys_code.fink_sso_filters.requests.get')
+class LookupEarthMoidTest(SimpleTestCase):
+    def setUp(self):
+        fink_sso_filters._jpl_earth_moid.cache_clear()
+
+    def test_asks_jpl_by_permanent_number(self, get):
+        get.return_value = jpl_response()
+        self.assertEqual(lookup_earth_moid(BASELINE), 0.342)
+        self.assertEqual(get.call_args.kwargs['params'], {'des': '189919'})
+
+    def test_asks_by_provisional_designation_when_unnumbered(self, get):
+        get.return_value = jpl_response()
+        lookup_earth_moid(make_alert(designation='2017 XU55'))
+        self.assertEqual(get.call_args.kwargs['params'], {'des': '2017 XU55'})
+
+    def test_answer_is_remembered(self, get):
+        """One object raises many alerts; JPL is asked once."""
+        get.return_value = jpl_response()
+        self.assertEqual(lookup_earth_moid(BASELINE), 0.342)
+        self.assertEqual(lookup_earth_moid(copy.deepcopy(BASELINE)), 0.342)
+        self.assertEqual(get.call_count, 1)
+
+    def test_object_unknown_to_jpl(self, get):
+        for status_code in (400, 404):
+            with self.subTest(status_code=status_code):
+                fink_sso_filters._jpl_earth_moid.cache_clear()
+                get.return_value = jpl_response(status_code)
+                self.assertIsNone(lookup_earth_moid(BASELINE))
+
+    def test_object_with_no_moid_at_jpl(self, get):
+        get.return_value = jpl_response(moid=None)
+        self.assertIsNone(lookup_earth_moid(BASELINE))
+
+    def test_failure_is_not_remembered(self, get):
+        """An outage gives None for that alert, and the next alert asks again."""
+        for failure in (requests.ConnectionError('down'), jpl_response(503)):
+            with self.subTest(failure=failure):
+                get.reset_mock()
+                get.side_effect = [failure, jpl_response()]
+                # Not assertLogs: test_views turns logging off for the whole run when it is imported
+                with mock.patch.object(fink_sso_filters.logger, 'warning') as warning:
+                    self.assertIsNone(lookup_earth_moid(BASELINE))
+                warning.assert_called_once()
+                self.assertEqual(lookup_earth_moid(BASELINE), 0.342)
+                self.assertEqual(get.call_count, 2)
+                fink_sso_filters._jpl_earth_moid.cache_clear()
+
+    def test_alert_with_no_designation(self, get):
+        alert = copy.deepcopy(BASELINE)
+        alert['ssSource'] = None
+        alert['mpc_orbits'] = None
+        self.assertIsNone(lookup_earth_moid(alert))
+        get.assert_not_called()
 
 
 class AlertFilterModelTest(TestCase):

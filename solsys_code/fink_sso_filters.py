@@ -18,10 +18,17 @@ association and not through any fault in the filter.
 
 import functools
 import json
+import logging
 import operator
 import re
 
+import requests
+
 from solsys_code.constraints import translate_constraints
+
+logger = logging.getLogger(__name__)
+
+JPL_SBDB_URL = 'https://ssd-api.jpl.nasa.gov/sbdb.api'
 
 ANY_OBJECT = 'any'
 ASTEROID = 'asteroid'
@@ -103,6 +110,37 @@ def is_comet(alert):
 
 
 @functools.cache
+def _jpl_earth_moid(designation):
+    response = requests.get(JPL_SBDB_URL, params={'des': designation}, timeout=30)
+    if response.status_code in (400, 404):  # JPL does not know the designation
+        return None
+    response.raise_for_status()
+    moid = (response.json().get('orbit') or {}).get('moid')
+    return None if moid is None else float(moid)
+
+
+def lookup_earth_moid(alert):
+    """Return the Earth MOID in au of the alert's object from JPL's Small-Body Database, or None.
+
+    None means JPL has no MOID for the object or could not be reached. An answer from JPL is remembered for the
+    life of the process, since one object raises many alerts; a failure to reach JPL is not, so the next alert
+    tries again.
+    """
+    designation = (
+        (_mpc_orb(alert).get('designation_data') or {}).get('permid')
+        or _orbit(alert).get('designation')
+        or (alert.get('ssSource') or {}).get('designation')
+    )
+    if not designation:
+        return None
+    try:
+        return _jpl_earth_moid(designation)
+    except (requests.RequestException, ValueError):
+        logger.warning('Could not get the Earth MOID of %s from JPL', designation, exc_info=True)
+        return None
+
+
+@functools.cache
 def parse_constraints(text):
     """Return the comma-separated constraints in ``text`` as a tuple of ``(mpc_orbits field, operator, values)``.
 
@@ -146,8 +184,12 @@ def _constraint_holds(value, op, numbers):
     return _COMPARISONS[op](value, numbers[0])
 
 
-def filter_matches(alert_filter, alert, known_names=frozenset()):
+def filter_matches(alert_filter, alert, known_names=frozenset(), moid_lookup=None):
     """Return whether ``alert`` meets every condition ``alert_filter`` sets.
+
+    About a third of alerts carry no Earth MOID. Without ``moid_lookup`` a constraint on a missing MOID fails,
+    like one on any other missing value. With it, the MOID is looked up, but only once every other condition
+    has passed, so that the lookup is made for the few objects it decides and not for every alert.
 
     Parameters
     ----------
@@ -157,6 +199,9 @@ def filter_matches(alert_filter, alert, known_names=frozenset()):
         A decoded alert from Fink's ``fink_is_solar_system_lsst`` topic.
     known_names : set of str
         Names and aliases of the targets FOMO already holds, each passed through `normalise_designation`.
+    moid_lookup : callable, optional
+        Takes the alert and returns the object's Earth MOID in au, or None if it cannot be had; see
+        `lookup_earth_moid`.
 
     Raises
     ------
@@ -170,12 +215,22 @@ def filter_matches(alert_filter, alert, known_names=frozenset()):
     if alert_filter.object_type != ANY_OBJECT and (alert_filter.object_type == COMET) != is_comet(alert):
         return False
     orbit = _orbit(alert)
-    return all(
-        _constraint_holds(orbit.get(field), op, numbers)
-        for field, op, numbers in parse_constraints(alert_filter.constraints)
-    )
+    awaiting_moid = []
+    for field, op, numbers in parse_constraints(alert_filter.constraints):
+        value = orbit.get(field)
+        if field == 'earth_moid' and value is None and moid_lookup is not None and op not in ('DF', 'ND'):
+            awaiting_moid.append((op, numbers))
+        elif not _constraint_holds(value, op, numbers):
+            return False
+    if not awaiting_moid:
+        return True
+    earth_moid = moid_lookup(alert)
+    return all(_constraint_holds(earth_moid, op, numbers) for op, numbers in awaiting_moid)
 
 
-def evaluate_filters(alert, alert_filters, known_names=frozenset()):
+def evaluate_filters(alert, alert_filters, known_names=frozenset(), moid_lookup=None):
     """Return a ``dict`` of ``{filter name: bool}`` for each of ``alert_filters``; see `filter_matches`."""
-    return {alert_filter.name: filter_matches(alert_filter, alert, known_names) for alert_filter in alert_filters}
+    return {
+        alert_filter.name: filter_matches(alert_filter, alert, known_names, moid_lookup)
+        for alert_filter in alert_filters
+    }
