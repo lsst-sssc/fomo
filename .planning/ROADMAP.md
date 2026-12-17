@@ -583,7 +583,7 @@ Plans:
   2. Every gap a re-run finds is either fixed in this milestone under its own REQ-ID or listed with a reason in that report's gaps section and in `.planning/MILESTONES.md`'s v2.4 Known Gaps
   3. `.planning/MILESTONES.md`'s v2.4 entry no longer lists "stale verification reports" as a known gap, and records the re-verification date and outcome for each of the five phases
 
-**Plans**: 4/7 plans executed (one per wave, strictly sequential: a baseline, one re-run per phase in the order 34, 35, 36, 37, 37.1 with a blocking developer checkpoint after each, then the milestone record; the verifier is dispatched by the orchestrating session at each re-run plan's checkpoint, because the executor has no Agent tool)
+**Plans**: 5/7 plans executed (one per wave, strictly sequential: a baseline, one re-run per phase in the order 34, 35, 36, 37, 37.1 with a blocking developer checkpoint after each, then the milestone record; the verifier is dispatched by the orchestrating session at each re-run plan's checkpoint, because the executor has no Agent tool)
 
 Plans:
 
@@ -600,7 +600,7 @@ Plans:
 - [x] 42-04-PLAN.md — Phase 36 re-run (tracer: the WR-22 premise re-located at HEAD and the four-day hung-tick evidence in the packet): the WR-22 override carried forward; developer triage (REVERIFY-01, REVERIFY-02)
 
 **Wave 5** *(blocked on Wave 4 completion; developer checkpoint)*
-- [ ] 42-05-PLAN.md — Phase 37 re-run (tracer: the packet with FIX-15/FIX-10 candidates and the two GAPB-01 questions 41.1 left for Phase 42 -- part-observed nights and the LCO site-code table); developer triage (REVERIFY-01, REVERIFY-02)
+- [x] 42-05-PLAN.md — Phase 37 re-run (tracer: the packet with FIX-15/FIX-10 candidates and the two GAPB-01 questions 41.1 left for Phase 42 -- part-observed nights and the LCO site-code table); developer triage (REVERIFY-01, REVERIFY-02)
 
 **Wave 6** *(blocked on Wave 5 completion; developer checkpoint)*
 - [ ] 42-06-PLAN.md — Phase 37.1 re-run (tracer: the packet with the FIX-08 candidate and the v2.5 discovery changes the carried Didymos UAT evidence must be checked against); developer triage; says whether 42-07 runs next or waits for 42.1 (REVERIFY-01, REVERIFY-02)
@@ -688,7 +688,7 @@ Plans:
 | 40. Notebook Isolation & Attribution Page | v2.5 | 18/18 | Complete    | 2026-10-12 |
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
-| 42. Re-verify the v2.4 Phases | v2.5 | 4/7 | In Progress | - |
+| 42. Re-verify the v2.4 Phases | v2.5 | 5/7 | In Progress | - |
 | 42.1. Re-verification Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.

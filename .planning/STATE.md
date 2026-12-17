@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 42
 current_phase_name: Re-verify the v2.4 Phases
 status: executing
-stopped_at: Completed 42-04-PLAN.md
-last_updated: "2026-12-17T21:55:33.228Z"
+stopped_at: Completed 42-05-PLAN.md
+last_updated: "2026-12-17T23:03:23.767Z"
 last_activity: 2026-12-17
-last_activity_desc: Plan 42-04 complete
-state_head: bd8ed7b94858ba66633e14a146b7ce65d162382c
+last_activity_desc: Plan 42-05 complete
+state_head: 3d13f2965da27d78a9cab87b5354ddff3bee25ef
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 74
-  completed_plans: 71
-  percent: 96
+  completed_plans: 72
+  percent: 97
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42 (Re-verify the v2.4 Phases) — EXECUTING
-Plan: 42-04 complete (4 of 7 complete, 5 of 7 next)
-Status: Plan 42-04 complete; ready to execute 42-05
-Last activity: 2026-12-17 — Plan 42-04 complete (Phase 36 re-verified: gaps_found 82/85, the WR-22 override carried, 1 superseded entry agreed, 2 gaps both fix-now as FIX-16 (portal request timeouts) and FIX-17 (fresh-host step 1 cut to about 10 lines), human items 1 and 3 passed and 2 failed into the second gap; Phase 42.1 inserted and plan 42-07 waits for it)
+Plan: 42-05 complete (5 of 7 complete, 6 of 7 next)
+Status: Plan 42-05 complete; ready to execute 42-06
+Last activity: 2026-12-17 — Plan 42-05 complete (Phase 37 re-verified: gaps_found 92/95, 6 superseded split parts agreed, 3 gaps: G1 LCO site resolution in the gap analysis fix-now as FIX-18, G2 part-observed nights claim no night recorded, G3 unused-night border on filled bars and no status-ring legend entry fix-now as FIX-19; human item 1 failed into G3; FIX-18 and FIX-19 added to the existing Phase 42.1)
 
-Progress: [█████████░] 71/74 plans (96%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (4 of 7 plans complete); Phase 42.1 inserted, not yet planned
+Progress: [█████████░] 72/74 plans (97%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (5 of 7 plans complete); Phase 42.1 inserted (FIX-16..FIX-19), not yet planned
 
 ## Performance Metrics
 
@@ -112,6 +112,7 @@ Progress: [█████████░] 71/74 plans (96%) — Phases 38, 39, 
 | Phase 42 P02 | 15min | 3 tasks | 3 files |
 | Phase 42 P03 | 25 min | 3 tasks | 4 files |
 | Phase 42 P04 | 20min | 3 tasks | 8 files |
+| Phase 42 P05 | 25 min | 3 tasks | 7 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -234,6 +235,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: Phase 34 re-verification: score rule confirmed (superseded truths count in neither numerator nor denominator); all 12 superseded entries agreed; gap G-34-R1 recorded not fixed; human item 1 left open as a forward watch; Phase 42.1 not inserted
 - [Phase 42]: Phase 35 re-verified: passed 247/247, 6 superseded entries agreed, D-17 check found 0 trigger rows (CR-05 todo stays parked), human item 1 passed, no Phase 42.1
 - [Phase 42]: 42-04: Phase 36 re-verified (gaps_found 82/85, WR-22 override carried); both gaps fix-now as FIX-16 (portal request timeouts) and FIX-17 (fresh-host step 1 cut to about 10 lines); Phase 42.1 inserted and 42-07 waits for it
+- [Phase 42]: Phase 37 re-verified (gaps_found 92/95): six split parts superseded and agreed; G1 (LCO site resolution in the gap analysis) fix-now as FIX-18, G2 (part-observed nights claim no night) recorded, G3 (unused-night border on filled bars and no status-ring legend entry) fix-now as FIX-19; FIX-18 and FIX-19 added to Phase 42.1
 
 ### Pending Todos
 
@@ -275,6 +277,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - Phase 41.1 scope widened 2026-10-13 (Phase 41 UAT, gap G-41-2): the 23 review findings Phases 39, 39.1 and 40 had sent to Phase 41's triage join it as a scope list in its ROADMAP section, with one success criterion and no new REQ-IDs; two obsolete Phase 40 findings were closed in their ledger instead
 - Phase 41.1 also takes the Phase 40 UI items 2026-10-13 (Phase 41 UAT, gap G-41-5): the four accessibility items 40-UI-SPEC.md F6 and 40-UI-REVIEW.md had sent to Phase 41 (colour-only band cue, unlabelled candidate checkbox, band select that submits on change, `btn-sm` below 44px on the attribution page) join its ROADMAP scope list as their own group, with no new REQ-IDs; the template fix is Phase 41.1's
 - Phase 42.1 inserted after Phase 42: Re-verification Fixes (URGENT)
+- Phase 42.1 scope widened 2026-12-17 (Phase 42 re-run of Phase 37): FIX-18 (LCO site and aperture resolution in the coverage-gap analysis) and FIX-19 (visible dashed border on a filled unused night and a legend entry for the status ring) join FIX-16 and FIX-17; Phase 37 gap G2 (part-observed nights claim no night) is recorded, not fixed
 
 ## Deferred Items
 
@@ -311,8 +314,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-17T21:55:32.835Z
-**Stopped at:** Completed 42-04-PLAN.md
+**Last session:** 2026-12-17T23:03:23.368Z
+**Stopped at:** Completed 42-05-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
