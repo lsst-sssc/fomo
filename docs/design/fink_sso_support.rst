@@ -7,7 +7,8 @@ compares to the JPL SBDB and MPC Explorer ingestion FOMO already has, and what
 FOMO needs to do to use Fink as a Rubin alert broker source.
 
 Findings reflect the Fink repositories' ``main`` branches, the Fink/LSST
-documentation and the live Fink/LSST REST API as of 2026-12-16.  An earlier
+documentation, and the live Fink/LSST REST API and Kafka cluster as of
+2026-12-16.  An earlier
 version of this document recorded the state as of 2026-07-25; the differences
 are listed under `Changes since July 2026`_.
 
@@ -19,18 +20,26 @@ of every alert Rubin associated with a known object
 (``fink_is_solar_system_lsst``), a REST API giving per-object Rubin detections
 by name, number or designation, and a monthly table of phase curve fits (the
 SSOFT).  Rubin alerts are flowing, with tens of thousands of SSO alerts on a
-full night.
+full night, and the Kafka topic was confirmed populated, with an alert
+published about seven minutes after it was observed.
 
-Two limits remain.  Fink applies no SSO-specific selection, so the Kafka topic
-is the whole known-object stream and any filtering on orbit or object list is
+Two limits remain.  Fink has no user-defined filters of the Lasair or ANTARES
+kind and applies no SSO-specific selection, so the Kafka topic is the whole
+known-object stream and any filtering on orbit, brightness or object list is
 the consumer's job.  And the ``tom_fink`` package has not followed: its data
 service is ZTF-only and its alert stream class cannot run against the
 ``fink-client`` version it requires.
 
-The recommendation is to keep JPL SBDB and MPC Explorer as the target selection
-layer and add Fink as an *enrichment* source for targets FOMO already has,
-starting with the REST API, which needs no credentials and no Kafka consumer.
-The Kafka topic is the follow-up step once real-time latency matters.
+Each SSO alert carries the object's full MPC orbit, absolute magnitude and
+Earth MOID alongside the detection, so orbit-based filters can be evaluated on
+the alert alone.  The recommendation is for FOMO to consume
+``fink_is_solar_system_lsst`` itself and apply its own filters, starting with a
+small set of pre-canned ones, and to use the REST API to backfill earlier
+detections of whatever matches.  See `Filtering Model`_ and
+`Recommended Path`_.
+
+Comets are the exception.  Rubin does not associate them, so they are absent
+from the SSO topic and FOMO would have to match them by position itself.
 
 Changes since July 2026
 -----------------------
@@ -141,11 +150,61 @@ post-hoc cuts.  LSST performs MPC association (1 arcsec matching radius)
 *before* the alert is sent, so packet contents differ by type:
 
 * Non-SSO alerts carry ``diaObject``.
-* SSO alerts carry ``mpc_orbit`` and ``ssSource``.
+* SSO alerts carry ``mpc_orbits`` and ``ssSource``.
 * ``ssSource`` includes ``diaDistanceRank``, ranking each source by closeness to
   the predicted SSO position, for crowded matches.
 
 The identifier of interest is ``ssObjectId``, not ``diaObject``.
+
+What an SSO alert contains
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+One alert was read from ``fink_is_solar_system_lsst`` and decoded (schema
+``lsst.v11_2``, a detection of 2003 SY144 in the COSMOS deep field).  The blocks
+that matter to FOMO:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Block
+     - Contents
+   * - ``diaSource``
+     - 109 fields.  ``psfFlux`` and ``psfFluxErr`` in nJy, ``band``,
+       ``midpointMjdTai``, ``ra``, ``dec``, ``snr``, ``reliability``,
+       ``extendedness``, and the trail fit (``trailLength``, ``trailFlux``).
+       ``diaObjectId`` is 0.
+   * - ``ssSource``
+     - 39 fields.  ``designation``, ``ssObjectId``, ``phaseAngle``,
+       ``topoRange``, ``helioRange``, the predicted position (``ephRa``,
+       ``ephDec``) and the offset from it, and heliocentric and topocentric
+       state vectors.
+   * - ``mpc_orbits``
+     - 53 fields.  Designation in packed and unpacked forms; ``a``, ``q``,
+       ``e``, ``i``, ``node``, ``argperi``, ``peri_time``, ``mean_anomaly`` and
+       ``epoch_mjd`` with uncertainties; ``h`` and ``g``; ``earth_moid``;
+       ``nopp``, ``nobs_total`` and ``arc_length_total``; and
+       ``mpc_orb_jsonb``, the complete MPC orbit record as a JSON string.
+   * - ``pred``, ``xm``, ``clf``
+     - Fink's additions: ``pred.is_sso`` and catalogue cross-matches.  The
+       classifier scores are for transients and are not meaningful here.
+   * - Cutouts
+     - Difference, science and template stamps, about 60 kB each.
+
+Details that affect how the alert can be used:
+
+* Some fields were unpopulated in the sample.  ``ssSource.ephVmag`` was null and
+  the ``ephRate`` fields were zero.  In ``mpc_orbits`` the top-level
+  ``created_at``, ``updated_at`` and ``fitting_datetime`` were 0 and
+  ``orbit_type_int`` was -1.
+* The orbit class is available inside ``mpc_orb_jsonb``, under
+  ``categorization`` (``orbit_type_str`` was ``Main Belt``), together with MOIDs
+  for other planets and the numbered designation.
+* ``diaObject`` is present as a block but every field in it was null.
+* The message was 194 kB, almost all of it cutouts.
+
+This is one alert.  Which fields are reliably populated needs checking across a
+night's worth before filters depend on them.
 
 Science modules
 ^^^^^^^^^^^^^^^
@@ -188,11 +247,25 @@ reported with ``API support: False`` by ``/api/v1/tags``.  For
 too large for a per-filter table, and SSO data has its own tables behind
 ``/api/v1/sso``.
 
-The Kafka topic for ``filter_is_solar_system`` is ``fink_is_solar_system_lsst``
-(confirmed by Julien Peloton in `tom_fink #113`_).  Other topics follow the
-``fink_<tag>_lsst`` pattern; confirm exact names against the
-`Fink/LSST schema page <https://lsst.fink-portal.org/schemas>`_ before wiring
-them into settings.
+Topic names follow the ``fink_<tag>_lsst`` pattern, where the tag is the filter
+name without ``filter_``.  The three topics, as listed by the Rubin Kafka
+cluster on 2026-12-16, with the number of alerts retained at the time:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Topic
+     - Alerts retained
+   * - ``fink_is_solar_system_lsst``
+     - 60,047
+   * - ``fink_fink_fat_sso_candidate_lsst``
+     - 20,735
+   * - ``fink_faint_trails_lsst``
+     - 40
+
+The doubled ``fink_`` in the second name is correct: the tag itself is
+``fink_fat_sso_candidate``.
 
 Seven of the other fourteen filters take ``is_sso`` as an input.  In July those
 that did used it as a veto, to exclude solar system objects as contamination.
@@ -240,9 +313,10 @@ Many nights are far smaller, and there are gaps of several nights.  A consumer
 of ``fink_is_solar_system_lsst`` should expect tens of thousands of alerts on a
 full night and must discard nearly all of them to follow a short target list.
 
-Whether the Kafka topic itself is populated was not verified: this needs Fink
-credentials, which were not available when this was written.  In October the
-topic was reported empty pending Rubin's restart.
+The Kafka topic agrees with these figures.  The 60,047 alerts retained in
+``fink_is_solar_system_lsst`` equal the ``is_sso`` counts for the nights of
+2026-12-14 to 2026-12-16 added together.  At 194 kB an alert, a 56,000-alert
+night is about 11 GB to read in full.
 
 Access Routes
 -------------
@@ -294,9 +368,26 @@ Points that matter for ingestion into FOMO:
 Kafka livestream
 ^^^^^^^^^^^^^^^^
 
-One filter is one topic.  Alerts stay in the queue for a limited number of days
-(the livestream documentation quotes both four and seven), so a consumer that
-is down for longer loses data.  Registration with Fink is required.
+One filter is one topic.  The Rubin cluster is
+``kafka-lsst.fink-broker.org:24499``; the ZTF cluster is a separate one at
+``kafka-ztf.fink-broker.org:24499``.
+
+* **Latency.**  The decoded alert was observed at 07:53:47 UTC and published to
+  the topic at 08:01:02 UTC, about seven minutes later.  This is one sample.
+* **Retention.**  The livestream documentation quotes both four and seven days.
+  When checked, the oldest alert retained was 2.7 days old and a night seven
+  days back was gone.  A consumer that is down for more than a couple of days
+  should expect to lose data.
+* **Access.**  The topic listing and the alert were read over a plain
+  connection with no password, as of 2026-12-16.  Fink's instructions are to
+  register for the streams wanted, and the client enables SASL authentication
+  whenever a password is configured, so unauthenticated access should not be
+  relied on.  FOMO's registration for the Rubin streams is pending; its
+  existing credentials date from October 2025 and point at a retired ZTF
+  address.
+* **Client.**  ``fink-client`` 10 and later require the survey to be named when
+  a consumer is created.  The alert schema travels with each message, in the
+  message key.
 
 Data Transfer
 ^^^^^^^^^^^^^
@@ -304,6 +395,92 @@ Data Transfer
 The batch service described in July is still available: select nights, apply a
 block such as ``b_is_solar_system``, choose fields, and stream the result out.
 It remains the right tool for bulk historical pulls.
+
+Filtering Model
+---------------
+
+Lasair and ANTARES let a user define a filter inside the broker and receive
+only what matches.  Fink does not work that way.  A Fink filter is a Python
+function in the ``fink-filters`` repository, added by pull request and reviewed
+by the Fink team, and each one becomes a Kafka topic.  There is no interface for
+a user to register a filter of their own, as far as the documentation and
+repositories show.
+
+For solar system work the only upstream filters are the three listed above, and
+none selects on orbit or brightness.  Fink's position (October 2026) is that
+finer SSO filters are premature while the data is this young.
+
+Filtering for FOMO therefore has to happen in FOMO, over the whole
+``fink_is_solar_system_lsst`` topic.  A filter that proves useful can later be
+proposed to ``fink-filters``, which would move the cut upstream and remove most
+of the volume.
+
+How three plausible filters map onto what an alert carries:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Filter
+     - Feasibility from the alert
+   * - New NEO with ``H < 21.25`` and Earth MOID ``< 0.005`` au
+     - Direct.  ``mpc_orbits.h`` and ``mpc_orbits.earth_moid`` are in every
+       alert; ``q`` or the orbit class identifies an NEO.
+   * - New TNO discovered
+     - Direct for "TNO": ``mpc_orbits.a``, or the orbit class in
+       ``mpc_orb_jsonb``.
+   * - Known comets observed by Rubin
+     - Not from this topic.  Rubin does not associate comets, so their
+       detections are not SSO alerts.  See `Comets`_.
+   * - Comet outburst of more than 0.5 mag
+     - Blocked on the row above for comets.  For any object the comparison is
+       indirect: ``ephVmag`` was null, so FOMO must predict the magnitude
+       itself, from ``h``, ``g``, ``phaseAngle``, ``topoRange`` and
+       ``helioRange`` or from its own ephemeris, and compare with ``psfFlux``.
+       Band-to-V colour terms are comparable in size to the threshold, so a
+       comparison against the same object's earlier detections in the same
+       band is safer.
+
+"New" has no ready-made field.  The timestamps in ``mpc_orbits`` were
+unpopulated, so the options are "the first time FOMO has seen this
+designation", or a short-arc proxy such as ``nopp == 1`` with a small
+``arc_length_total``.  How long a newly designated object takes to enter the
+catalogue Rubin associates against, and so to start arriving as an SSO alert,
+is not known.
+
+Every object in this topic is already known to MPC.  The first two filters
+could also be run as scheduled JPL SBDB or MPC queries, which FOMO already
+supports, with no broker involved.  What the alert stream adds is the trigger
+"Rubin has just detected it", the measured brightness, and a latency of minutes.
+
+Comets
+^^^^^^
+
+Known comets are not in ``fink_is_solar_system_lsst``.  Colin Orion Chandler
+wrote on the Rubin community forum (2026-03-31) that comets are not being
+associated by Rubin, so an alert from a known comet is not identified as one in
+the packet, and that association would in any case be difficult because comets
+can lie well off their predicted positions.  A comet detection therefore
+arrives as an ordinary alert with no ``ssSource`` block.
+
+Checks on 2026-12-16 are consistent with this still being the case: the 2026.12
+SSOFT has no comet designation among its 79,027 objects, and ``/api/v1/sso``
+returned no detections for 29P or 12P.  Neither check is conclusive.
+
+A "known comets observed by Rubin" filter therefore cannot be a predicate over
+the SSO topic.  FOMO has to do the association itself:
+
+* Predict each known comet's position with FOMO's own ephemeris code.
+* Search for alerts near that position and time, either through
+  ``/api/v1/conesearch`` or by matching against
+  ``fink_fink_fat_sso_candidate_lsst``, which holds new detections that are not
+  associated SSOs and not catalogued stars.  Whether comet detections reach
+  that topic has not been checked.
+* Use a matching radius generous enough for the comet's positional uncertainty,
+  and accept that this raises the false-match rate.
+
+If Rubin starts associating comets, the filter reduces to a check on the object
+type in ``mpc_orb_jsonb`` and this machinery is no longer needed.
 
 Comparison with Existing JPL SBDB and MPC Explorer Ingestion
 ------------------------------------------------------------
@@ -326,7 +503,7 @@ competing.
      - "What did Rubin detect, when, and how bright?"
    * - Provides
      - Elements, H/G, orbit class
-     - ``diaSource`` photometry, ``ssSource`` geometry, ``mpc_orbit``, HG fits
+     - ``diaSource`` photometry, ``ssSource`` geometry, ``mpc_orbits``, HG fits
    * - Discovery
      - Yes, authoritative
      - Known objects only, apart from unlinked Fink-FAT candidates
@@ -355,7 +532,7 @@ Arguments for adding Fink
 Arguments against
 ^^^^^^^^^^^^^^^^^
 
-* ``mpc_orbit`` is MPC's orbit, so there is no independent orbital information;
+* ``mpc_orbits`` is MPC's orbit, so there is no independent orbital information;
   JPL's own fits are arguably better and FOMO already retrieves them.
 * No server-side SSO selection.  Per Julien Peloton (October 2026), reliable SSO
   filters on the alert stream are difficult in early operations: data is noisier
@@ -367,27 +544,43 @@ Arguments against
 Recommended Path
 ----------------
 
-Roughly in order of increasing effort:
+The first four steps make up a minimum viable product.
 
-#. **REST enrichment of existing targets.**  A FOMO data service or management
-   command, in the style of ``fetch_jplsbdb_objects``, that queries
-   ``/api/v1/sso`` by designation for targets FOMO already holds and stores the
-   detections as ``PhotometryReducedDatum``.  This is the shortest route to one
-   working Rubin broker source.
-#. **A FOMO alert stream for** ``fink_is_solar_system_lsst``.  A stream class
-   that passes ``survey='lsst'`` to ``AlertConsumer`` and a handler that matches
-   the alert's designation against existing targets and discards the rest.
-   Needs Fink registration and credentials in the environment.
-#. **Upstream the fixes.**  The ``survey`` argument, a multi-survey API URL, and
-   the SSO query are all general ``tom_fink`` problems (#103, #113) and are
-   better fixed there than carried in FOMO.
+#. **Register with Fink for the Rubin streams.**  Request
+   ``fink_is_solar_system_lsst``, and the two candidate topics if they are to be
+   evaluated.
+#. **A FOMO consumer for** ``fink_is_solar_system_lsst``.  A stream class or
+   management command that names the survey as ``lsst``, drops the cutouts, and
+   passes each alert to the filters.  It has to keep up with tens of thousands
+   of alerts a night and tolerate being restarted within the retention period.
+#. **Pre-canned filters.**  A small registry of Python predicates over the alert
+   dictionary, written in the style of ``fink-filters`` so that they can be
+   offered upstream later.  A sensible first set: a detection of a target FOMO
+   already holds; an NEO within given ``H`` and Earth MOID limits; a TNO.
+#. **Ingest what matches.**  Create or update a ``NON_SIDEREAL`` target from
+   the ``mpc_orbits`` elements, add it to a target list named for the filter,
+   and store the detection as ``PhotometryReducedDatum`` after the nJy to
+   magnitude and TAI to UTC conversions.
+#. **Known comets observed by Rubin.**  Wanted by a likely group of users, but
+   it needs FOMO's own positional association and not a predicate on the SSO
+   topic; see `Comets`_.  First confirm with Rubin whether comet association is
+   planned, and test the approach on one comet with known Rubin detections.
+#. **Backfill with the REST API.**  On a target's first match, query
+   ``/api/v1/sso`` for its earlier Rubin detections.
+#. **User-registered filters.**  Stored constraint strings in the syntax FOMO
+   already accepts for JPL SBDB queries (``"e>=1.2,q<1.3"``), evaluated against
+   a fixed list of alert fields.  This gives users their own filters without
+   running code they supply.
+#. **A brightness-anomaly filter.**  Needs per-object history, so it follows
+   the ingestion and backfill steps.
+#. **Upstream.**  Offer filters that prove useful to ``fink-filters``.  The
+   ``survey`` argument, a multi-survey API URL and the SSO query are general
+   ``tom_fink`` problems (#103, #113) and are better fixed there than carried
+   in FOMO.
 #. **Evaluate the candidate topics.**  ``filter_faint_trails`` and
    ``filter_fink_fat_sso_candidate`` are the only Fink products that could
-   surface something not already in FOMO.  Both need a look at real alerts
-   before deciding whether they are useful or mostly artefacts.
-#. **Ask for, or contribute, a refined SSO filter.**  For example known objects
-   above an ``extendedness`` threshold, or restricted by orbit class.  Fink has
-   said it welcomes feedback but considers this premature.
+   surface something MPC does not already know.  Both need a look at real
+   alerts before deciding whether they are useful or mostly artefacts.
 
 ALeRCE is the parallel Rubin broker route, through the TAP-based LSST and solar
 system support proposed for ``tom_base``.  The two are not exclusive.
