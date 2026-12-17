@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 42
 current_phase_name: Re-verify the v2.4 Phases
 status: executing
-stopped_at: Completed 42-03-PLAN.md
-last_updated: "2026-12-17T21:46:25.027Z"
+stopped_at: Completed 42-04-PLAN.md
+last_updated: "2026-12-17T21:55:33.228Z"
 last_activity: 2026-12-17
-last_activity_desc: Plan 42-03 complete
-state_head: c587b050d26871e50bc8c6e768b41efd3b3f58a5
+last_activity_desc: Plan 42-04 complete
+state_head: bd8ed7b94858ba66633e14a146b7ce65d162382c
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 74
-  completed_plans: 70
-  percent: 95
+  completed_plans: 71
+  percent: 96
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42 (Re-verify the v2.4 Phases) — EXECUTING
-Plan: 42-03 complete (3 of 7 complete, 4 of 7 next)
-Status: Plan 42-03 complete; ready to execute 42-04
-Last activity: 2026-12-17 — Plan 42-03 complete (Phase 35 re-verified: passed 247/247, 6 superseded agreed, no gap, D-17 check found 0 trigger rows so the CR-05 todo stays parked, human item 1 passed, no Phase 42.1)
+Plan: 42-04 complete (4 of 7 complete, 5 of 7 next)
+Status: Plan 42-04 complete; ready to execute 42-05
+Last activity: 2026-12-17 — Plan 42-04 complete (Phase 36 re-verified: gaps_found 82/85, the WR-22 override carried, 1 superseded entry agreed, 2 gaps both fix-now as FIX-16 (portal request timeouts) and FIX-17 (fresh-host step 1 cut to about 10 lines), human items 1 and 3 passed and 2 failed into the second gap; Phase 42.1 inserted and plan 42-07 waits for it)
 
-Progress: [█████████░] 70/74 plans ([█████████░] 95%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (3 of 7 plans complete)
+Progress: [█████████░] 71/74 plans (96%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (4 of 7 plans complete); Phase 42.1 inserted, not yet planned
 
 ## Performance Metrics
 
@@ -111,6 +111,7 @@ Progress: [█████████░] 70/74 plans ([███████�
 | Phase 42 P01 | 10 min | 3 tasks | 10 files |
 | Phase 42 P02 | 15min | 3 tasks | 3 files |
 | Phase 42 P03 | 25 min | 3 tasks | 4 files |
+| Phase 42 P04 | 20min | 3 tasks | 8 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -232,6 +233,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: BASE for Phase 42 is 1003b8d3; one suite run (2649 unit, 15 functional, 38 notebook guard, all OK) is cited by every v2.4 re-verification report (D-11) — The code at BASE equals the last code commit 9517db00, so one run describes it; a 42.1 code change needs a new run
 - [Phase 42]: Phase 34 re-verification: score rule confirmed (superseded truths count in neither numerator nor denominator); all 12 superseded entries agreed; gap G-34-R1 recorded not fixed; human item 1 left open as a forward watch; Phase 42.1 not inserted
 - [Phase 42]: Phase 35 re-verified: passed 247/247, 6 superseded entries agreed, D-17 check found 0 trigger rows (CR-05 todo stays parked), human item 1 passed, no Phase 42.1
+- [Phase 42]: 42-04: Phase 36 re-verified (gaps_found 82/85, WR-22 override carried); both gaps fix-now as FIX-16 (portal request timeouts) and FIX-17 (fresh-host step 1 cut to about 10 lines); Phase 42.1 inserted and 42-07 waits for it
 
 ### Pending Todos
 
@@ -309,8 +311,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-17T13:49:17.298Z
-**Stopped at:** Completed 42-03-PLAN.md
+**Last session:** 2026-12-17T21:55:32.835Z
+**Stopped at:** Completed 42-04-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
