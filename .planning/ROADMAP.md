@@ -150,6 +150,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction (completed 2026-10-13)
 - [x] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed with a reason in its ledger or the 40-UI-SPEC.md F6 row (completed 2026-10-15)
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
+- [ ] **Phase 42.1: Re-verification Fixes (INSERTED)** - The two gaps Phase 42's re-run of the Phase 36 report found (FIX-16, FIX-17) are fixed, tested and documented -- a finite timeout on every portal request the unattended path makes, and step 1 of the runbook's fresh-host section cut to about 10 lines -- and every v2.4 report whose covered files the fixes touch is re-run and non-stale
 
 **An inserted phase follows Phase 41.** TRIAGE-02 turned each todo marked *fix now* into its own REQ-ID (FIX-01..FIX-15) in Phase 41.1, inserted after Phase 41 with `/gsd-phase --insert` on 2026-10-12; it is discussed, planned and verified like any other phase and lands before Phase 42. Its FIX requirements come from Phase 41's triage note (`.planning/v2.5-TRIAGE.md`). At the Phase 41 UAT (2026-10-13) the developer also routed into it every review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage: the 23 review findings (gap G-41-2) and the four accessibility items in 40-UI-SPEC.md F6 and 40-UI-REVIEW.md (gap G-41-5). They are a scope list in the 41.1 section with one success criterion and no REQ-IDs.
 
@@ -573,6 +574,7 @@ Plans:
 - Phase 33's report is not stale and is not re-run.
 - Each re-run is goal-backward against that phase's own must-haves (its plans' `must_haves` and its success criteria in `.planning/milestones/v2.4-ROADMAP.md`), not against v2.5's requirements.
 - Because this is the last phase, a gap the developer chooses to fix this milestone cannot go into the Phase 41 gap-closure phase, which has already run. It goes into a further phase inserted after Phase 42 by the same TRIAGE-02 mechanism, the affected report is re-run once that lands, and `MILESTONES.md` is updated last. A gap that is not fixed is recorded with a reason in the report and in `MILESTONES.md`'s v2.4 Known Gaps.
+- **Phase 42.1 follows Phase 42.** At the Phase 36 checkpoint (2026-12-17) the developer called both gaps of that re-run fix-now (FIX-16, FIX-17), so Phase 42.1 was inserted after this phase by the same mechanism; it is planned and run like any other phase, and plan 42-07 waits for it.
 - The compensating evidence at the v2.4 close was the audit's full-suite run (2095 tests, OK) and its static check of every cross-phase seam (`.planning/milestones/v2.4-MILESTONE-AUDIT.md`).
 
 **Success Criteria** (what must be TRUE):
@@ -606,9 +608,33 @@ Plans:
 **Wave 7** *(blocked on Wave 6 completion and on any Phase 42.1 landing -- run with `--wave 7` after 42.1; precondition-gated)*
 - [ ] 42-07-PLAN.md — The milestone record (tracer: the D-15 gate, the suite at the final HEAD if code moved, and the D-16 table in MILESTONES.md): recorded gaps in the v2.4 Known Gaps, the one-line audit postscript, REVERIFY-01..03 flipped (REVERIFY-01, REVERIFY-02, REVERIFY-03)
 
+### Phase 42.1: Re-verification Fixes (INSERTED)
+
+**Goal**: Every fix-now gap Phase 42's re-verification found in a v2.4 report is fixed, tested and documented -- each FIX requirement's behavior holds at HEAD with a regression test or a doc change and its paired notebook or runbook section updated under the CLAUDE.md rule -- and every v2.4 report whose covered files a fix touches is re-run and non-stale, so the v2.4 milestone record is written against the final code.
+**Depends on**: Phase 42 (inserted after it by the Phase 42 re-verification, D-15; lands before Phase 42's final plan 42-07)
+**Requirements**: FIX-16, FIX-17
+**Source**: `.planning/phases/42-re-verify-the-v2-4-phases/42-REVERIFY-LEDGER.md` (the `## Phase 36` section) and `.planning/milestones/v2.4-phases/36-unattended-operation/36-VERIFICATION.md` (gaps G1 and G2, each with its fix-now disposition and `fix_id`).
+**Scope note**:
+- FIX-16 (code and runbook): a finite timeout on every portal request the unattended path makes (`backfill_lco_observations.py:101`, `observation_blocks.py:268` and `:275`, and any other `make_request` call a step reaches), a regression test that asserts each such call passes one, and runbook wording in the "lock held" troubleshooting entry and in "How do I run everything unattended?" saying that a tick stuck on a portal read does not end by itself and how to end it. It was seen three times in live use (2026-10-10, 2026-10-16, 2026-12-16).
+- FIX-17 (documentation only): step 1 of "Setting it up on a fresh host" in `docs/runbooks/telescope_runs_calendar.rst` rewritten to about 10 lines, keeping the sudo note for `/var/log/fomo`, step 8's reference back to step 1, and the 36-07 and 36-08 runbook shell gates.
+- Both fixes edit the same runbook page, so the plans run one after the other.
+- Paired docs are part of each fix, named on its FIX line in `.planning/REQUIREMENTS.md` (CLAUDE.md). Any test that fixtures a `Target` uses `NonSiderealTargetFactory`.
+- Reports re-run after the fixes (D-09, D-10): every v2.4 report whose `covered_files` a fix touches, using Phase 42's packets, brief and `42-check.sh`. At insert time that is the Phase 36 report (it covers the runbook and `backfill_lco_observations.py`, and both its gaps close here) and the Phase 34 report (it lists `backfill_lco_observations.py`, `observation_blocks.py`, `unattended.py` and the runbook); the Phase 35 report lists the runbook. Check the Phase 37 and 37.1 reports' `covered_files` when 42.1 is planned. The suite is run again at the new HEAD (D-11).
+
+**Success Criteria** (what must be TRUE):
+  1. Each portal request the unattended path makes passes a finite timeout, and a stalled read ends its step as a failure instead of holding the cron lock; a regression test asserts each call (FIX-16).
+  2. The runbook's "lock held" entry and "How do I run everything unattended?" section say a stuck tick does not end by itself and how to end it, and step 1 of "Setting it up on a fresh host" is about 10 lines and passes the 36-07 and 36-08 gates (FIX-16, FIX-17).
+  3. `bash .planning/phases/42-re-verify-the-v2-4-phases/42-check.sh V7` prints `OK V7`, and each closed gap is gone from its report's `gaps:`.
+  4. The `django-test` hook's unit-suite command passes.
+
+**Plans**: TBD
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 42.1 to break down)
+
 ## Progress
 
-**Execution Order:** 38 → 39 → 39.1 (inserted) → 40 → 41 → 41.1 (inserted) → 42
+**Execution Order:** 38 → 39 → 39.1 (inserted) → 40 → 41 → 41.1 (inserted) → 42 → 42.1 (inserted)
 
 | Phase             | Milestone | Plans Complete | Status      | Completed  |
 | ----------------- | --------- | -------------- | ----------- | ---------- |
@@ -659,13 +685,14 @@ Plans:
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 3/7 | In Progress | - |
+| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
 ## Current Milestone
 
-🚧 **v2.5 Main Sync & Consolidation** — Phases 38-42, started 2026-10-06.
+🚧 **v2.5 Main Sync & Consolidation** — Phases 38-42.1, started 2026-10-06.
 
-Coverage: 42/42 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42), no orphans, no duplicates. Phase 41.1 also carries 23 review findings and 4 Phase 40 UI items as a scope list (Phase 41 UAT, gaps G-41-2 and G-41-5), outside the REQ-ID count. Next: `/gsd-discuss-phase 38`.
+Coverage: 44/44 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42; FIX-16..FIX-17 → 42.1 (inserted 2026-12-17)), no orphans, no duplicates. Phase 41.1 also carries 23 review findings and 4 Phase 40 UI items as a scope list (Phase 41 UAT, gaps G-41-2 and G-41-5), outside the REQ-ID count. Next: `/gsd-discuss-phase 38`.
 
 ## Backlog

@@ -1,319 +1,391 @@
 ---
 phase: 36-unattended-operation
-verified: 2026-09-18T21:05:00Z
-status: passed
-score: 88/88 must-haves verified
-covered_files:
-
-  - ".planning/REQUIREMENTS.md"
-  - ".planning/phases/36-unattended-operation/36-01-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-01-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-02-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-02-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-03-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-03-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-04-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-04-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-05-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-05-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-06-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-06-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-07-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-07-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-08-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-08-SUMMARY.md"
-  - ".planning/phases/36-unattended-operation/36-09-PLAN.md"
-  - ".planning/phases/36-unattended-operation/36-09-SUMMARY.md"
-  - "CLAUDE.md"
-  - "deploy/cron/fomo.crontab.example"
-  - "deploy/logrotate/fomo.example"
-  - "docs/conf.py"
-  - "docs/installation.rst"
-  - "docs/notebooks.rst"
-  - "docs/notebooks/pre_executed/backfill_lco_observations_demo.ipynb"
-  - "docs/runbooks/telescope_runs_calendar.rst"
-  - "solsys_code/admin.py"
-  - "solsys_code/campaign_views.py"
-  - "solsys_code/constants.py"
-  - "solsys_code/management/commands/backfill_lco_observations.py"
-  - "solsys_code/management/commands/check_unattended.py"
-  - "solsys_code/management/commands/run_unattended.py"
-  - "solsys_code/migrations/0022_watchedproposal.py"
-  - "solsys_code/models.py"
-  - "solsys_code/notifications.py"
-  - "solsys_code/tests/test_admin.py"
-  - "solsys_code/tests/test_backfill_lco_observations.py"
-  - "solsys_code/tests/test_campaign_submission.py"
-  - "solsys_code/tests/test_check_unattended.py"
-  - "solsys_code/tests/test_settings_api_key_fold.py"
-  - "solsys_code/tests/test_unattended.py"
-  - "solsys_code/tests/test_watched_proposal.py"
-  - "solsys_code/unattended.py"
-  - "src/fomo/settings.py"
-
-covered_digest: "v1:sha256:adb87d35463713c3ddece0aeef13b768452a6422a6f204efa98208355c676e4e"
+verified: 2026-12-17T21:47:36Z
+status: gaps_found
+score: "82/85 must-haves verified (1 superseded, listed under superseded: -- a split part of 36-03 truth 6, whose remaining part is counted; 3 whole truths replaced within v2.4 are out of the count and named in the body; 3 failed: SC1 in gap G1, and SC5 with 36-05 truth 1 in gap G2, both gaps fix-now by the developer at the Phase 42 checkpoint 2026-12-17; score rule as confirmed at the Phase 34 checkpoint, 2026-12-16)"
+covered_files: [".planning/milestones/v2.4-phases/36-unattended-operation/36-01-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-01-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-02-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-02-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-03-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-03-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-04-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-04-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-05-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-05-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-06-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-06-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-07-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-07-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-08-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-08-SUMMARY.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-09-PLAN.md", ".planning/milestones/v2.4-phases/36-unattended-operation/36-09-SUMMARY.md", "deploy/cron/fomo.crontab.example", "deploy/logrotate/fomo.example", "docs/conf.py", "docs/installation.rst", "docs/notebooks.rst", "docs/notebooks/pre_executed/backfill_lco_observations_demo.ipynb", "docs/runbooks/telescope_runs_calendar.rst", "solsys_code/admin.py", "solsys_code/campaign_system_links.py", "solsys_code/campaign_views.py", "solsys_code/constants.py", "solsys_code/management/commands/backfill_lco_observations.py", "solsys_code/management/commands/check_unattended.py", "solsys_code/management/commands/run_unattended.py", "solsys_code/migrations/0022_watchedproposal.py", "solsys_code/migrations/0026_field_help_text_and_owner_label.py", "solsys_code/models.py", "solsys_code/notifications.py", "solsys_code/observation_blocks.py", "solsys_code/observation_projector.py", "solsys_code/proposal_allocation.py", "solsys_code/tests/test_admin.py", "solsys_code/tests/test_backfill_lco_observations.py", "solsys_code/tests/test_campaign_submission.py", "solsys_code/tests/test_check_unattended.py", "solsys_code/tests/test_settings_api_key_fold.py", "solsys_code/tests/test_unattended.py", "solsys_code/tests/test_watched_proposal.py", "solsys_code/unattended.py", "src/fomo/settings.py"]
+covered_digest: "v3:sha256:699561e15b96efc4c2fe8f3f5baf771388e21bb6fbfa80a91f322b190507cb24"
 behavior_unverified: 0
 overrides_applied: 1
 overrides:
-
   - must_have: "Plan 36-01 truth 10 -- no log line on the unattended path interpolates a raw exception message (WR-22)"
-    reason: "Two logger.debug() sites still interpolate str(exc): backfill_lco_observations.py:349 (live authenticated LCO portal call) and unattended.py:201 (bare except around reconcile_run()). Inert under the shipped configuration -- settings.LOGGING pins the root logger to INFO, so neither line is emitted -- and does NOT falsify SC 4, which is about what appears in a log line the path actually PRODUCES. The developer recorded explicit acceptance, option (b), in UAT round 2 Test 2. step_discovery()'s IN-38 comment now names WR-22 by id as the reason not to lower the global level to DEBUG."
+    reason: "Re-confirmed at HEAD c587b050 (code equal to BASE 1003b8d3). The two logger.debug() sites that still interpolate the exception are now solsys_code/unattended.py:211 (the bare except around reconcile_run(): 'reconcile_run() raised for run pk=%s: %s', run.pk, exc) and solsys_code/management/commands/backfill_lco_observations.py:383 (the observed-block lookup, a live authenticated portal call: an f-string ending {exc}). The root logger entry of LOGGING is src/fomo/settings.py:176 at level INFO (LOGGING starts at :168, with a comment at :161-167 recording this acceptance and its condition); src/fomo/local_settings.py assigns no LOGGING (assignment names read with ast, no values), and no setLevel/DEBUG configuration exists under solsys_code/ or src/ outside tests, so neither line is emitted under the shipped configuration and it does not falsify SC 4. The developer recorded explicit acceptance, option (b), in UAT round 2 Test 2. step_discovery()'s comment at unattended.py:460-472 still names WR-22 as the reason not to lower the global level to DEBUG. The override covers exactly these two sites and only while the root logger stays at INFO; every other exception-text site on the unattended path was tested against SC 4 on its own (see the body)."
     accepted_by: "tlister (UAT round 2, Test 2)"
     accepted_at: "2026-09-18T09:04:00Z"
 re_verification:
-  previous_status: human_needed
-  previous_score: 75/77
-  previous_verified: 2026-09-18T07:30:00Z
-  round: 4
+  previous_status: passed
+  previous_score: 88/88 must-haves verified
+  previous_verified: 2026-09-18T21:05:00Z
+  trigger: "Phase 42 re-verification against v2.5 HEAD 1003b8d3 (BASE 1003b8d301535f510f8095277fd9b395cc493486; run at HEAD c587b050, whose code equals BASE -- every commit after BASE touches only .planning/). Fresh mode per 42-VERIFIER-BRIEF.md section 2: the must-haves are the 9 plans' must_haves (83 truths) plus the five roadmap success criteria, not the old 88-truth list."
   gaps_closed:
-    - "G-36-5 (UAT round 3, Test 1) -- CLOSED by plan 36-09 (db8a1cc, b5f40a2, be955cf). Command.handle() wrote every non-ok result line to BOTH self.stdout and self.stderr, so on a terminal or under any 2>&1 the one watched_proposals warning rendered twice, the second copy red (Django sets stderr.style_func = style.ERROR). Verified at HEAD by THIS pass, not read from the SUMMARY: (a) check_unattended.py:606-626 now branches on status -- ok goes to self.stdout only, WARN/FAIL flushes self.stdout then goes to self.stderr only, never both, with a comment naming G-36-5 and explaining why the flush is load-bearing; (b) THE OPERATOR'S OWN REPRODUCTION re-run on this checkout: `python manage.py check_unattended > pf.log 2>&1` (one merged destination, exactly the condition of UAT round 3 Test 1) prints the [WARN] watched_proposals line EXACTLY ONCE, `grep '^\\[' | sort | uniq -d` returns nothing, the file contains zero ESC bytes, and the WARN lands after the nine [ok] lines in check order; (c) the test module can now SEE this defect class -- _run_merged() binds ONE io.StringIO as both stdout= and stderr=, _result_lines() extracts the bracketed-status lines, and TestResultStreamRouting carries the exactly-once case, a forced-multi-failure boundary case, a no-escape-bytes case and a routing case; (d) the three assertions that had pinned the identical non-ok line in BOTH separate captures are gone -- `grep stderr` over the module finds no remaining both-streams assertion; (e) seven presence tests now assert against the merged capture; (f) the module runs 48 tests OK (was 44); (g) the paired runbook section carries it -- step 6 gained the stream-routing passage, what a bare `>` silently drops, and the merged 2>&1 form."
-    - "Prior human item 1 (SC-5 sufficiency read-through, hold RELEASED last pass) -- CLOSED by UAT round 3 Tests 2 and 3, both `pass`, administered against the post-review-fix tree. Test 2 read the heartbeat step top-down from the fresh-host steps alone; Test 3 followed step 2's API-key assignment verbatim and Django imported cleanly with check_unattended reporting the credentials present."
-    - "Prior human item 2 (live heartbeat dead-man re-run) -- CLOSED by UAT round 3 Test 4, `pass`: a check configured only from the runbook's guidance went late ~15 min after the missed tick and alerted ~35 min after the last successful ping, with FOMO logging nothing and mailing nothing. This restores plan 36-06 truth 1 (prior truth 44), the only ⚠️ PRESENT_BEHAVIOR_UNVERIFIED item of the previous pass, to ✓ VERIFIED on human-administered behavioral evidence."
-    - "Prior human item 3 (CR-03 credential-in-docs-build decision) -- CLOSED by fix e2ed553: docs/conf.py:70 now reads autoapi_ignore = ['*/__main__.py', '*/_version.py', '*/local_settings.py'], with a comment naming CR-03 and the three credential classes. The runbook's step 3 boundary claim was corrected in the same round to name the docs-build exposure explicitly."
+    - "Old advisory 4 (docutils warning at the runbook's '.gitignore'd' literal): closed by quick task 260922-d0w (314fd2ed); the line now reads '.gitignore``\\ d' and a docutils parse of the whole page at HEAD gives 0 messages other than the Sphinx-only roles"
+    - "Old advisory 3 (REQUIREMENTS.md bookkeeping for SCHED-09 and DISCOVER-01): closed; v2.4-REQUIREMENTS.md reads Complete for all four ids (not raised again, per the packet)"
   gaps_remaining: []
-  regressions: []
-  scope_note: "This pass covers substantially more than plan 36-09. The previous verification was written at commit 7d61d6b (file mtime 05:46 local, verified: 07:30Z); the entire 36-REVIEW-FIX round -- 35 source commits closing CR-03..CR-06, WR-16..WR-38 and IN-17..IN-40 -- landed AFTER it, as did plan 36-09. Every one of those files was re-read at HEAD (93ef89c) rather than trusted from the fix report; the four ROADMAP Success Criteria and the artifact/key-link tables below are re-derived from HEAD, not carried forward."
-gaps: []
+  regressions:
+    - "SC 1 'run on their documented recurring schedule with no operator action' fails in live use: the unattended path makes portal requests with no timeout, and three stalls held the cron lock for hours to weeks (G1). Not a code regression since 93ef89c -- the untimed calls predate it -- but a failure first observed in live use after the last pass (2026-10-10)."
+  history:
+    - "initial (b5e0701c, verified 2026-09-17T17:20:00Z): human_needed 48/48"
+    - "round 1 (47f93ec8, 2026-09-18T02:05:00Z): human_needed 54/56 (G-36-3 heartbeat guidance, WR-22 accepted)"
+    - "round 2 (7d61d6b6, 2026-09-18T05:55:00Z): gaps_found 61/65 (G-36-4 runbook API-key path)"
+    - "round 3 (21dc3f88, 2026-09-18T07:30:00Z): human_needed 75/77 (SC-5 read-through, live heartbeat re-run, CR-03)"
+    - "round 4 (7fd9643f at HEAD 93ef89c, 2026-09-18T21:05:00Z): human_needed 88/88 (step-6 skim, 36-09 prohibitions)"
+    - "UAT round 4 close-out (7d1d1ea1 / ebbb27f5, 2026-09-18): passed 88/88"
+    - "Phase 42 fresh re-verification (HEAD c587b050, code at BASE 1003b8d3, 2026-12-17T14:02:00Z): gaps_found 84/85, 1 superseded split part, 3 whole truths replaced within v2.4, 1 gap (G1, portal requests with no timeout stall the schedule), 3 human items"
+    - "Phase 42 finalise after the Phase 42 checkpoint 2026-12-17 (this report, HEAD c587b050, code still at BASE 1003b8d3, 2026-12-17T21:47:36Z): gaps_found 82/85; superseded entry 1 agreed; WR-22 override agreed; gap G1 fix-now; human item 1 passed (the heartbeat alerted in all three stalls; the third ended with the developer's host reboot); human item 3 passed (J1-J6 confirmed); human item 2 failed on step 1 (step 8 passed), so SC5 and 36-05 truth 1 fail in new gap G2, fix-now; no human item left open; nothing else re-verified"
+gaps:
+  - truth: "With no operator action, the projector sweep, the LCO/SOAR discovery backfill and the reconciler all run on their documented recurring schedule, and two invocations of the same job never overlap (v2.4-ROADMAP.md Phase 36 SC 1)"
+    status: partial
+    reason: "The overlap half holds (cron flock -n -E 99 on run_unattended.cron.lock plus command_lock('run_unattended') and per-step locks). The schedule half fails: several portal requests on the unattended path are made with no timeout, so one stalled HTTPS read keeps a tick alive indefinitely, it holds the cron lock, and every later tick only logs 'run_unattended skipped: lock held'. Nothing in the runner ends such a tick; it stops when the process is killed. Evidence: TOM's make_request (tom_observations/facilities/ocs.py:180-187, tomtoolkit 3.1.0) passes its arguments straight to requests.request with no default timeout; FOMO calls it without one at backfill_lco_observations.py:101 (_iter_request_groups, the discovery listing) and at observation_blocks.py:268 and :275 (ScheduleBlockRuleMixin.get_observation_status, reached from status_refresh through TOM's update_all_observation_statuses and from discovery through _resolve_schedule at backfill_lco_observations.py:381). By contrast the heartbeat (unattended.py:170), proposal_allocation.py:184 and calendar_utils.py:360 all pass a timeout. Live: in /var/log/fomo/unattended.log and its rotated copies (2026-12-03T08:00:08Z onward, read 2026-12-17), the 2026-12-16T12:15:03Z tick logged its status_refresh and project_sweep lines and then nothing; 17 cron 'lock held' skips follow; the next START is 2026-12-16T16:45:05Z and the 12:15 tick never wrote an END line. It ended because the developer rebooted the host for a security kernel update (Phase 42 checkpoint 2026-12-17; uptime -s reads 2026-12-16 08:32:20 local, which is 16:32:20Z, 13 minutes before the 16:45Z tick), not by anything in FOMO. Earlier stalls, outside the surviving logs: 2026-10-10T07:15Z to 2026-10-14T15:18Z (41.1-01-SUMMARY.md, 'New defect, outside 41.1's scope', which records it went unnoticed for four days) and 2026-10-16T06:15Z to 2026-11-02T17:15Z (34-VERIFICATION.md advisory 4, from record write times). No later v2.4 phase (37, 37.1) added a timeout, and no todo exists for it (.planning/todos/pending holds two unrelated todos)."
+    artifacts:
+      - path: "solsys_code/management/commands/backfill_lco_observations.py"
+        issue: "line 101: make_request('GET', url, headers=...) with no timeout (request-group listing, every page, every watched proposal, every tick)"
+      - path: "solsys_code/observation_blocks.py"
+        issue: "lines 268 and 275: two make_request GETs with no timeout per record (status_refresh, and discovery's live block lookup via backfill_lco_observations.py:381)"
+      - path: "docs/runbooks/telescope_runs_calendar.rst"
+        issue: "'Repeated \"lock held\" lines in the unattended log' (3551-3609) tells the operator to find the tick with pgrep and 'investigate why it is stuck (for example, a slow portal response)'; it does not say that a tick blocked on a portal read never ends by itself or how to end it"
+    missing:
+      - "A finite timeout on every portal request the unattended path makes: backfill_lco_observations.py:101 and observation_blocks.py:268/:275 (and any other make_request call reached from a step), matching calendar_utils.py:360 and proposal_allocation.py:184"
+      - "A regression test that asserts each of those calls passes a finite timeout (a stalled read must surface as a step failure, not a held lock)"
+      - "Runbook wording in the 'Repeated lock held' entry (and the paired 'How do I run everything unattended?' section, per CLAUDE.md) saying a tick stuck on a portal read does not resume by itself and how to end it"
+    proposed_disposition: fix-now
+    proposed_reason: "Wrong behaviour in live use, observed three times: the whole schedule (status refresh, sweep, discovery, reconcile, allocation refresh) stopped for 4 days 8 hours, about 17 days and 4.5 hours. The heartbeat did alert each time (human item 1, passed at the Phase 42 checkpoint 2026-12-17), but nothing in FOMO ends the stuck tick: the third stall ended only because the developer happened to reboot the host. The fix is small and local (a timeout argument on three calls plus a test), and the timed calls elsewhere in the same path show the pattern. Developer decision at the Phase 42 checkpoint 2026-12-17: fix-now -- '3 failures is at least 1 too many'."
+    disposition: fix-now
+    disposition_reason: "3 failures is at least 1 too many"
+    decided_at: "2026-12-17T21:45:59Z"
+    fix_id: FIX-16
+  - truth: "An operator can set up, or verify, the whole schedule on a fresh host from one runbook section without reading source (v2.4-ROADMAP.md Phase 36 SC 5), together with 36-05-PLAN.md truth 1, which rests on the same runbook section: 'An operator can set up, or verify, the whole unattended schedule on a fresh host from one runbook section — copy the template, run `check_unattended`, install the printed line, read the log, watch the heartbeat — without reading any source (SC 5, D-05).'"
+    status: partial
+    reason: "Human item 2 failed on step 1 at the Phase 42 checkpoint 2026-12-17; step 8 passed. The developer read step 1 of 'Setting it up on a fresh host' (docs/runbooks/telescope_runs_calendar.rst:2253-2346, 94 lines at HEAD c587b050) as a fresh-host operator and judged it too long to follow: 'step 1. is incredibly wordy and verbose, it's taking 100 lines to basically say `mkdir -p <someplace that doesn't get wiped on reboot>`. It's a run*book* not run-war-and-peace... I think it should be rewritten to be much shorter, maybe 10 lines max, otherwise anyone trying to follow it is going to lose the will to live and quit at the first hurdle before trying to install it'. Step 1 is the first step of the section, so an operator who gives up there never reaches the remaining steps; the section therefore does not meet SC 5 as written. Its facts still match the code (settings.py:431/434, unattended.py:141-142), and steps 2-9 are unaffected (steps 2, 3 and 6 carried from 36-UAT round 3 Tests 2, 3 and round 4 Test 1; step 8 passed at this checkpoint). The step was rewritten by v2.4 quick task 260922-dva (6cd9c81f, 2026-09-22) after the last human read-through, which is why it was a human item."
+    artifacts:
+      - path: "docs/runbooks/telescope_runs_calendar.rst"
+        issue: "step 1 of 'Setting it up on a fresh host' (lines 2253-2346, 94 lines) for what amounts to: create a durable directory owned by the cron account for locks and state, point FOMO_LOCK_DIR and FOMO_STATE_DIR at it, and create /var/log/fomo with sudo"
+    missing:
+      - "Step 1 rewritten to about 10 lines: make a durable directory owned by the cron account (one that is not cleared on reboot), point FOMO_LOCK_DIR and FOMO_STATE_DIR at it in local_settings.py, and create /var/log/fomo with sudo; the longer reasoning (why /var/lock/fomo is unsafe, the tmpfiles.d alternative, the state-file fallback, atomic writes and file modes) moved out of the numbered step or dropped"
+      - "The rewrite keeps the facts the other steps and gates rely on: step 1 still says the /var/log/fomo step needs root (36-07 truth 6), step 8's 'a host that followed step 1 above' still makes sense, and the 36-07 and 36-08 runbook gates still pass"
+    proposed_disposition: fix-now
+    proposed_reason: "Runbook wording the developer, reading as a fresh-host operator, judged would make an operator quit at the first step -- a failure of SC 5 itself rather than polish. Developer decision at the Phase 42 checkpoint 2026-12-17: fix-now -- '42.1 is editing the runbook anyway'."
+    disposition: fix-now
+    disposition_reason: "42.1 is editing the runbook anyway"
+    decided_at: "2026-12-17T21:45:59Z"
+    fix_id: FIX-17
+superseded:
+  - truth: "The discovery step sweeps every active `WatchedProposal` through `sweep_proposal()` and fails only when at least one row failed; with zero active rows it logs one INFO line and the step is healthy (D-08, D-09)."
+    source: "36-03-PLAN.md must_haves truth 6 (the clause 'fails only when at least one row failed' only)"
+    superseded_by: "FIX-08: the discovery step also fails when a system-link write raised (links failed > 0); a skipped link check never fails it. The rest of the truth -- every active row swept through sweep_proposal(), a failed row fails the step, zero active rows is one INFO line and a healthy step -- is unchanged and counted as verified (unattended.py:477-510)"
+    decided_in: ".planning/REQUIREMENTS.md FIX-08; 41.1-CONTEXT.md D-05 (only a failed link write sets the discovery step's failed flag), D-04, D-06"
+    replacement_proved_by: "41.1-VERIFICATION.md truth 8 (FIX-08); test_a_failed_link_write_fails_the_step_and_is_logged_at_warning, test_a_skipped_link_check_is_counted_and_logged_but_does_not_fail_the_step, test_system_links_reach_the_log_and_the_step_summary_counts_them, test_dry_run_summary_says_would_link (solsys_code.tests.test_unattended.TestDiscoveryStep); test_a_failing_write_is_failed_and_never_leaks_the_message (solsys_code.tests.test_campaign_system_links)"
+    counted_against_score: false
 deferred: []
 advisory:
-
-  - finding: "The runbook's step-6 stream-routing passage added by plan 36-09 landed AFTER UAT round 3's SC-5 sufficiency read-through (Tests 2 and 3) was administered, so no operator has yet read the fresh-host procedure top-down with that passage in it. Plan 36-09's own coverage entry D2 declares human_judgment: true and asks for exactly this skim."
+  - finding: "The live crontab line on this host differs from the committed template: it ends '[ $rc -eq 99 ] && echo \"$(date -Is) run_unattended skipped: lock held\" >> /var/log/fomo/unattended.log; exit $rc' without the template's '{ ...; rc=0; }' normalization (deploy/cron/fomo.crontab.example:67, WR-16), so on this host a lock-held skip exits 99, not 0. The lock path (~/.local/state/fomo/run_unattended.cron.lock) follows runbook step 1's recommendation."
     category: other
-    reason: "Not a must-have breach -- plan 36-09 truth 9 is satisfied on content (the passage names which stream carries what, that each line is written once, what a bare `>` drops, and shows the merged 2>&1 form, and every claim it makes matches the code verified above). Raised as the single human-verification item below rather than as a gap, because the risk is prose quality in an added clarification, not a missing or wrong instruction."
-    evidence_status: "reproduced: 36-UAT.md round-3 Tests 2/3 timestamps (started 16:38:33Z, updated 18:07:54Z) precede be955cf (2026-09-18 13:20 -0700 = 20:20Z)"
-  - finding: "UAT round 3 Test 2's `expected` text names 'the one-line alert arithmetic (~35 min)' as something step 3 must carry, and the operator recorded `pass` -- but review fix IN-25 (4ba6e3a) had already REMOVED that arithmetic from step 3, deliberately, so the alert-window reasoning has exactly one home ('The two failure signals'). Step 3 today states both values (Period 15 min / Cron */15 * * * *; Grace ~20 min) and points at that paragraph; the '35 min' token does not occur anywhere in the 209-line fresh-host slice."
+    reason: "Host configuration, not code; read with crontab -l and not changed (D-06). It has no effect on the heartbeat (a skip pings nothing either way) and cron's output is redirected, so nothing mails on the 99. Recorded so the runbook's statement that a skip exits 0 is not read as true of this host."
+    evidence_status: "crontab -l, 2026-12-17 (values redacted in the read)"
+  - finding: "Two later v2.4 changes (not v2.5) differ from the literal words of Phase 36 truths: (a) a tick now runs five steps, not four -- proposal_allocation was added as the fifth by Phase 37 (37-02, aeef307a; unattended.py:515-557, 'Phase 37 D-07'); (b) the status refresh constructs FomoLCOFacility()/FomoSOARFacility(), FOMO subclasses of LCOFacility/SOARFacility with FOMO's block rule (37.1-07, 5e622e70; unattended.py:349-350)."
     category: other
-    reason: "Plan 36-07 truth 4's operative requirement -- 'states the values ... and points at that paragraph for the why, rather than re-copying it' -- is satisfied, and IN-25 was the resolution of the prior pass's own WR-24/IN-25 advisories. The human explicitly passed the read-through against this exact text, and a human sufficiency verdict outranks a token probe. Recorded so the discrepancy between the UAT expectation string and the shipped prose is not mistaken later for an undetected regression."
-    evidence_status: "reproduced: `grep -c '35 min'` over the awk-sliced fresh-host subsection returns 0; step 3 read directly at runbook:1528-1563; 4ba6e3a predates the UAT round-3 window"
-  - finding: "BOOKKEEPING (carried forward, still uncorrected): .planning/REQUIREMENTS.md still marks SCHED-09 and DISCOVER-01 as '[ ]' (:46, :48) and 'Gaps Found' (:122, :124). Commit a9683ca blanket-reverted all four Phase 36 requirements when G-36-4 was found; plan 36-08's completion commit c04e245 restored only SCHED-08 and SCHED-10, and plan 36-09 declared only those same two, so the other pair was never restored."
+    reason: "Both are deliberate v2.4 decisions inside the milestone that shipped, so neither is a v2.5 supersession nor a regression. 36-03 truths 1 and 2 are counted as verified on their unchanged purpose: a fixed order with status refresh, sweep, discovery and reconcile in that relative order in one process; a fresh instance per facility per call. TestProposalAllocationStep.test_registered_as_the_fifth_and_final_step pins the fifth step."
+    evidence_status: "unattended.py:551-557 read at HEAD; git log of the two commits"
+  - finding: "Two other ticks in the surviving log printed START and nothing else and wrote no END: 2026-12-07T17:30:03Z and 2026-12-09T16:15:04Z. In both cases the next tick started 15 minutes later with no 'lock held' skip, so the process ended within the interval without finishing. Two more ticks overran their interval but finished (2026-12-10T03:45:09Z, END 04:00:21Z; 2026-12-14T00:45:02Z, END 01:03:29Z), each causing one skip. Log totals 2026-12-03T08:00:08Z to 2026-12-17: 1,348 START, 1,345 END, 20 cron 'lock held' skips, 2 exit=1 ticks (2026-12-03T09:15Z status_refresh, 2026-12-04T16:30Z)."
     category: other
-    reason: "A planning-artifact status marker, not a codebase defect -- it cannot falsify a truth, an artifact or a link. This pass finds SCHED-09 fully satisfied (email layer + heartbeat layer both wired and behaviorally tested; the live dead-man re-run passed as UAT round 3 Test 4) and DISCOVER-01 fully satisfied (WatchedProposal + admin + bare-invocation sweep, 126 tests green). Whoever ships the phase should flip both markers rather than read them as real open gaps. Second pass in a row this has been raised."
-    evidence_status: "reproduced: grep over .planning/REQUIREMENTS.md at HEAD"
-  - finding: "docs/runbooks/telescope_runs_calendar.rst:1552 -- a docutils WARNING, 'Inline literal start-string without end-string', caused by ``.gitignore``d (an inline literal whose end-string is immediately followed by a letter). Sphinx renders the paragraph but not that literal as intended."
+    reason: "Not a must-have breach on its own (a tick that dies is the case the heartbeat backstops by design), and its cause is not recorded. For human item 1 the orchestrating session read the Healthchecks.io emails: besides the three stalls, five short DOWN/UP pairs since 2026-10-10 are failed or overrun ticks, among them 2026-12-03T09:35Z and 2026-12-04T16:34Z 'received a failure signal', so these short failures did reach the developer. I changed nothing (D-06)."
+    evidence_status: "python3 -I scan of /var/log/fomo/unattended.log and unattended.log-* (START/END/skip lines and step names only), 2026-12-17; Healthchecks.io emails as read by the orchestrating session at the Phase 42 checkpoint 2026-12-17"
+  - finding: "Carried and re-confirmed: the runbook gates of plans 36-07, 36-08 and 36-09 are still task-time shell gates only; no committed test slices 'Setting it up on a fresh host' (grep over solsys_code/ and src/ finds no file). I re-ran all three gates by hand this pass and all pass."
     category: other
-    reason: "Pre-existing, not introduced by plan 36-09: the same warning reproduces at line 1550 of the pre-36-09 file (git show 68fff91). Cosmetic rendering only; no operator instruction is affected. Fixed by writing ``.gitignore``\\ d or 'both .gitignore-d'. Recorded because the file is in this phase's scope."
-    evidence_status: "reproduced: docutils publish_doctree at report_level=2 over both HEAD and 68fff91 versions of the file -- 1 warning each, at 1552 and 1550 respectively, with no other structural message in either"
-  - finding: "Carried forward from the prior pass and NOT re-tested by this one: the durability advisory on the runbook gates (plan 36-07's presence-and-order gate and plan 36-08's flat-setting gate are TASK-TIME shell gates, not committed regression tests -- no file under solsys_code/ or src/ references the fresh-host subsection); the step-2 'can only ASSIGN new settings' copy-edit; TestBracketedDictSubscriptRaisesNameError pinning Python's own name resolution; WR-26 (FOMO_STATE_DIR now documented by c8b81e2, so this one IS resolved); and 36-REVIEW.md's remaining low-severity items. Plan 36-09 added a third task-time gate of the same shape."
+    reason: "None falsifies a success criterion. A future edit that reintroduces a bracketed settings subscript or breaks the heartbeat ordering in the procedure would ship unblocked. Relevant to the G2 rewrite of step 1, which must keep the 36-07 and 36-08 gates passing."
+    evidence_status: "grep -rln 'Setting it up on a fresh host' solsys_code/ src/ --include=*.py returns nothing"
+  - finding: "Carried: UAT round 3 Test 2's expected text names the one-line ~35-minute alert arithmetic in step 3, which review fix IN-25 had already moved to 'The two failure signals'. Step 3 at HEAD still states the values and points at that paragraph; the '35 minutes' arithmetic lives only there (runbook:2786-2788) and in 'When nothing has appeared' item 3."
     category: other
-    reason: "None falsifies a success criterion or a plan must-have truth. The durability point stands: three runbook-content gates now exist only as task-time shell commands, so a future edit reintroducing a copy-pasteable nested key path, or breaking the stream-routing sentence, would ship unblocked. Cheapest durable fix remains a ~15-line SimpleTestCase that awk-slices the subsection and asserts the same clauses."
-    evidence_status: "re-confirmed this pass: `grep -rln 'Setting it up on a fresh host' solsys_code/ src/ --include=*.py` returns nothing"
+    reason: "36-07 truth 4's arithmetic clause is counted as replaced within v2.4 (IN-25); the human pass covered this exact text."
+    evidence_status: "slice read at HEAD (runbook:2377-2412)"
+  - finding: "Later phases added real proposal codes to the runbook and notebook prose (for example LCO2026A-003 at runbook:540-541, Phase 37.1; KEY2026B-004 at runbook:85, Phase 41.1; LCO2026A-003 in two notebook markdown cells). Plan 36-05's own worked examples still use LCO2026A-001 and BACKFILL-DEMO-2026A. The backfill section's prose at runbook:640 still says 'attributed-to user' where FIX-04 relabelled the field 'Owner of discovered records' (the 'Adding a proposal to watch' step, runbook:2518, uses the new label)."
+    category: other
+    reason: "36-05 prohibition 3 bound plan 36-05's own examples, which still comply; no credential is involved. Wording only."
+    evidence_status: "git blame of runbook lines 85, 540, 702; grep of the notebook"
 prohibitions_flagged:
-
+  - plan: "36-01, 36-02, 36-03"
+    count: 6
+    tier: judgment
+    note: "J1-J6, re-assessed at HEAD because their code changed after the UAT that covered them; all six confirmed Upheld by the developer at the Phase 42 checkpoint 2026-12-17 (human item 3, pass), J4 as bounded to 36-02's own restructure. Now VERIFIED citing Phase 42 checkpoint 2026-12-17; no longer flagged."
   - plan: "36-09"
     count: 6
     tier: judgment
-    note: "All six are verification: flagged-unverified (judgment tier). Per the fail-closed rule each carries a NON-AUTHORITATIVE LLM-judge verdict below and an `unverified-prohibition — human review recommended` flag; none is silently passed."
-human_verification:
-
-  - test: "Skim the rendered 'Setting it up on a fresh host' procedure, step 6, in the built docs (or read docs/runbooks/telescope_runs_calendar.rst:1620-1638) with fresh eyes -- ideally the same reader who ran UAT round 3 Tests 2 and 3, since that read-through predates this passage."
-    expected: "The added stream-routing paragraph reads in the surrounding operator voice, and a fresh-host operator finishes step 6 knowing that passing lines go to standard output, that warnings and failures go to standard error instead, that each line is written once, that a bare `>` silently drops every warning and failure, and that `2>&1` puts the whole report in one file in check order. Every factual claim in it is already verified against the code -- this is a prose-quality and point-of-use-sufficiency judgment only."
-    why_human: "Whether an added operator-facing passage 'reads well' and genuinely helps at point of use is not observable by any token-presence or parse-cleanliness gate -- the same class of judgment that let G-36-1 pass a round-1 read-through. Plan 36-09's own coverage entry D2 declares human_judgment: true and asks for this skim by name."
-  - test: "Review the six judgment-tier prohibitions from plan 36-09 recorded in the 'Plan 36-09 Prohibitions' table below and confirm the LLM-judge verdicts."
-    expected: "All six judged Satisfied on the evidence shown (only three files changed; the operator's UAT wording survived into db8a1cc with its provenance intact; no explicit style argument reaches the standard-error write; no credential value in any committed file; G-36-1/G-36-3/G-36-4 gates all re-run green; 36-UAT.md and 36-VERIFICATION.md untouched by the plan)."
-    why_human: "Judgment-tier prohibitions are must-NOT checks with no wired enforcement in this Python/RST repo. Autonomous verification records a non-authoritative judge verdict and flags them; it never silently passes them."
+    note: "Carried, not re-asked: confirmed by the developer in 36-UAT.md round 4 Test 2 (pass, 2026-09-18). The code and runbook text they cover are unchanged in effect (check_unattended.py and its test changed since 7d1d1ea1 only by dbd58d75, a test sandbox fix, and ff8dd3c2, a ruff reformat; the step-6 passage is byte-identical); P4's UUID scan re-run at HEAD returns 0."
+phase42_checkpoint:
+  date: "2026-12-17"
+  superseded_1: "agree"
+  wr22_override: "agree -- kept as it is"
+  gap_1_G1: "fix-now -- 3 failures is at least 1 too many"
+  human_1_heartbeat: "pass -- the heartbeat alerted in all three stalls (DOWN emails 20 minutes after each stalled tick's start ping: 2026-10-10T07:35:08Z, 2026-10-16T06:35:09Z, 2026-12-16T12:35:06Z; UP emails 2026-10-14T19:25:55Z, 2026-11-02T17:22:55Z, 2026-12-16T16:47:02Z); the 2026-12-16 12:15Z tick ended with the developer's host reboot (security kernel update; uptime -s 16:32:20Z). Now VERIFIED citing Phase 42 checkpoint 2026-12-17"
+  human_2_fresh_host_steps: "fail -- step 8 (runbook:2490-2502) is fine; step 1 (runbook:2253-2346) is far too long ('100 lines to basically say mkdir -p <someplace that doesn't get wiped on reboot>') and should be about 10 lines at most. Becomes gap G2; fix-now -- 42.1 is editing the runbook anyway"
+  human_3_prohibitions: "pass -- J1-J6 confirmed Upheld; now VERIFIED citing Phase 42 checkpoint 2026-12-17"
 ---
 
-# Phase 36: Unattended Operation — Verification Report (Round 4)
+# Phase 36: Unattended Operation -- Verification Report
 
 **Phase Goal:** The projector sweep, the LCO/SOAR discovery backfill and the reconciler run on the real host on a documented schedule with nobody typing anything, against a watched-proposal list an operator edits in the admin — and when it breaks, an operator finds out.
+**Verified:** 2026-12-17T21:47:36Z (finalised after the Phase 42 checkpoint 2026-12-17; the findings below are from the 2026-12-17T14:02:00Z run) at HEAD `c587b050`; packet BASE `1003b8d3`; the last commit outside `.planning/` is `9517db00` (2026-10-15), so the code under test equals BASE.
+**Status:** gaps_found (two gaps, both fix-now by the developer at the Phase 42 checkpoint 2026-12-17: G1, portal requests with no timeout stall the schedule; G2, fresh-host step 1 too long to follow. Human items 1 and 3 passed; human item 2 failed on step 1 and is G2; no human item left open)
+**Re-verification:** Phase 42, fresh mode (42-VERIFIER-BRIEF.md section 2). Must-haves: the 83 truths in the 9 plans' `must_haves` plus the five roadmap success criteria.
 
-**Verified:** 2026-09-18T21:05:00Z at HEAD `93ef89c`
-**Status:** passed — UAT round 4 (2026-09-18, `7d1d1ea`) confirmed the two human items below; frontmatter canonicalized by `/gsd-verify-work 36`
-**Re-verification:** Yes — round 4, after gap-closure plan 36-09 (`gap_ids: [G-36-5]`) and the full 36-REVIEW-FIX round.
-
-> **Scope note.** The previous report was written before the 36-REVIEW-FIX round landed (35 source commits, `76ed56e`…`27c722a`). This pass re-derives the four ROADMAP Success Criteria, the artifact table and the key-link table from HEAD rather than carrying them forward, and re-runs every gate it cites. Rounds 1–3 are preserved in this file's git history.
+**Suite evidence:** `42-BASELINE.md` (BASE code): unit suite `Ran 2649 tests in 16.621s, OK`; functional suite `Ran 15 tests in 12.920s, OK`; notebook guard `Ran 38 tests in 0.391s, OK`. My own targeted run of 8 modules at HEAD (2026-12-17T13:56:43Z): `Ran 477 tests in 2.857s, OK`.
 
 ## Goal Achievement
 
-### ROADMAP Success Criteria (the contract)
+Most of the phase goal holds at HEAD. The runner, its locks, the watched-proposal list, the two failure signals, the credential discipline and steps 2-9 of the fresh-host runbook section all match their must-haves, and the targeted tests pass. Two parts of the goal fail.
 
-| # | Truth | Status | Evidence |
-|---|-------|--------|----------|
-| SC1 | Projector sweep, LCO/SOAR discovery backfill and reconciler all run on their documented recurring schedule with no operator action, and two invocations never overlap | ✓ VERIFIED | `deploy/cron/fomo.crontab.example:68` — the single `*/15 * * * *` line wraps `run_unattended` in `/usr/bin/flock -n -E 99 …/run_unattended.cron.lock`, captures `$rc`, normalizes a 99 (lock held) back to 0 after logging a visible skip line, and `exit $rc`. `unattended.py:115 command_lock()` holds a SECOND, distinct in-process lock (`run_unattended.lock`) plus a per-step lock, deliberately a different path from the cron lock (CR-01). `STEPS` (`:421`) registers all four steps in fixed D-01 order; `run_tick()` (`:781`) catches a raising step so one failure never stops the rest. Behaviorally pinned by `TestLocking`, `TestRunUnattended` — 126 tests green in this pass's run. The live 15-minute schedule on the real host passed UAT round 1 Test 2 (three START/END banners ~15 min apart) |
-| SC2 | Adding a proposal in the admin is enough for its robotically scheduled observations to start appearing — discovery takes no per-invocation arguments and needs no redeploy | ✓ VERIFIED | `WatchedProposal` model (`models.py:740`) + migration `0022_watchedproposal.py` + `WatchedProposalAdmin` registered with `list_editable` (`admin.py:463,486`). `backfill_lco_observations.py:807` — `--proposal` is `required=False, default=None`; omitted, `handle()` routes to `sweep_watched_rows()` (`:697`) which sweeps every active row in `proposal_code` order, isolates a per-row failure to that row (class name only, `:740-749`) and writes `last_run_at`/`last_run_summary` either way. `unattended.py:356 step_discovery()` calls the same function with captured sinks, so the unattended path takes no arguments at all. `TestDiscoveryStep` + `test_backfill_lco_observations` green |
-| SC3 | A failed unattended run reaches an operator two independent ways: a notification from the command itself, and a heartbeat that also fires when the scheduler never invoked the job at all | ✓ VERIFIED | Layer 1: `run_tick()` `:840-861` → `load_state()` / `decide_notification()` / `_send_notification()`, with D-11 mail-once-per-newly-failing-set, 24 h reminder and one-shot recovery; `notifications.notify_staff()` is the single sender. Layer 2: `ping_heartbeat('start')` before the steps and `ping_heartbeat(str(exit_code))` after (`:818`, `:861`), both skipped for `--dry-run`/`--step`. The layers are independent by construction — the heartbeat fires from the external service's own timer when the tick never starts, which is exactly the class the email cannot report. **Live dead-man re-proof: UAT round 3 Test 4 `pass`** (late ~15 min, alert ~35 min, FOMO silent). `TestHeartbeat`, `TestNotification`, `TestStateFileRobustness`, `TestStateFileAtomicWrite` all green |
-| SC4 | No API key or password appears in any log line, notification or error message the unattended path produces | ✓ VERIFIED (1 accepted deviation — WR-22, see overrides) | `TestCredentialHygiene` (`test_unattended.py:976`) exercises every forced failure path plus the failure email's own body. `sweep_watched_rows()` `:740-747` converts a caught portal exception to `f'failed: {type(exc).__name__}'` before it reaches the row, stderr or the log, with a D-17 comment. `step_discovery()`'s IN-38 loop logs the captured sinks one line per record at INFO and names WR-22 by id as the reason not to lower the global level to DEBUG. **Live merged run this pass:** the real `check_unattended` output reports `FOMO_HEARTBEAT_URL: set`, `LCO and SOAR api_key both set` — names and set/unset status only, zero values, zero UUID-shaped strings in any committed phase file. CR-03 (the docs-build render of `local_settings.py`) is now fixed at `docs/conf.py:70` |
-| SC5 | An operator can set up, or verify, the whole schedule on a fresh host from one runbook section without reading source | ✓ VERIFIED (one prose-quality skim open — human item 1) | Nine numbered steps in the `Setting it up on a fresh host` slice (209 lines, `runbook:1448-1656`), with the create-and-configure-the-heartbeat step (3) standing before the `FOMO_HEARTBEAT_URL` export (4) — order gate re-run green this pass. Step 2 names the flat `LCO_API_KEY = '<your key>'` and the slice contains ZERO bracketed dict subscripts of any kind. `FOMO_STATE_DIR` and the `flock -E` requirement are now documented (`c8b81e2`), closing the prior WR-26. **Both halves of the sufficiency question passed in UAT round 3** (Test 2 heartbeat step, Test 3 API-key step). The only thing not yet read by an operator is plan 36-09's newly added step-6 paragraph |
+First, "run on the real host on a documented schedule with nobody typing anything" fails in live use. Portal requests on the unattended path have no timeout, so one stalled read stops the whole schedule until the process is killed. That has happened three times since the last pass (G1). The overlap guarantee itself holds; it is what turns a single stuck tick into a stopped schedule. "When it breaks, an operator finds out" holds: the developer confirmed at the checkpoint that the heartbeat alerted in all three stalls (human item 1). The third stall ended only because the developer rebooted the host for a kernel update.
 
-### Plan must-have truths
+Second, SC 5 ("set up ... on a fresh host from one runbook section") fails on step 1 of that section. The developer read it as a fresh-host operator and judged its 94 lines too long to follow for what is, in effect, "make a durable directory and the log directory" (G2). Step 8 passed the same read.
 
-Plans 36-01 … 36-08 contribute 72 truths, re-checked this pass as a regression sweep at HEAD after the 36-REVIEW-FIX round; plan 36-09 contributes 11, verified in full. Truth-by-truth tables for 36-01…36-08 are preserved in this file's git history at `21dc3f8`/round 3; the round-4 disposition of every one of them is:
+At the Phase 42 checkpoint 2026-12-17 the developer agreed with the superseded entry and the WR-22 override, chose fix-now for G1, passed human items 1 and 3, and failed human item 2 on step 1 with fix-now (Phase 42.1 is editing the runbook anyway). Nothing else was re-verified in this finalise.
 
-| Source | Truths | Round-4 status |
-|--------|--------|----------------|
-| 36-01 (runner, lock, heartbeat, notification, crontab template, shared mailer) | 10 | 9 ✓ VERIFIED + 1 PASSED (override, WR-22 — truth 10) |
-| 36-02 (WatchedProposal, admin, `sweep_proposal()` extraction, bare-invocation sweep) | 9 | 9 ✓ VERIFIED |
-| 36-03 (the four steps, `STEPS` order, failure isolation, credential hygiene) | 8 | 8 ✓ VERIFIED |
-| 36-04 (`check_unattended`, `cron_line()`, `--send-test-email`, no-value output, logrotate) | 7 | 7 ✓ VERIFIED — truth on the result-line report now stronger, see G-36-5 |
-| 36-05 (runbook section, backfill contract, demo notebook, CLAUDE.md map) | 9 | 9 ✓ VERIFIED |
-| 36-06 (heartbeat two-knob guidance) | 8 | 8 ✓ VERIFIED — truth 1 (prior truth 44) was the only ⚠️ PRESENT_BEHAVIOR_UNVERIFIED item last pass; **upgraded to ✓ VERIFIED on UAT round 3 Test 4's live pass** |
-| 36-07 (fresh-host heartbeat step, ordering gate) | 9 | 9 ✓ VERIFIED — truth 6 (nested `FACILITIES[...]` wording) remains superseded-and-counted, reversed by approved gap-closure plan 36-08; truth 4's arithmetic clause was intentionally relocated by review fix IN-25, see advisory 2 |
-| 36-08 (flat `LCO_API_KEY`, both-facility fold, committed fold test) | 12 | 12 ✓ VERIFIED — `src/fomo/settings.py` fold re-read; `test_settings_api_key_fold` green |
-| **36-09 (G-36-5 stream routing) — the new work** | **11** | **11 ✓ VERIFIED — detailed below** |
+### Observable Truths
 
-#### Plan 36-09 must-have truths (G-36-5)
+Status key: VERIFIED; FAILED (gap); PASSED (override). "Re-derived" means read and tested at HEAD in this pass; "carried" names the UAT test whose result is carried forward under D-05, with how I checked that the path is unchanged; "Phase 42 checkpoint 2026-12-17" names a developer answer given at that checkpoint.
 
-| # | Truth | Status | Evidence |
-|---|-------|--------|----------|
-| 78 | `check_unattended` prints each result exactly once; the `[WARN] watched_proposals` line appears a single time, in the operator's real condition (terminal / `2>&1`) | ✓ VERIFIED | **The operator's own reproduction, re-run on this checkout:** `python manage.py check_unattended > pf.log 2>&1` → the `[WARN] watched_proposals` line occurs ONCE; `grep -E '^\[(ok\|WARN\|FAIL)\] ' \| sort \| uniq -d` prints nothing; exit 0, 9/10 checks passed. Behavior-dependent truth, behaviorally proven — not inferred from presence |
-| 79 | Each line goes to ONE stream chosen by status: `ok` → stdout; `[WARN]`/`[FAIL]` → stderr INSTEAD of stdout | ✓ VERIFIED | `check_unattended.py:606-626` — `if status == 'ok': self.stdout.write(line)` / `else: self.stdout.flush(); self.stderr.write(line)`. Pinned by `test_warning_and_passing_lines_route_to_separate_streams` (warning in stderr and absent from stdout; `[ok] flock` in stdout and absent from stderr; cron block stays on stdout) — the named test passes |
-| 80 | Merged-destination read order is check order — stdout flushed immediately before each stderr write | ✓ VERIFIED | The `self.stdout.flush()` is present in the `else` branch with a comment naming the block-buffered/line-buffered hazard. Observed in the live merged run: the single WARN lands after all nine `[ok]` lines, then the blank line, the cron block and the summary follow |
-| 81 | No escape sequence reaches a non-terminal sink | ✓ VERIFIED | `test_merged_capture_has_no_escape_bytes` asserts no `\x1b` and passes; live merged run `grep -c $'\x1b'` → 0. No `style_func=` argument anywhere in the emission loop |
-| 82 | Regression pinned by a test using the SAME `io.StringIO` for `stdout=` and `stderr=`, asserting exactly once — plus a harder forced-multi-failure case asserting no duplicate result line | ✓ VERIFIED | `_run_merged()` (`test_check_unattended.py:91`) binds one sink to both. `test_watched_proposals_warning_appears_exactly_once_in_merged_capture` and `test_multiple_non_ok_results_produce_no_duplicate_lines` (deletes the staff user to force a hard `[FAIL]` alongside two `[WARN]`s, asserts ≥3 non-ok lines and `len(lines) == len(set(lines))`) both present and green |
-| 83 | A dedicated routing test states the contract the other tests no longer restate | ✓ VERIFIED | `TestResultStreamRouting` (`:519`) with a class docstring naming G-36-5 and the UAT round; the routing case covers all three directions |
-| 84 | The three assertions that encoded the defect as the expectation no longer pin the dual-write | ✓ VERIFIED | `grep stderr` over the whole module returns no remaining "same line in both captures" assertion. `test_flock_outside_system_directories_gets_a_sanity_note`, `test_flock_symlink_resolving_outside_system_directories_gets_a_sanity_note` and `test_unset_heartbeat_is_a_warning` all read from `_run_merged()` now |
-| 85 | Every test asserting an operator sees a warning asserts against the merged capture | ✓ VERIFIED | Seven presence tests converted (2 flock, 4 warning, 1 facility-credentials). `test_warnings_do_not_mask_a_hard_failure` builds its own `combined = stdout+stderr` — also routing-agnostic. Module grew 44 → **48 tests, all OK** |
-| 86 | The paired runbook section carries the change (CLAUDE.md paired-docs rule — `check_unattended.py` → the runbook section, NOT a notebook) | ✓ VERIFIED | `runbook:1623-1638`, inside step 6: names which stream carries what, that each line is written once, that a bare `>` "silently drops every warning and failure, leaving a preflight log that looks entirely clean", and shows the `2>&1` form in a `code-block:: console` using the page's own `>>` prompt convention. Prose quality is human item 1 |
-| 87 | The operator's own uncommitted step-2 wording survives into git, typos fixed, whitespace stripped, as its own commit | ✓ VERIFIED | `db8a1cc` is a single hunk inside step 2 adding "(from the LCO Observation Portal and the 'Profile' link under your username in the top right corner)" and "This should never be in the crontab line" — doubled article and missing verb both corrected, no trailing whitespace on any added line. It is the FIRST of the plan's three commits, before either file-touching task |
-| 88 | Nothing else moves: 36-07's and 36-08's gates still pass, `unattended.py`/`notifications.py`/`run_unattended.py` untouched, ruff + ruff-format + suite green | ✓ VERIFIED | `git diff --name-only 68fff91..HEAD` → only the three declared files (+ planning artifacts). 36-07 gate re-run over the 209-line slice: `Period`, `Grace`, `*/15 * * * *`, `hc-ping.com/<uuid>`, `healthchecks.io`, `The two failure signals` all present, 9 numbered steps, ORDER holds (Period@96 < ping-URL@107 < export anchor@117). 36-08 gate: `LCO_API_KEY` present, `grep -E "[A-Za-z_]+\[['\"]"` over the slice → **no match**. `pre-commit run ruff` / `ruff-format` → Passed. 48 + 126 tests green in this pass |
+#### Roadmap success criteria
 
-**Score:** 88/88 truths verified — 0 failed, 0 present-but-behavior-unverified, 1 PASSED (override, WR-22).
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| SC1 | The projector sweep, the discovery backfill and the reconciler run on their documented schedule with no operator action, and two invocations never overlap | **FAILED (partial) -- G1** | Overlap half holds: `deploy/cron/fomo.crontab.example:67` (`flock -n -E 99` on `run_unattended.cron.lock`), `command_lock('run_unattended')` at `unattended.py:1017` (taken also by `--step`), per-step locks at `:200`, `:348`, `:403`, `:449`, `:537`; `TestLocking.test_contended_lock_skips_every_step` and `TestCronLine.test_cron_lock_differs_from_the_runner_internal_lock` pass. Schedule half fails: untimed portal calls at `backfill_lco_observations.py:101` and `observation_blocks.py:268`/`:275`; live stall 2026-12-16T12:15:03Z to 16:45:05Z (17 skips, no END line), ended by the developer's host reboot (`uptime -s` 16:32:20Z; Phase 42 checkpoint 2026-12-17), plus the two October stalls (see G1) | re-derived |
+| SC2 | Adding a proposal in the admin is enough; discovery takes no arguments and needs no redeploy | VERIFIED | `WatchedProposal` (`models.py:805-835`, unique code, strip on save, ordering by code); `WatchedProposalAdmin` with `list_editable = ['is_active']` (`admin.py:549-558`, registered `:642`); `--proposal` `required=False` (`backfill_lco_observations.py:1249-1250`); bare run goes to `sweep_watched_rows()` (`:1064-1139`); `step_discovery()` calls it with no arguments (`unattended.py:477`). `TestWatchedListSweep`, `TestDiscoveryStep.test_sweeps_every_active_row`, `WatchedProposalAdminTests` pass | re-derived |
+| SC3 | A failed run reaches an operator two ways: the command's own notification, and a heartbeat that also fires when the job was never invoked | VERIFIED | Email: `run_tick()` `:1043-1066` with `decide_notification()` `:804-848` and `notifications.notify_staff()`; Heartbeat: `ping_heartbeat('start')` `:1020` and `ping_heartbeat(str(exit_code))` `:1066`; a lock-held skip (`:1071-1080`) and the cron skip pings nothing, so a held lock leaves the check without pings and it goes late. `TestNotification`, `TestHeartbeat` pass. Live dead-man behaviour carried from 36-UAT round 3 Test 4 (commit 473d2e22, pass): `ping_heartbeat()` last changed 178460bc (2026-09-17); `run_tick()` changed after the UAT only by 911e770f and 4d070727 (banner timestamps); `check_heartbeat()` last changed c3a545f3 (2026-09-18T14:53Z, before the round-3 window from 16:38Z). Live alerting during all three stalls confirmed (human item 1, pass): DOWN emails "success signal did not arrive on time, grace time passed" 20 minutes after each stalled tick's start ping (2026-10-10T07:35:08Z, 2026-10-16T06:35:09Z, 2026-12-16T12:35:06Z; the last states Period 15 minutes and last ping type Start) | re-derived + carried (36-UAT round 3 Test 4) + Phase 42 checkpoint 2026-12-17 |
+| SC4 | No API key or password appears in any log line, notification or error message the unattended path produces | VERIFIED (1 accepted deviation, WR-22 override) | Class-name-only sites: `unattended.py:178`, `:289`, `:301`, `:981`, `:1030`, `:1065`; `backfill_lco_observations.py:1123-1126` (the 1124 debug line writes `type(exc).__name__` only); FIX-08 link lines `campaign_system_links.py:276`, `:291-294` (class name, WARNING); `proposal_allocation.py:193` (`PortalUnavailable(type(exc).__name__)`, so the summary's `first error` is a class name). `observation_projector.py:739-741` writes the message of an exception from `event_fields_for()`, which is FOMO's own title/instrument code with no portal call (the hook runs outside that try, `:726-727`), D-17's second bucket. `check_unattended` prints names and set/unset only (`test_output_never_contains_a_seeded_value`). `TestCredentialHygiene` (9 cases) passes. UUID-shaped string scan returns 0 in the runbook, both deploy files, settings, the two commands and the notebook. `docs/conf.py:69` still excludes `*/local_settings.py` (CR-03). The two DEBUG sites are covered by the override (agreed again at the Phase 42 checkpoint 2026-12-17) | re-derived |
+| SC5 | An operator can set up or verify the whole schedule on a fresh host from one runbook section | **FAILED (partial) -- G2** | Nine numbered steps in "Setting it up on a fresh host" (`runbook:2250-2507`); gates re-run (36-07 tokens and order Period@143 < ping URL@154 < export anchor@164 in the slice; 36-08: `LCO_API_KEY = '<your key>'` present, `NameError` named, 0 bracketed subscripts); claims checked against `settings.py:425-438`, `unattended.py:141-142`, `check_unattended.py`. Steps 2, 3 and 6 carried from 36-UAT round 3 Tests 2 and 3 and round 4 Test 1 (the slice diff 7d1d1ea1..HEAD leaves steps 3 and 6 unchanged; step 2 gained only the path qualifier `src/fomo/local_settings.py` and a `:ref:`, 5421abb3, Phase 38 G-38-1). Step 8 (`runbook:2490-2502`) passed the developer's read (Phase 42 checkpoint 2026-12-17). Step 1 (`runbook:2253-2346`, 94 lines) failed it: too long to follow, should be about 10 lines (G2). The "verify" side also has a gap in the stuck-tick entry, recorded under G1 | re-derived + carried (36-UAT round 3 Tests 2, 3; round 4 Test 1) + Phase 42 checkpoint 2026-12-17 |
 
----
+#### 36-01 (runner, lock, heartbeat, notification, crontab template, shared mailer)
 
-### Plan 36-09 Prohibitions (must-NOT checks)
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 01-T1 | Healthy tick exits 0, pings /start then /0, no email | VERIFIED | `test_pings_start_then_exit_code`, `test_healthy_tick_exits_zero` | re-derived |
+| 01-T2 | Failing tick exits non-zero, pings /start then /<code>, one email to every staff user with an email | VERIFIED | `test_step_failure_sets_exit_code`, `test_failing_tick_mails_staff_once`; `notifications.py:26` recipient rule | re-derived |
+| 01-T3 | Same failing set: no second email; recovery sends one "recovered" email | VERIFIED | `test_repeat_failure_is_suppressed`, `test_recovery_mails_once`, `test_reminder_after_interval` | re-derived |
+| 01-T4 | A ping that raises never changes the exit code; URL and message never leak | VERIFIED | `unattended.py:169-178`; `test_ping_failure_never_fails_the_tick`, `test_heartbeat_ping_failure_leaks_nothing` | re-derived |
+| 01-T5 | Unset URL: one INFO line, no HTTP call, exit unaffected | VERIFIED | `:165-168`; `test_unset_url_skips_pinging` | re-derived |
+| 01-T6 | Email subject and body as D-14 specifies, no traceback, URL or portal text | VERIFIED | `_build_notification_body()` `:933-960`; `test_failure_email_body_carries_no_secret_and_no_traceback` | re-derived |
+| 01-T7 | A second invocation while the lock is held runs no step and logs one skip line | VERIFIED | `:1071-1080`; `TestLocking` | re-derived |
+| 01-T8 | A tick with nothing to do exits 0, pings, sends no email | VERIFIED | `test_empty_database_tick_is_healthy` | re-derived |
+| 01-T9 | Fixed step order on every tick; the end-of-tick lines list steps in that order | VERIFIED | `STEPS` `:551-557`; per-step lines logged in registry order before END (`:1026-1033`); `test_step_failure_does_not_abort_the_tick` | re-derived |
+| 01-T10 | No unattended-path log line, email or stdout/stderr write formats a caught `requests`/portal/`send_mail()` exception's message | PASSED (override, WR-22) | Exactly two DEBUG sites, `unattended.py:211` and `backfill_lco_observations.py:383`, not emitted at the INFO root (`settings.py:176`); every other site class-name-only (see SC4). Override agreed at the Phase 42 checkpoint 2026-12-17 | re-derived |
 
-All six are judgment-tier (`verification: flagged-unverified`). Per the fail-closed rule these carry a **non-authoritative LLM-judge verdict** and are flagged for human review; none is silently passed.
+#### 36-02 (WatchedProposal, admin, sweep_proposal() extraction, bare-invocation sweep)
 
-| # | Prohibition | Judge verdict | Evidence | Flag |
-|---|-------------|---------------|----------|------|
-| P1 | The executor must NOT discard/stash/revert the uncommitted operator edit to the runbook | Satisfied | `db8a1cc` is the plan's first commit and contains the operator's phrase verbatim (typos corrected only). No `git checkout --`/`restore`/`stash`/`clean` appears in the SUMMARY's command record, and the wording is present in the file at HEAD | unverified-prohibition — human review recommended |
-| P2 | Only three files change; `unattended.py`, `notifications.py`, `run_unattended.py`, every other command, `test_unattended.py` and the crontab template untouched | Satisfied | `git diff --name-only 68fff91..HEAD` lists exactly `check_unattended.py`, `test_check_unattended.py`, `telescope_runs_calendar.rst` plus four `.planning/` files. No other source file moved | unverified-prohibition — human review recommended |
-| P3 | No explicit style argument on the standard-error write | Satisfied | `self.stderr.write(line)` — plain string, no `style_func=`. **Behaviorally pinned** by `test_merged_capture_has_no_escape_bytes` and by the live merged run's zero ESC bytes | unverified-prohibition — human review recommended |
-| P4 | No credential VALUE enters any committed file | Satisfied | `grep -ciE '[0-9a-f]{8}-[0-9a-f]{4}-…'` → **0** in the runbook, the crontab template, `check_unattended.py`, `test_check_unattended.py` and `src/fomo/settings.py`. Placeholders (`'<your key>'`, `hc-ping.com/<uuid>`) intact | unverified-prohibition — human review recommended |
-| P5 | G-36-1/G-36-3/G-36-4 are not re-opened or re-edited; their gates are re-run only to prove nothing broke | Satisfied | Both slice gates re-run green (see truth 88). The 36-09 runbook diff is two hunks: one inside step 2 (the operator's own wording), one appended to step 6. Step 3's heartbeat prose and the canonical "Heartbeat." paragraph are byte-identical | unverified-prohibition — human review recommended |
-| P6 | `36-UAT.md` and `36-VERIFICATION.md` are not edited by this plan | Satisfied | Neither appears in `git diff --name-only 68fff91..HEAD`. Both are reconciled here, by re-verification, as the plan intended | unverified-prohibition — human review recommended |
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 02-T1 | Staff add a code in the admin and toggle `is_active` from the changelist | VERIFIED | `admin.py:549-558`; `WatchedProposalAdmin` test asserts `is_active` in `list_editable` (`test_admin.py:1451`) | re-derived |
+| 02-T2 | Bare run sweeps every active row with its own target-list override and owner | VERIFIED | `sweep_watched_rows()` `:1112-1121`; `TestWatchedListSweep` | re-derived |
+| 02-T3 | `--proposal X` still sweeps exactly X with the old flags; X need not be watched | VERIFIED | `handle()` `:1381-1394`; `TestSweepProposalFunction` and the override tests | re-derived |
+| 02-T4 | After a bare sweep every active row has `last_run_at` and a counter line or `failed: <Class>` | VERIFIED | `:1131-1135`; notebook cell 16 output `A last_run_summary: failed: ConnectionError` | re-derived |
+| 02-T5 | A portal error on one row is caught, recorded and counted; the rest still run; exit non-zero only because a row failed | VERIFIED | `:1119-1128`, `CommandError` only on `failed_count` (`:1411-1415`); `TestPerProposalIsolation` | re-derived |
+| 02-T6 | Two rows can never share a code | VERIFIED | `unique=True` (`models.py:805`); `test_duplicate_code_rejected` | re-derived |
+| 02-T7 | Zero active rows: one INFO line, nothing written, exit 0 | VERIFIED | `:1401-1407`; `TestEmptyWatchedList` | re-derived |
+| 02-T8 | Exact, case-sensitive match; whitespace stripped on save | VERIFIED | `models.py:827-835`; `test_code_is_stripped_on_save`, `test_code_comparison_is_case_sensitive` | re-derived |
+| 02-T9 | Active rows swept in `proposal_code` order | VERIFIED | `Meta.ordering = ['proposal_code']` (`models.py:825`), used by `watched_rows()` (`:1050-1061`) | re-derived |
 
----
+#### 36-03 (the steps, STEPS order, failure isolation, credential hygiene)
 
-### Required Artifacts
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 03-T1 | One tick runs status refresh, sweep, discovery, reconcile in that fixed order in one process, no subprocess | VERIFIED (literal "four steps" now five, Phase 37; advisory 2) | `STEPS` `:551-557`; no `subprocess`/`call_command` in `unattended.py`; `test_all_four_steps_run_in_order`, `test_registered_as_the_fifth_and_final_step` | re-derived |
+| 03-T2 | Status refresh uses a fresh LCO and a fresh SOAR facility instance; a non-empty failure list fails the step | VERIFIED (FOMO subclasses since 37.1-07; advisory 2) | `:349-350`, `:380`; `test_calls_both_facilities_with_fresh_instances`, `test_non_empty_failure_list_is_a_step_failure` | re-derived |
+| 03-T3 | A status-refresh failure is logged as id plus class name; TOM's message half never reaches any output | VERIFIED | `:294-304` (message discarded before any string building); `test_failure_is_reported_by_class_name_not_message`, `test_status_refresh_portal_error_leaks_nothing` | re-derived |
+| 03-T4 | A raising step never stops later steps; each outcome recorded | VERIFIED | `:1026-1033`; `test_step_failure_does_not_abort_the_tick` | re-derived |
+| 03-T5 | Sweep step calls `project_queryset()` directly with the observed-site hook; `unprojectable` is a failure | VERIFIED | `:402-420`; `test_step_never_calls_the_management_command`, `test_unprojectable_row_is_a_failure`, `test_site_lookup_hook_is_passed_on_a_real_run_and_omitted_on_dry_run` | re-derived |
+| 03-T6 | Discovery sweeps every active row through `sweep_proposal()`; zero rows is one INFO line and healthy (the clause "fails only when at least one row failed" is superseded, FIX-08) | VERIFIED (remaining part) | `:477-495`; `test_sweeps_every_active_row`, `test_empty_list_is_healthy`, `test_one_failing_row_does_not_stop_the_others` | re-derived |
+| 03-T7 | `unchanged`, `skipped`, `detach_declined`, `remint_declined` never make the tick non-zero or mail | VERIFIED | `test_expected_data_shape_outcomes_are_not_failures` | re-derived |
+| 03-T8 | Seeded fake key, mail password and heartbeat URL appear in no output on any forced failure path | VERIFIED | `TestCredentialHygiene.test_no_seeded_secret_in_any_output` and siblings | re-derived |
 
-| Artifact | Expected | Status | Details |
-|----------|----------|--------|---------|
-| `solsys_code/management/commands/check_unattended.py` | Preflight + cron line, each result line emitted once to one stream | ✓ VERIFIED | Status-branched emission loop at `:606-626` with the load-bearing `self.stdout.flush()`. Ten checks including `check_state_dir()` and `check_facility_credentials()`. 48 tests green |
-| `solsys_code/tests/test_check_unattended.py` | Merged-sink helper + routing regression class | ✓ VERIFIED | `_run_merged()`, `_result_lines()`, `TestResultStreamRouting` (4 cases), 7 converted presence tests. 44 → 48 tests |
-| `docs/runbooks/telescope_runs_calendar.rst` | Fresh-host procedure an operator can follow verbatim, now including stream routing | ✓ VERIFIED | 9 numbered steps, 209-line slice; both content gates green; step 6 carries the routing passage; docutils parse shows 0 structural messages and one pre-existing cosmetic warning (advisory 4) |
-| `solsys_code/unattended.py` | Runner, four steps, locks, heartbeat, notification, state file | ✓ VERIFIED | Re-read at HEAD after the review-fix round: `_fallback_state_path()`/`_fallback_is_trustworthy()` (CR-05), WR-03's isolated notification block, WR-04's fresh END timestamp, IN-38's per-line discovery logging. Untouched by 36-09. 126 tests green |
-| `solsys_code/constants.py` | Single owner of the 15-minute cron interval and default paths | ✓ VERIFIED | New leaf module from IN-34/WR-36; imported by `unattended.py:44` as `_CRON_INTERVAL_MINUTES` |
-| `solsys_code/notifications.py` | Shared request-free mailer | ✓ VERIFIED | Single sender; called from `unattended.py`, `check_unattended.py`, `campaign_views.py` |
-| `solsys_code/management/commands/run_unattended.py` | Cron entry point | ✓ VERIFIED | Unchanged since 36-01; `--dry-run`/`--step` both quiet the ping and the mail |
-| `solsys_code/models.py` (`WatchedProposal`) + `migrations/0022_watchedproposal.py` + `admin.py` | Admin-editable watch list | ✓ VERIFIED | Model `:740`, migration applied on this host, `WatchedProposalAdmin` registered `:486` |
-| `solsys_code/management/commands/backfill_lco_observations.py` | `sweep_proposal()`, `watched_rows()`, `sweep_watched_rows()`, optional `--proposal` | ✓ VERIFIED | `--proposal required=False, default=None`; window/name-prefix flags guarded to `--proposal` only (CR-02); per-row isolation returns class name only |
-| `deploy/cron/fomo.crontab.example` | `*/15` flock-guarded line, log redirect, visible skip, no secret or host path | ✓ VERIFIED | Line `:68` read directly; `rc=$?` / `rc=0` normalization / `exit $rc`; both "full setup" pointers name the fresh-host subsection; zero UUIDs, placeholders intact |
-| `deploy/logrotate/fomo.example` | Daily, rotate 14, copytruncate documented | ✓ VERIFIED | Unchanged; UAT round 1 Test 5 passed under a live writer |
-| `docs/notebooks/pre_executed/backfill_lco_observations_demo.ipynb` | Executed watched-proposal cells, in the toctree | ✓ VERIFIED | Last regenerated at `f6be59b`; **no command change landed after it** — `git log f6be59b..HEAD -- backfill_lco_observations.py` is empty, so the paired notebook is not stale |
-| `docs/conf.py` | autoapi exclusion for `local_settings.py` | ✓ VERIFIED (was ⚠️ ADVISORY CR-03) | `:70` — `autoapi_ignore = ['*/__main__.py', '*/_version.py', '*/local_settings.py']`, fixed by `e2ed553` |
-| `src/fomo/settings.py` | `LCO_API_KEY` fold reaching BOTH LCO and SOAR | ✓ VERIFIED | Live merged preflight reports `LCO and SOAR api_key both set`; `test_settings_api_key_fold` (4 cases) green |
-| Tests (`test_unattended`, `test_check_unattended`, `test_backfill_lco_observations`, `test_settings_api_key_fold`) | Behavioral coverage | ✓ VERIFIED | **174 tests re-run green by this verification** (48 + 126) |
+#### 36-04 (check_unattended, cron_line(), --send-test-email, logrotate)
 
----
+`check_unattended.py` changed since the last pass only by ff8dd3c2 (ruff reformat of two strings); its test module only by dbd58d75 (the lock-held test now writes into a temp log instead of the live one).
 
-### Key Link Verification
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 04-T1 | One run reports flock, lock dir, log dir, non-console email backend, a staff email, heartbeat URL, an active WatchedProposal | VERIFIED | `check_flock` `:103`, `check_lock_dir` `:251`, `check_log_dir` `:256`, `check_email` `:332`, `check_heartbeat` `:372`, `check_watched_proposals` `:543` (plus state dir, base URL, credentials) | re-derived |
+| 04-T2 | A missing hard prerequisite exits non-zero naming the check | VERIFIED | `test_missing_flock_fails`, `test_warnings_do_not_mask_a_hard_failure` | re-derived |
+| 04-T3 | Unset heartbeat URL and empty watched list are warnings; exit 0 | VERIFIED | `test_unset_heartbeat_is_a_warning`, `test_empty_watched_list_is_a_warning` | re-derived |
+| 04-T4 | Prints the exact cron line with the real interpreter and `manage.py` | VERIFIED | `cron_line()` `:425`; `TestCronLine` (incl. `test_flock_path_is_resolved_not_hardcoded`) | re-derived |
+| 04-T5 | Prints names and set/unset, never a value | VERIFIED | `test_output_never_contains_a_seeded_value`, `test_line_carries_no_setting_value` | re-derived |
+| 04-T6 | `--send-test-email` sends one message to the same recipients the failure notice uses | VERIFIED | `_send_test_email()` `:484-509` via `notifications.notify_staff()`; `test_send_test_email_sends_one_message` | re-derived |
+| 04-T7 | Reads only: creates nothing, writes nothing, changes no row | VERIFIED | `test_command_writes_nothing` | re-derived |
 
-| From | To | Via | Status | Details |
-|------|----|-----|--------|---------|
-| `check_unattended.py`'s emission loop | a single destination (terminal / `2>&1`) | status-branched write + flush | ✓ **WIRED** | **This is the link G-36-5 lived in.** Proven by running the command into one merged file and counting: no duplicate result line, correct order, no ESC bytes |
-| the emission loop | the merged-sink test helper | `_run_merged()` binding one `io.StringIO` to both `stdout=` and `stderr=` | ✓ **WIRED** | Was structurally absent — this is why the defect shipped in the command's first commit and survived six review iterations |
-| the stdout flush | the crontab template's `>> …/unattended.log 2>&1` | one file, two streams | ✓ WIRED | Template line `:68` confirmed to carry `2>&1`; step 6 now tells the operator to use the same for the preflight |
-| the routing the command implements | the sentence the runbook's step 6 makes about it | operator reading step 6 | ✓ WIRED | Runbook's claim matches the code branch-for-branch (ok→stdout, WARN/FAIL→stderr, once each) |
-| cron line ↔ `run_unattended` ↔ `flock` | non-overlap guarantee | two distinct lock paths | ✓ WIRED | `run_unattended.cron.lock` (cron) vs `run_unattended.lock` (`command_lock`) — deliberately different files (CR-01) |
-| `WatchedProposal` admin rows | `step_discovery()` | `watched_rows()` → `sweep_watched_rows()` → `sweep_proposal()` | ✓ WIRED | No argument crosses the boundary; adding a row in the admin is the whole configuration surface |
-| failing step | operator's inbox | `decide_notification()` → `_send_notification()` → `notifications.notify_staff()` | ✓ WIRED | Mail-once-per-newly-failing-set, 24 h reminder, one-shot recovery; state only recorded when delivery succeeded (WR-02) |
-| missed/hung tick | operator's inbox | external heartbeat service timer | ✓ WIRED | `ping_heartbeat('start')` / `ping_heartbeat(str(exit_code))`; live dead-man re-proof passed (UAT round 3 Test 4) |
+#### 36-05 (runbook section, backfill contract, demo notebook, CLAUDE.md map)
 
----
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 05-T1 | Set up or verify the whole schedule from one runbook section | **FAILED (partial) -- G2** | Same evidence as SC5: step 1 failed the developer's read at the Phase 42 checkpoint 2026-12-17; the rest holds | re-derived + carried + Phase 42 checkpoint 2026-12-17 |
+| 05-T2 | Both failure signals documented, plus the nothing-has-appeared checklist | VERIFIED | "The two failure signals" `runbook:2732-2790`; "When nothing has appeared" `:2791-2850` | re-derived |
+| 05-T3 | The backfill section says `--proposal` is optional, bare sweeps every active row, with per-row overrides and isolation | VERIFIED | `runbook:635-660` ("--proposal is now optional ...") | re-derived |
+| 05-T4 | Cheat sheet rows for `run_unattended`, `check_unattended`, and the new backfill contract | VERIFIED | `runbook:3301-3327` | re-derived |
+| 05-T5 | Overlap guarantee stated at its true strength, `--step` as the exclusive manual route | VERIFIED | `runbook:2865-2880` | re-derived |
+| 05-T6 | Notebook has executed cells seeding rows, a bare run, `last_run_summary`, one proposal failing without stopping the other, mocked portal | VERIFIED | 32 code cells, `execution_count` 1..32, 0 error outputs, `nbsphinx: execute: never`, `Resolved database: '/tmp/fomo-notebook-db-ou7nmxck/fomo_db.sqlite3' (fresh scratch database, migrated from empty)`; cells 13, 15, 16 (`Swept 2 watched proposal(s), failed: 1`, `Proposal 'BACKFILL-DEMO-2026A': failed: ConnectionError`) | re-derived |
+| 05-T7 | `docs/notebooks.rst` lists the notebook | VERIFIED | `docs/notebooks.rst:17` | re-derived |
+| 05-T8 | `CLAUDE.md`'s map records the runbook (not a notebook) as the paired doc for the runner and `check_unattended`, and why | VERIFIED | CLAUDE.md "Paired docs" entry for `unattended.py`, `notifications.py`, `run_unattended.py`, `check_unattended.py` (read at HEAD; not fingerprinted, per brief section 11) | re-derived |
+| 05-T9 | No committed doc, cell or example quotes a live setting or credential | VERIFIED | UUID scan 0; placeholders `'<your key>'`, `hc-ping.com/<uuid>` intact; real codes added by later phases are advisory 6 | re-derived |
 
-### Behavioral Spot-Checks
+#### 36-06 (heartbeat two-knob guidance)
 
-| Behavior | Command | Result | Status |
-|----------|---------|--------|--------|
-| G-36-5 reproduction: no duplicate result line in a merged destination | `python manage.py check_unattended > pf.log 2>&1` then `grep -E '^\[(ok\|WARN\|FAIL)\] ' \| sort \| uniq -d` | exit 0, `9/10 checks passed`, **no duplicate lines**, `[WARN] watched_proposals` exactly once | ✓ PASS |
-| No ANSI escape bytes in a redirected preflight log | `grep -c $'\x1b' pf.log` | 0 | ✓ PASS |
-| Stream-routing + duplicate regression suite | `python manage.py test solsys_code.tests.test_check_unattended` | Ran 48 tests, **OK** | ✓ PASS |
-| Runner, discovery and settings-fold suites | `python manage.py test solsys_code.tests.test_unattended solsys_code.tests.test_backfill_lco_observations solsys_code.tests.test_settings_api_key_fold` | Ran 126 tests, **OK** | ✓ PASS |
-| Lint / format gate (D-07) | `pre-commit run ruff --files …` / `ruff-format --files …` | Passed / Passed | ✓ PASS |
-| Runbook structural cleanliness | `docutils.publish_doctree(report_level=2)` on the full page | 0 structural messages; 1 pre-existing cosmetic warning at `:1552`, identical at `:1550` in the pre-36-09 file; the remaining messages are Sphinx-only `:ref:`/`:doc:` roles | ✓ PASS |
-| 36-07 presence-and-order gate over the fresh-host slice | token + line-position probe on the awk slice | all tokens present, 9 numbered steps, Period(96) < ping-URL(107) < export anchor(117) | ✓ PASS |
-| 36-08 flat-setting gate over the same slice | `grep -E "[A-Za-z_]+\[['\"]"` | **no match**; `LCO_API_KEY` present | ✓ PASS |
-| Full configured suite on HEAD | (post-merge gate, reported by the orchestrator) | 1495 OK (1 skipped) + 40 OK | ✓ PASS |
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 06-T1 | A check configured from the runbook alone goes late ~15 min after a missed tick and alerts ~35 min after the last ping | VERIFIED | Carried from 36-UAT round 3 Test 4 (pass); heartbeat path unchanged in effect (see SC3). Confirmed in live use at the Phase 42 checkpoint 2026-12-17 (human item 1, pass): in each of the three stalls the DOWN email arrived 20 minutes after the stalled tick's start ping, and the 2026-12-16 email states Period 15 minutes | carried (36-UAT round 3 Test 4) + Phase 42 checkpoint 2026-12-17 |
+| 06-T2 | Both knobs named, the arithmetic stated, the 1-day default named as the trap | VERIFIED | `runbook:2762-2790` | re-derived |
+| 06-T3 | Cron-type alternative; grace stays ~20 min because it also bounds /start-to-completion | VERIFIED | `runbook:2776-2783` | re-derived |
+| 06-T4 | The nothing-has-appeared item judges a stale ping against interval + grace (~35 min) | VERIFIED | `runbook:2820-2823` | re-derived |
+| 06-T5 | Troubleshooting entry for "schedule stopped and heartbeat never alerted" | VERIFIED | `runbook:3703` | re-derived |
+| 06-T6 | Crontab template and the preflight's `[ok]` line both carry both knobs | VERIFIED | `fomo.crontab.example:41-44`; `check_heartbeat()` `:381-389`; `test_set_heartbeat_reminds_about_the_check_period` | re-derived |
+| 06-T8 | The runbook still builds with no new warning; `test_check_unattended` green | VERIFIED | docutils parse of the whole page: 14 messages, all Sphinx-only roles/directives, 0 others; module green in my run | re-derived |
 
-### Probe Execution
+#### 36-07 (fresh-host heartbeat step, ordering gate)
 
-No `scripts/*/tests/probe-*.sh` exists in this repository and no plan in phase 36 declares a probe. Step 7c: **SKIPPED (no probes declared or discoverable)** — the phase's runnable checks are the Django test modules and the live command runs recorded above.
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 07-T1 | A top-down reader reaches the export step already knowing the heartbeat, the service, one check, both values and which URL | VERIFIED | Step 3 `runbook:2377-2412` precedes step 4 `:2413`; carried from 36-UAT round 3 Test 2 (step 3 unchanged since) | re-derived + carried |
+| 07-T2 | Service class and ping-URL placeholder named | VERIFIED | `runbook:2386-2405` | re-derived |
+| 07-T3 | Each environment variable has its own step | VERIFIED | Steps 4 and 5 (`:2413-2427`) | re-derived |
+| 07-T4 | One home for the reasoning; the step states the values and points there (the arithmetic clause was moved within v2.4 by IN-25) | VERIFIED (remaining part) | Values at `:2391-2396`, pointer `:2397-2399`; marker phrase "maximum allowed gap" 0 times in the slice, 1 in the file | re-derived |
+| 07-T5 | Template's variable listing and both "full setup" pointers name the subsection | VERIFIED | `fomo.crontab.example:20-24`, `:43-44`, `:73-75` | re-derived |
+| 07-T6 | The two root-privilege steps say so (the nested `FACILITIES[...]` wording was replaced within v2.4 by 36-08) | VERIFIED (remaining part) | Step 1 (`sudo` for `/var/log/fomo`, `:2306-2310`), step 9 (`:2503-2506`). The G2 rewrite of step 1 must keep this | re-derived |
+| 07-T7 | `check_heartbeat()`, its reminder and its test untouched and green | VERIFIED | `check_heartbeat` last changed c3a545f3 (2026-09-18, before 36-07's verification); test passes | re-derived |
+| 07-T9 | Presence and order gate over the slice; docs parse, ruff and the module green | VERIFIED | Gate re-run (see SC5); docutils clean; pinned ruff 0.16.9 `check --no-fix` and `format --check` pass on 15 phase files | re-derived |
 
----
+#### 36-08 (flat LCO_API_KEY, both-facility fold, committed fold test)
+
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 08-T1 | Step 2 verbatim gives a Django that starts; flat `LCO_API_KEY`; no bracketed subscript | VERIFIED | `runbook:2348-2366`; 0 bracketed subscripts; carried 36-UAT round 3 Test 3 | re-derived + carried |
+| 08-T2 | Step 2 says why the name is flat (`NameError`) | VERIFIED | `runbook:2353-2359` | re-derived |
+| 08-T3 | Step 2 says the key reaches LCO and SOAR, matching the code | VERIFIED | `runbook:2359-2361`; `settings.py:455-465` | re-derived |
+| 08-T4 | The SOAR half is proven by a test executing the real fold | VERIFIED | `TestFlatKeyReachesBothFacilities.test_flat_key_fills_lco_and_soar` | re-derived |
+| 08-T5 | `SOARSettings('SOAR').get_setting('api_key')` reads the fold target, pinned by a test | VERIFIED | `TestSoarAccessorReadsFoldTarget` | re-derived |
+| 08-T6 | The old instruction's failure mode is pinned by an executable test | VERIFIED | `TestFoldTailUsesStarImportIntoOwnNamespace` (the plan's literal "execute the subscript" case was replaced within v2.4 by review fix WR-30, 55a30251, as tautological; the replacement pins the star import and the absence of a bare `except`) | re-derived |
+| 08-T7 | Omitting the setting is a clean no-op | VERIFIED | `TestAbsentKeyIsCleanNoop` | re-derived |
+| 08-T8 | Slice gate: placeholder assignment, `NameError`, no bracketed subscript | VERIFIED | Re-run (see SC5) | re-derived |
+| 08-T9 | 36-07's gate still passes after the edit | VERIFIED | Re-run at HEAD | re-derived |
+| 08-T10 | No committed file gains a credential value | VERIFIED | UUID scan 0; `grep SOAR_API_KEY` finds nothing outside `.planning/` | re-derived |
+| 08-T11 | The unattended path untouched by 36-08; both regression modules green | VERIFIED | Both modules green in my run | re-derived |
+
+#### 36-09 (G-36-5 stream routing)
+
+| # | Truth | Status | Evidence | Re-derived or carried |
+|---|-------|--------|----------|-----------------------|
+| 09-T1 | Each result printed once; `[WARN] watched_proposals` once in a merged destination | VERIFIED | `test_watched_proposals_warning_appears_exactly_once_in_merged_capture` | re-derived |
+| 09-T2 | One stream per line by status | VERIFIED | `check_unattended.py:612-626`; `test_warning_and_passing_lines_route_to_separate_streams` | re-derived |
+| 09-T3 | Stdout flushed before each stderr write | VERIFIED | `:625` | re-derived |
+| 09-T4 | No escape bytes in a non-terminal sink | VERIFIED | `test_merged_capture_has_no_escape_bytes` | re-derived |
+| 09-T5 | Merged-sink regression plus a multi-failure case | VERIFIED | `_run_merged()` `test_check_unattended.py:91`; `test_multiple_non_ok_results_produce_no_duplicate_lines` | re-derived |
+| 09-T6 | A dedicated routing test states the contract | VERIFIED | `TestResultStreamRouting` `:519` | re-derived |
+| 09-T7 | The three dual-write assertions are gone; a merged helper exists | VERIFIED | Module unchanged since the last pass except dbd58d75 (temp log) | re-derived |
+| 09-T8 | Warning-presence tests use the merged capture | VERIFIED | Same | re-derived |
+| 09-T9 | The runbook's step 6 states the routing, what `>` drops, and `2>&1` | VERIFIED | `runbook:2473-2487`; carried 36-UAT round 4 Test 1 (passage byte-identical since) | re-derived + carried |
+| 09-T10 | The operator's step-2 wording survives as its own commit | VERIFIED | db8a1cc; wording present at `runbook:2349-2352` | re-derived |
+| 09-T11 | Nothing else moves; gates, ruff and suite green | VERIFIED (at its plan's scope) | 36-07/36-08 gates re-run green; ruff clean; modules green | re-derived |
+
+**Score:** 82/85 must-haves verified (1 superseded, listed under superseded:). Enumerated: 83 plan truths + 5 success criteria = 88. Three whole truths replaced within v2.4 are out of the count (06-T7, 07-T8, 08-T12). The one superseded entry is a split part of 03-T6, so that truth stays in the count on its remaining part. Three truths fail: SC1 (G1), and SC5 with 05-T1, which rest on the same runbook section (G2). 0 behaviour-unverified.
+
+**Replaced within v2.4 (body notes, not supersessions):** 36-06 T7, 36-07 T8 and 36-08 T12 are truths about the text of `36-VERIFICATION.md` itself (the corrected time-to-alert in its test script, the read-through ordering, the hold release naming 36-08). That file was rewritten by the round-3 and round-4 re-verifications of this same phase, which own it (36-09 prohibition 6), and is rewritten again by this report. UAT round 3 Tests 26, 28 and 30 passed them at the time (473d2e22). This report keeps their substance: the ~35-minute figure, the read-through before the live test in the carried evidence, and no hold. Partial replacements whose rest is counted: 36-07 T4 (arithmetic clause, review fix IN-25), 36-07 T6 (nested-key wording, plan 36-08), 36-08 T6 (the literal executable case, review fix WR-30).
+
+### Superseded
+
+The developer agreed with this entry at the Phase 42 checkpoint 2026-12-17; it was not contested, so it does not become a gap.
+
+| Truth | Source | Superseded by | Decided in | Replacement proved by |
+|-------|--------|---------------|------------|-----------------------|
+| "The discovery step sweeps every active `WatchedProposal` through `sweep_proposal()` and fails only when at least one row failed; with zero active rows it logs one INFO line and the step is healthy (D-08, D-09)." | 36-03-PLAN.md must_haves truth 6 (the clause "fails only when at least one row failed" only) | FIX-08: a failed system-link write also fails the step; a skipped link check does not. The rest is counted as verified | `.planning/REQUIREMENTS.md` FIX-08; 41.1-CONTEXT.md D-04, D-05, D-06 | 41.1-VERIFICATION.md truth 8; `test_a_failed_link_write_fails_the_step_and_is_logged_at_warning`, `test_a_skipped_link_check_is_counted_and_logged_but_does_not_fail_the_step`, `test_system_links_reach_the_log_and_the_step_summary_counts_them`, `test_dry_run_summary_says_would_link`, `test_a_failing_write_is_failed_and_never_leaks_the_message` |
+
+Not superseding: FIX-04 relabelled `attributed_to` "Owner of discovered records" with help text (migration 0026; `TestWatchedProposalOwnerLabel`), but no Phase 36 must-have names the old label, so no truth changed. FIX-11 was parked inside 41.1 (the per-request block lookup is unchanged; outcome recorded in `.planning/REQUIREMENTS.md`), so it changes no Phase 36 truth. FIX-12 and FIX-15 added keys to a record's parameters; 36-02 prohibition 7 bound only that plan's own restructure (J4).
+
+### What changed since the last pass
+
+Starting from the packet's moved files (code at BASE; the last pass was at 93ef89c):
+
+- `solsys_code/unattended.py`: quick task 260927-eqs (status codes in failure labels, `_exception_label()`; host-local banner times and duration); Phase 37 added `step_proposal_allocation` as the fifth step; 37.1-07 switched the status refresh to `FomoLCOFacility`/`FomoSOARFacility`; FIX-08 added link counts and WARNING lines to `step_discovery`; FIX-14/FIX-06 changed the sweep summary formatter. `ping_heartbeat()`, the lock and the notification logic are unchanged in effect.
+- `solsys_code/management/commands/backfill_lco_observations.py`: 37.1 (FOMO's block rule, `--recheck-unscheduled`, failed-lookup markers), F1/F2 quick tasks, FIX-08 (link counts), FIX-12/FIX-15 (request site, `took_data`), ruff fixes. The watched-list sweep and its isolation are unchanged. The WR-22 line moved from 349 to 383.
+- `check_unattended.py`, `notifications.py`: ruff reformat only. `test_check_unattended.py`: dbd58d75 stops the lock-held test writing into the live log.
+- `models.py`, `admin.py`, migration 0026: FIX-04 label and help text (plus other phases' models). `src/fomo/settings.py`: Phase 39.1 test-only settings block and the WR-22 comment at :161-167; the fold is unchanged.
+- `docs/runbooks/telescope_runs_calendar.rst`: five steps described; fresh-host steps 1 and 8 rewritten (260922-dva); step 2 path qualifier (38-07); FIX-08 wording; the `.gitignore`\ d warning fixed. `docs/conf.py:69` no longer lists `*/_version.py` (7621227b, explained at :78-82); `*/local_settings.py` still excluded.
+- Notebook re-executed by 41.1-09 (43583e44) after the last backfill command change; no command change since (`git log 43583e44..HEAD -- backfill_lco_observations.py campaign_system_links.py fomo_nb_utils.py` is empty).
+- New since the last pass, from live use: the three stalls of G1.
+- Between the 14:02Z run and this finalise: no commit outside `.planning/` (HEAD still `c587b050`); the fingerprint re-run over the same 30 files gives the same digest.
 
 ### Requirements Coverage
 
-| Requirement | Source plan(s) | Description | Status | Evidence |
-|-------------|----------------|-------------|--------|----------|
-| SCHED-08 | 36-01, 36-03, 36-04, 36-05, 36-09 | Projector sweep, LCO/SOAR discovery backfill and reconciler run on a documented recurring cron + `flock -n` schedule with no operator action, guarded against overlap | ✓ SATISFIED | SC1 evidence; two distinct lock paths; `TestLocking` green; live 15-min schedule passed UAT round 1 Test 2. `[x]` in REQUIREMENTS.md |
-| SCHED-09 | 36-01, 36-03, 36-04, 36-06, 36-07 | Failure visible through two independent layers — in-command notification and a heartbeat/dead-man's switch that also catches the scheduler failing to invoke | ✓ SATISFIED | SC3 evidence; live dead-man re-proof passed (UAT round 3 Test 4); `TestNotification` + `TestHeartbeat` green. ⚠️ **REQUIREMENTS.md still marks this `[ ]` / "Gaps Found" — stale bookkeeping, see advisory 3** |
-| SCHED-10 | 36-01, 36-03, 36-04, 36-08, 36-09 | No credential value appears in any log line or notification the unattended path generates | ✓ SATISFIED | SC4 evidence; `TestCredentialHygiene`; zero UUIDs in committed phase files; CR-03 docs-build leak fixed. One accepted deviation (WR-22, override). `[x]` in REQUIREMENTS.md |
-| DISCOVER-01 | 36-02, 36-03, 36-05 | Admin-editable watched-proposal list replaces per-invocation `--proposal`/name-prefix arguments so discovery runs unattended against every watched proposal | ✓ SATISFIED | SC2 evidence; `WatchedProposal` + admin + bare-invocation sweep + per-row isolation + bookkeeping; UAT Tests 8/9/10 pass. ⚠️ **REQUIREMENTS.md still marks this `[ ]` / "Gaps Found" — stale bookkeeping, see advisory 3** |
+Against `.planning/milestones/v2.4-REQUIREMENTS.md` (all four read Complete there).
 
-No orphaned requirements: `grep -E "Phase 36" .planning/REQUIREMENTS.md` maps exactly these four IDs, and every one is claimed by at least one plan's `requirements` field.
+| Requirement | Source plans | Description | Status | Evidence |
+|-------------|--------------|-------------|--------|----------|
+| SCHED-08 | 36-01, 36-03, 36-04, 36-05, 36-09 | Sweep, discovery and reconciler on a documented cron + `flock -n` schedule, no operator action, no overlap | **BLOCKED in part (G1, G2)** | Overlap guarantee and schedule hold in code; untimed portal calls stop the schedule in live use until the process is killed (G1); the documentation of the schedule's setup fails its first step in the developer's read (G2) |
+| SCHED-09 | 36-01, 36-03, 36-04, 36-06, 36-07 | Two independent failure layers: email and a dead-man heartbeat | SATISFIED | SC3 evidence; live dead-man re-proof carried (36-UAT round 3 Test 4); alerting in all three stalls confirmed (human item 1, Phase 42 checkpoint 2026-12-17) |
+| SCHED-10 | 36-01, 36-03, 36-04, 36-08, 36-09 | No credential value in any log line or notification on the unattended path | SATISFIED (WR-22 override) | SC4 evidence |
+| DISCOVER-01 | 36-02, 36-03, 36-05 | Admin-editable watched list replaces per-invocation arguments | SATISFIED | SC2 evidence |
+
+No orphaned requirement: v2.4-REQUIREMENTS.md maps exactly these four ids to Phase 36 (lines 132-135), each claimed by at least one plan.
+
+### Prohibitions
+
+All Phase 36 prohibitions are judgment-tier (`verification: flagged-unverified`), 52 in all (36-01: 8, 36-02: 7, 36-03: 6, 36-04: 4, 36-05: 5, 36-06: 4, 36-07: 5, 36-08: 7, 36-09: 6). I re-assessed every one at HEAD; all read as upheld. The previous report carried only 36-09's six as open; the developer confirmed them (UAT round 4 Test 2) and they are carried. Six others had their code changed after the UAT that covered them, so they were flagged again (J1-J6, human item 3). The verdicts were the verifier's and not authoritative until the developer passed human item 3 at the Phase 42 checkpoint 2026-12-17: all six confirmed. Each is now VERIFIED citing that checkpoint. The rest bound only their own plan's edits and those edits are unchanged.
+
+| # | Prohibition | Verdict | Evidence | Flag |
+|---|-------------|---------|----------|------|
+| J1 | 36-01 P1 / 36-03 P6: no credential value in any log line, email or stdout/stderr; no runtime redaction filter | VERIFIED (Phase 42 checkpoint 2026-12-17): Upheld (with the WR-22 override for two DEBUG sites) | New exception-handling lines since the UAT (`_exception_label()`, FIX-08 link lines, `proposal_allocation` summary) write a class name and at most an integer status code; `LOGGING` has no filter (`settings.py:168-177`); `TestCredentialHygiene` and `test_summary_leaks_no_api_key_or_response_body` pass | confirmed |
+| J2 | 36-01 P2: a caught `requests`/portal/`send_mail()` exception contributes its class name only | VERIFIED (Phase 42 checkpoint 2026-12-17): Upheld except the two accepted DEBUG sites | Every site listed under SC4; `observation_projector.py:739-741` is FOMO's own code (no portal call in that try) | confirmed |
+| J3 | 36-03 P2: TOM's failure message half never reaches any output | VERIFIED (Phase 42 checkpoint 2026-12-17): Upheld | `unattended.py:294-304` discards `_message` before string building; the label adds only `response.status_code` as an int (`:250-257`) | confirmed |
+| J4 | 36-02 P7: the wire format each RequestGroup produces must not change through the restructure | VERIFIED (Phase 42 checkpoint 2026-12-17): Upheld for 36-02's restructure; later deliberate changes are outside it | Parameters have since gained keys by 37.1-08 (block rule), FIX-12 (`request_site`) and FIX-15 (`took_data`), each its own decision with its own tests | confirmed |
+| J5 | 36-03 P3: one fresh facility instance per facility per call | VERIFIED (Phase 42 checkpoint 2026-12-17): Upheld | `FomoLCOFacility()` and `FomoSOARFacility()` built inside `step_status_refresh()` per tick (`:349-350`); discovery builds its own (`backfill_lco_observations.py:743`); `test_calls_both_facilities_with_fresh_instances` | confirmed |
+| J6 | 36-03 P4: the runner never parses `failed: N` from captured text | VERIFIED (Phase 42 checkpoint 2026-12-17): Upheld | Discovery reads `(rows_swept, failed_count, failed_codes)` and a `LinkCounts` object passed by keyword (`:476-479`); captured text is only logged | confirmed |
+| P36-09 x6 | Plan 36-09's six | Satisfied (carried) | Confirmed by the developer, 36-UAT round 4 Test 2; paths unchanged in effect (see `prohibitions_flagged`) | confirmed |
+| others | 36-01 P3-P8, 36-02 P1-P6, 36-03 P1/P5, 36-04 P1-P4, 36-05 P1-P5, 36-06 P1-P4, 36-07 P1-P5, 36-08 P1-P7 | Upheld | No subprocess or `call_command` in `unattended.py`; no Celery/huey/APScheduler anywhere; `test_ping_failure_never_fails_the_tick`; template and live crontab carry no credential; `send_mail` only in `notifications.py`; `--proposal` override needs no watched row; `test_command_writes_nothing`; notebook mocks the portal and runs on a fresh scratch database; UUID scan 0; grace ~20 min; marker phrase absent from the slice; no `SOAR_API_KEY`; no `Target` fixture uses `SiderealTargetFactory` in the phase's test modules | not re-flagged |
+
+### Human Verification
+
+All three items were answered at the Phase 42 checkpoint 2026-12-17; none is left open.
+
+**1. Did the heartbeat alert during the three stalls? VERIFIED (Phase 42 checkpoint 2026-12-17)**
+Asked: whether the external check alerted during 2026-10-10T07:15Z to 10-14T15:18Z, 2026-10-16T06:15Z to 11-02T17:15Z, and 2026-12-16T12:15Z to 16:45Z; whether the check is still set to Period 15 min with Grace about 20 min and a working notification channel; and how the 2026-12-16 12:15 tick ended.
+Answer: pass. At the developer's request the orchestrating session read the Healthchecks.io emails in the developer's inbox (I did not read them and made no heartbeat call, D-08). For each stall a DOWN email "success signal did not arrive on time, grace time passed" arrived 20 minutes after the stalled tick's start ping: 2026-10-10T07:35:08Z, 2026-10-16T06:35:09Z and 2026-12-16T12:35:06Z. UP emails followed at 2026-10-14T19:25:55Z ("downtime lasted 4 days, 11 hours"), 2026-11-02T17:22:55Z ("17 days, 10 hours") and 2026-12-16T16:47:02Z ("4 hours, 11 minutes"). The 2026-12-16 DOWN email states Period 15 minutes and last ping type Start, 20 minutes before, which matches the runbook's values and shows the channel works. The developer rebooted the host for a security kernel update, which ended the third stall; `uptime -s` reads 2026-12-16 08:32:20 local (16:32:20Z), 13 minutes before the 16:45Z tick. So 36-UAT round 3 Test 4 stands, SC3 and 06-T1 hold in live use, and the October "went unnoticed for four days" was an alert that arrived but was not acted on, not a silent check. G1 stays a gap: the alert fires, but nothing in FOMO ends the stuck tick.
+
+**2. Read the rewritten fresh-host steps 1 and 8. FAILED on step 1 (Phase 42 checkpoint 2026-12-17) -- now gap G2**
+Asked: read `runbook:2253-2346` and `2490-2502` as a fresh-host operator.
+Answer: step 8 (`2490-2502`) is fine. Step 1 fails: in the developer's words, "step 1. is incredibly wordy and verbose, it's taking 100 lines to basically say `mkdir -p <someplace that doesn't get wiped on reboot>`. It's a run*book* not run-war-and-peace... I think it should be rewritten to be much shorter, maybe 10 lines max, otherwise anyone trying to follow it is going to lose the will to live and quit at the first hurdle before trying to install it". Disposition: fix-now -- "42.1 is editing the runbook anyway". SC5 and 05-T1 are FAILED (partial) under G2.
+
+**3. Confirm prohibition verdicts J1-J6. VERIFIED (Phase 42 checkpoint 2026-12-17)**
+Answer: pass. All six confirmed Upheld, J4 as bounded to 36-02's own restructure (table above).
+
+### Gaps
+
+**G1 -- SC 1, the schedule stops when a portal read stalls. Developer decision (Phase 42 checkpoint 2026-12-17): fix-now -- "3 failures is at least 1 too many".** Three call sites on the unattended path make a portal request with no timeout: `backfill_lco_observations.py:101` and `observation_blocks.py:268` and `:275`. TOM's `make_request` (`tom_observations/facilities/ocs.py:180-187`) adds none, and `requests` has no default. A server that accepts the connection and never answers therefore holds the tick, and with it the cron `flock`, until the process is killed. Every later tick only logs `run_unattended skipped: lock held`. The overlap guard is working as designed, so a single stuck read becomes a stopped schedule. The surviving log shows the 2026-12-16T12:15:03Z tick stuck after `project_sweep` (in discovery, whose calls are the untimed ones), 17 skips, and no END line before the next START at 16:45:05Z; the developer's reboot at 16:32:20Z ended it. The 41.1-01 summary and 34-VERIFICATION.md advisory 4 record two earlier stalls of about 4 days 8 hours and about 17 days. The heartbeat alerted in all three (human item 1). The runbook's stuck-tick entry tells the operator to "investigate" but not that such a tick never ends by itself. What would close it: a finite timeout on each of those calls (as `calendar_utils.py:360` and `proposal_allocation.py:184` already do), a regression test asserting it, and the runbook wording. This cannot be deferred: no later v2.4 phase delivered it, and v2.5 phases are not successors (brief section 3).
+
+The packet's lead about whether a lock-held skip pings the heartbeat: it does not, by design (`unattended.py:1071-1080`; the cron guard only appends a line). That is correct for a dead-man check, which alerts on the absence of pings, and the checkpoint answer to human item 1 confirms it alerted.
+
+**G2 -- SC 5 and 36-05 truth 1, fresh-host step 1 is too long to follow. Developer decision (Phase 42 checkpoint 2026-12-17): fix-now -- "42.1 is editing the runbook anyway".** Step 1 of "Setting it up on a fresh host" (`docs/runbooks/telescope_runs_calendar.rst:2253-2346`, 94 lines at HEAD `c587b050`) failed the developer's read as a fresh-host operator: it takes about 100 lines to say "make a directory that is not cleared on reboot", and an operator is likely to give up at the first step, so the section does not let an operator set up the schedule as SC 5 requires. Its facts match the code, and steps 2-9 hold (step 8 passed the same read). What would close it: step 1 rewritten to about 10 lines (a durable directory owned by the cron account, `FOMO_LOCK_DIR` and `FOMO_STATE_DIR` pointed at it, `/var/log/fomo` created with `sudo`), with the longer reasoning moved out of the numbered step or dropped. The rewrite must keep the root-privilege note (07-T6), keep step 8's reference to step 1 accurate, and keep the 36-07 and 36-08 runbook gates passing. The runbook is this phase's paired doc for `unattended.py` and `check_unattended.py` (CLAUDE.md), so the edit is in scope for the same fix phase as G1's runbook wording.
+
+The `disposition`, `disposition_reason`, `decided_at` and `fix_id` keys for both gaps are added by the Phase 42 continuation once the fix ids exist, not by this report (as for Phase 34).
+
+### Commands run
+
+| What | Command | Result |
+|------|---------|--------|
+| Targeted tests (D-09), 2026-12-17T13:56:43Z | `python manage.py test solsys_code.tests.test_unattended solsys_code.tests.test_check_unattended solsys_code.tests.test_backfill_lco_observations solsys_code.tests.test_watched_proposal solsys_code.tests.test_admin solsys_code.tests.test_settings_api_key_fold solsys_code.tests.test_campaign_submission solsys_code.tests.test_pre_executed_notebooks --parallel` | `Ran 477 tests in 2.857s`, `OK`; working tree unchanged; no line added to the live log (0 `lock held` lines in today's log afterwards) |
+| Lint (read-only) | pinned pre-commit ruff 0.16.9 binary: `ruff check --no-fix` and `ruff format --check` on 15 phase files | `All checks passed!`; `15 files already formatted` |
+| Runbook structure (read-only) | `docutils.core.publish_doctree` on the whole page, `report_level=2`, from the scratch directory | 14 messages, all Sphinx-only roles/directives; 0 others |
+| Runbook gates | awk slice of "Setting it up on a fresh host" at HEAD and at 7d1d1ea1; token, order and subscript greps; `diff` of the two slices | see SC5; steps 1, 2 (path only) and 8 changed |
+| Credential scan | `grep -ciE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-'` over the runbook, both deploy files, settings, `check_unattended.py`, `unattended.py`, the notebook | 0 each |
+| Notebook JSON (read-only, D-07) | `python3 -I` read of `backfill_lco_observations_demo.ipynb` | 32 code cells, exec 1..32, 0 errors, `Resolved database: ...fomo-notebook-db-... (fresh scratch database, migrated from empty)` |
+| Live log (read-only) | `python3 -I` scan of `/var/log/fomo/unattended.log` and `unattended.log-*` (START/END/skip lines and step names only) | 1,348 START, 1,345 END, 20 cron skips, 2 exit=1 (2026-12-03T08:00:08Z onward) |
+| Crontab (read-only, D-06) | `crontab -l`, ping URLs redacted in the read | FOMO line present, unchanged; see advisory 1 |
+| local_settings names (read-only) | `python3 -I` with `ast`: module-level assignment names, and whether `FOMO_HEARTBEAT_URL` is a non-empty string constant | names only (incl. `FOMO_HEARTBEAT_URL`, `FOMO_LOCK_DIR`, `FOMO_STATE_DIR`, `LCO_API_KEY`; no `LOGGING`); heartbeat URL set; no value read into output |
+| TOM library (read-only) | `grep` of `tom_observations/facilities/ocs.py`, `lco.py`, `soar.py`, `facility.py` for `make_request` and `timeout` | `make_request` at ocs.py:180-187 adds no timeout; the word does not occur in those files |
+| Fingerprint (14:02Z run) | `gsd_run query verification.fingerprint <archived dir> <30 files>` | exit 0, v3 digest above |
+| Finalise: HEAD and tree (read-only), 2026-12-17T21:46:59Z | `git rev-parse --short HEAD`; `git status --short` | `c587b050`; only `.planning/` paths and the two allowed untracked JSON files changed |
+| Finalise: runbook slice (read-only) | `awk` print of `docs/runbooks/telescope_runs_calendar.rst` lines 2248-2256, 2340-2350, 2488-2504 | step 1 spans 2253-2346 (94 lines); step 8 spans 2490-2502 |
+| Finalise: host boot time (read-only) | `uptime -s` | `2026-12-16 08:32:20` local (16:32:20Z) |
+| Finalise: fingerprint re-run, 2026-12-17T21:47Z | `gsd_run query verification.fingerprint .planning/milestones/v2.4-phases/36-unattended-operation <the same 30 files>` | exit 0; `covered_files` and `covered_digest` copied verbatim; digest unchanged (`v3:sha256:699561e1...cb24`) |
+| Finalise: Healthchecks.io emails | read by the orchestrating session from the developer's inbox at the developer's request, not by me | DOWN/UP times quoted under human item 1 |
+| Report checks (finalise) | `bash .planning/phases/42-re-verify-the-v2-4-phases/42-check.sh V4 36 pre V3 V5 V6` | see the return summary; `V4 36 post` would fail only on the two gaps' missing `disposition`, `disposition_reason`, `decided_at` and `fix_id`, which the Phase 42 continuation adds |
+| Database snapshots | none | no truth needed a database read |
+| Portal GETs (D-08) | none | 0 of 5 used |
+| Management commands other than `test` | none | -- |
 
 ---
 
-### CLAUDE.md Paired-Docs Compliance
-
-| Module changed this round | Paired doc per CLAUDE.md | Updated? | Evidence |
-|---------------------------|--------------------------|----------|----------|
-| `check_unattended.py` | the runbook's "How do I run everything unattended?" section — explicitly NOT a notebook | ✓ Yes | Step 6 gained the stream-routing passage in the same plan (`be955cf`) |
-| `unattended.py`, `notifications.py`, `run_unattended.py` | same runbook section | n/a — untouched by 36-09; the review-fix round updated the runbook for CR-05, WR-16 and WR-17 in `14ae0bf`, `74b53b4`, `6ded6b4` | ✓ compliant |
-| `backfill_lco_observations.py` | `backfill_lco_observations_demo.ipynb` | ✓ Not stale | `git log f6be59b..HEAD -- solsys_code/management/commands/backfill_lco_observations.py` is **empty** — the notebook was regenerated after the last command change |
-| `observation_projector.py`, `telescope_runs.py`, `campaign_reconciler.py`, `allocation_projector.py` | their own notebooks | n/a | No commit after the notebook baseline touches any of them |
-
----
-
-### Anti-Patterns Found
-
-| File | Line | Pattern | Severity | Impact |
-|------|------|---------|----------|--------|
-| `solsys_code/models.py` | 357, 453, 466, 509 | literal `TBD` | ℹ️ Info — **not a debt marker** | Domain vocabulary: a `CampaignRun` whose observing window is To Be Determined. Pre-existing from an earlier phase, part of the model's public verbose names and constraint comments |
-| `docs/runbooks/telescope_runs_calendar.rst` | 1319 | `TBD window` | ℹ️ Info — **not a debt marker** | Same domain term, documented for operators |
-| `check_unattended.py`, `test_check_unattended.py`, `unattended.py` | — | `TODO`/`FIXME`/`XXX`/`HACK`/placeholder | — | **None found** |
-| `backfill_lco_observations.py` | 349 | `logger.debug(f'… {exc}')` | ⚠️ Warning — **accepted** | WR-22. Inert at the shipped INFO root level; explicit developer acceptance recorded in UAT round 2 Test 2 and carried as an override here. Must not be re-asked |
-| `unattended.py` | 201 | `logger.debug('… %s', exc)` | ⚠️ Warning — **accepted** | Same finding, same acceptance |
-
-No blocker anti-pattern found. No unreferenced `TBD`/`FIXME`/`XXX` debt marker exists in any file this phase modified.
-
----
-
-### Human Verification Required
-
-#### 1. Skim plan 36-09's added step-6 passage in the fresh-host procedure
-
-**Test:** Read `docs/runbooks/telescope_runs_calendar.rst:1620-1638` (step 6 of "Setting it up on a fresh host"), or the rendered page, with fresh eyes — ideally the same reader who ran UAT round 3 Tests 2 and 3, since that read-through was administered before this passage existed.
-**Expected:** The paragraph reads in the surrounding operator voice, and a fresh-host operator finishes step 6 knowing: passing lines go to standard output; warnings and failures go to standard error *instead*; each line is written once; a bare `>` silently drops every warning and failure, leaving a preflight log that looks clean; `2>&1` puts the whole report in one file in check order.
-**Why human:** Every factual claim in the passage is already verified against the code above — what is left is prose quality and point-of-use sufficiency, which no token-presence or parse gate can measure. Plan 36-09's own coverage entry D2 declares `human_judgment: true` and asks for this skim by name. This is the same class of judgment that let G-36-1 pass a round-1 read-through.
-
-#### 2. Confirm the six judgment-tier prohibition verdicts
-
-**Test:** Review the "Plan 36-09 Prohibitions" table above.
-**Expected:** All six judged Satisfied on the evidence shown.
-**Why human:** Judgment-tier prohibitions have no wired enforcement in this Python/RST repo. Autonomous verification records a non-authoritative judge verdict and flags it; it never silently passes it.
-
----
-
-## Acknowledged Gaps — **WR-22 is settled and must not be re-asked.**
-
-The developer accepted option (b) for WR-22 in UAT round 2 Test 2: the two `logger.debug()` sites that interpolate a raw exception message stay as they are, because `settings.LOGGING` pins the root logger to INFO so neither line is ever emitted under the shipped configuration, and SC 4 is about what appears in a log line the path actually *produces*. `step_discovery()` now carries an inline comment naming WR-22 by id as the reason not to lower the global level to DEBUG — the acceptance is documented at the site that would activate it. Recorded here as an `overrides` entry so it counts toward the score rather than reappearing as a finding.
-
----
-
-### Gaps Summary
-
-**None.** G-36-5 — the last open gap, and the only one raised by UAT round 3 — is closed, and closure was proven by re-running the operator's own reproduction on this checkout rather than by reading plan 36-09's SUMMARY: `python manage.py check_unattended` into a single merged destination now prints every result line exactly once, in check order, with no escape bytes. The underlying reason the defect survived six review iterations is also fixed: the test module now has a helper that binds one sink to both streams, so this entire defect class is reachable by a test at all.
-
-All three previously open human items are closed — the SC-5 sufficiency read-through and the API-key step by UAT round 3 Tests 2 and 3, the live heartbeat dead-man re-run by UAT round 3 Test 4 (which upgrades the one ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth of the previous pass to ✓ VERIFIED on human-administered behavioral evidence), and the CR-03 docs-build credential exposure by fix `e2ed553`.
-
-The phase goal is achieved: the four steps run on a `*/15` flock-guarded schedule with two distinct lock paths and no operator input; a `WatchedProposal` row added in the admin is the entire configuration surface for discovery; a failure reaches an operator both by email and by an external dead-man's switch that has now been proven live; and no credential value appears in any output the path produces — the one remaining deviation (WR-22) is inert under the shipped configuration and explicitly accepted.
-
-Status is `human_needed`, not `passed`, for two reasons only, neither of which is a defect: plan 36-09's six judgment-tier prohibitions are flagged rather than silently passed, and the step-6 paragraph it added to the runbook has not yet been read by an operator in sufficiency mode. Before shipping, also flip the two stale `SCHED-09` / `DISCOVER-01` markers in `.planning/REQUIREMENTS.md` (advisory 3) — both requirements are satisfied in the codebase; only the checkbox is wrong.
-
----
-
-_Verified: 2026-09-18T21:05:00Z at `93ef89c`_
-_Verifier: Claude (gsd-verifier), round 4_
+_Verified: 2026-12-17T21:47:36Z (finalised after the Phase 42 checkpoint 2026-12-17; findings from 2026-12-17T14:02:00Z) at `c587b050` (code at BASE `1003b8d3`)_
+_Verifier: Claude (gsd-verifier), Phase 42 fresh re-verification_

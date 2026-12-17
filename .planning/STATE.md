@@ -6,12 +6,12 @@ current_phase: 42
 current_phase_name: Re-verify the v2.4 Phases
 status: executing
 stopped_at: Completed 42-03-PLAN.md
-last_updated: "2026-12-17T13:49:17.700Z"
+last_updated: "2026-12-17T21:46:25.027Z"
 last_activity: 2026-12-17
 last_activity_desc: Plan 42-03 complete
-state_head: 5e33035cfde66db6fa157103432e2573fd518b4b
+state_head: c587b050d26871e50bc8c6e768b41efd3b3f58a5
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 45
   total_plans: 74
   completed_plans: 70
@@ -34,7 +34,7 @@ Plan: 42-03 complete (3 of 7 complete, 4 of 7 next)
 Status: Plan 42-03 complete; ready to execute 42-04
 Last activity: 2026-12-17 — Plan 42-03 complete (Phase 35 re-verified: passed 247/247, 6 superseded agreed, no gap, D-17 check found 0 trigger rows so the CR-05 todo stays parked, human item 1 passed, no Phase 42.1)
 
-Progress: [█████████░] 70/74 plans (95%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (3 of 7 plans complete)
+Progress: [█████████░] 70/74 plans ([█████████░] 95%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (3 of 7 plans complete)
 
 ## Performance Metrics
 
@@ -272,6 +272,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - Phase 41.1 inserted after Phase 41: Triage Fixes: the 15 fix-now items of Phase 41's triage (FIX-01..FIX-15; scope in .planning/v2.5-TRIAGE.md), one phase with plans grouped by module (D-03) (source: Phase 41 triage) (URGENT)
 - Phase 41.1 scope widened 2026-10-13 (Phase 41 UAT, gap G-41-2): the 23 review findings Phases 39, 39.1 and 40 had sent to Phase 41's triage join it as a scope list in its ROADMAP section, with one success criterion and no new REQ-IDs; two obsolete Phase 40 findings were closed in their ledger instead
 - Phase 41.1 also takes the Phase 40 UI items 2026-10-13 (Phase 41 UAT, gap G-41-5): the four accessibility items 40-UI-SPEC.md F6 and 40-UI-REVIEW.md had sent to Phase 41 (colour-only band cue, unlabelled candidate checkbox, band select that submits on change, `btn-sm` below 44px on the attribution page) join its ROADMAP scope list as their own group, with no new REQ-IDs; the template fix is Phase 41.1's
+- Phase 42.1 inserted after Phase 42: Re-verification Fixes (URGENT)
 
 ## Deferred Items
 

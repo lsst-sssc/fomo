@@ -53,18 +53,29 @@ d17_check: snapshot 2026-12-16T15:27:28-0800: 0 trigger rows (30 ALLOC events, 0
 ## Phase 36
 
 archived_dir: .planning/milestones/v2.4-phases/36-unattended-operation
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-superseded: pending
-gaps: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-inserted_42_1: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 82/85 must-haves verified
+verified: 2026-12-17T21:47:36Z
+trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+superseded: FIX-08 (36-03 truth 6, the clause "fails only when at least one row failed" of the discovery step; the rest of the truth is counted). The WR-22 override (36-01 truth 10) is carried with its premise re-cited at HEAD (unattended.py:211, backfill_lco_observations.py:383, root logger INFO at settings.py:176) and agreed by the developer; 3 whole truths replaced within v2.4 are out of the count and named in the report body
+gaps: G1: portal requests on the unattended path have no timeout, so a stalled read holds the cron lock and stops the schedule (SC 1) -> fix-now FIX-16; G2: step 1 of "Setting it up on a fresh host" is 94 lines and too long to follow (SC 5, 36-05 truth 1; from failed human item 2) -> fix-now FIX-17
+human_items_left_open: none
+finalise_dispatch: yes
+inserted_42_1: .planning/phases/42.1-re-verification-fixes
+fix_ids: FIX-16, FIX-17
+decided_at: 2026-12-17T21:45:59Z
+reply_collected: the developer typed every line; the lines came over several messages on 2026-12-17; the `human 2` line joins the developer's reading of the two runbook passages with their later answer "fix-now -- 42.1 is editing the runbook anyway"; for human 1 the orchestrating session read the Healthchecks.io emails at the developer's request and showed the times before the developer answered pass; the reboot sentence is the developer's answer to how the 2026-12-16 12:15Z tick ended
+developer_reply: |
+  superseded 1: agree
+  wr22: agree
+  gap 1: fix-now -- 3 failures is at least 1 too many
+  human 3: pass
+  human 1: pass
+  I rebooted the machine 1 day and 4 hours ago (security kernel update) so that probably cleared the 16 December 12:15Z stall
+  human 2: fail -- For human 2: step 8. (lines 2490-2502) is fine. step 1. is incredibly wordy and verbose, it's taking 100 lines to basically say `mkdir -p <someplace that doesn't get wiped on reboot>`. It's a run*book* not run-war-and-peace... I think it should be rewritten to be much shorter, maybe 10 lines max, otherwise anyone trying to follow it is going to lose the will to live and quit at the first hurdle before trying to install it -- fix-now -- 42.1 is editing the runbook anyway
+  decided_at: 2026-12-17T21:45:59Z
+  finalise_dispatch: yes
+  inserted_42_1: .planning/phases/42.1-re-verification-fixes
 
 ## Phase 37
 

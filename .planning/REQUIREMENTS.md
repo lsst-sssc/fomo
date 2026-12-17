@@ -74,6 +74,13 @@ Source: `.planning/v2.5-TRIAGE.md` (Phase 41), one requirement per fix-now item;
 - [x] **FIX-14**: In `solsys_code/observation_projector.py`, `stage_for()` gains a stage for a CANCELED record with no stored block (for example `cancelled-unplaced`); `project_record()` / `project_queryset()` mint no event for it and delete the record's existing event and CalendarEventMeta row, counted in a new sweep counter beside `SWEEP_COUNTER_KEYS` (the dry run reports the same count); a CANCELED record that holds a block keeps its `[C]` over the stored block; regression tests cover no event minted, an existing `[C]` event removed on the next sweep, a block-holding CANCELED record unchanged, and dry-run and real counts agreeing; no migration. Paired docs: `project_observation_calendar_demo.ipynb` re-executed; the runbook's `[C]` marker wording and sweep-counter list in `docs/runbooks/telescope_runs_calendar.rst`. (Source todo: `2026-10-12-cancelled-cadences-leave-one-calendar-event-per-request-wind.md`.)
 - [x] **FIX-15**: A new `DisplayState.PART_OBSERVED` with marker `[o]` and label "Part observed" is added in `solsys_code/status_vocabulary.py` (MARKER, LABEL, LEGEND after "Window expired", `RING_TERMINAL_STATES`) and to `_NIGHT_CLAIMING_STATES` in `solsys_code/campaign_tally.py` with `TALLY_CACHE_KEY_VERSION` bumped; `_failure_marker()` / `title_for()` give `[o]` instead of `[X]` for a WINDOW_EXPIRED record whose `parameters['took_data']` is true, a key written once by extending `resolve_observed_site()` in `project_observation_calendar.py` to WINDOW_EXPIRED records that hold stored times (one portal GET through `calendar_utils.resolve_placement_block`, using the took-data test in `observation_blocks.py`); a missing or false key, or a failed lookup, stays `[X]`; regression tests cover a took-data expired record (`[o]`), a leftover-PENDING one and a never-scheduled one (`[X]`), the legend and ring including `[o]`, `state_for_title('[o] ...')` resolving it and `[O]` still meaning Observed; no migration. Paired docs: `project_observation_calendar_demo.ipynb` re-executed; the runbook's marker table and legend in `docs/runbooks/telescope_runs_calendar.rst`. (Source: backlog Phase 999.1, moved here from the Backlog section; .planning/debug/cancelled-cadence-and-expired-record-events.md.)
 
+### Re-verification fixes (FIX) — Phase 42.1, inserted 2026-12-17
+
+Source: `.planning/phases/42-re-verify-the-v2-4-phases/42-REVERIFY-LEDGER.md` (Phase 42's re-runs); each line cites the v2.4 report and truth it closes. Both lines edit `docs/runbooks/telescope_runs_calendar.rst`, so plan them one after the other.
+
+- [ ] **FIX-16**: Every portal request the unattended path makes passes a finite timeout, so a stalled read surfaces as a step failure instead of a held cron lock: `make_request(...)` in `solsys_code/management/commands/backfill_lco_observations.py` (`_iter_request_groups`, line 101 at the time of the re-run) and the two in `solsys_code/observation_blocks.py` (`ScheduleBlockRuleMixin.get_observation_status`, lines 268 and 275), plus any other `make_request` call a step reaches, take a timeout constant in the style of `_API_TIMEOUT_SECONDS` in `solsys_code/calendar_utils.py` and `solsys_code/proposal_allocation.py` (`backfill_lco_observation_records.py` makes the same untimed call but is a manual command no step reaches; 42.1 decides whether to cover it); a regression test asserts that each such call passes a finite timeout, and that a timed-out read is a failed step, not an exception that escapes the tick; no migration. Paired docs: the runbook's "Repeated "lock held" lines in the unattended log" entry and its "How do I run everything unattended?" section in `docs/runbooks/telescope_runs_calendar.rst` say that a tick stuck on a portal read does not end by itself and how to end it; `backfill_lco_observations_demo.ipynb` re-executed if its output changes. (Source: `.planning/milestones/v2.4-phases/36-unattended-operation/36-VERIFICATION.md`, gap: "the projector sweep, the LCO/SOAR discovery backfill and the reconciler run on their documented recurring schedule with no operator action, and two invocations of the same job never overlap" (Phase 36 success criterion 1). Seen three times in live use: 2026-10-10, 2026-10-16 and 2026-12-16.)
+- [ ] **FIX-17**: Documentation only: step 1 of "Setting it up on a fresh host" in `docs/runbooks/telescope_runs_calendar.rst` (94 lines at the time of the re-run, lines 2253-2346) is rewritten to about 10 lines: make a directory that is not cleared on reboot and is owned by the cron account, point `FOMO_LOCK_DIR` and `FOMO_STATE_DIR` at it in `local_settings.py`, and create `/var/log/fomo` with sudo; the longer reasoning (why `/var/lock/fomo` is unsafe, the `tmpfiles.d` alternative, the state-file fallback, atomic writes and file modes) moves out of the numbered step or is dropped. The rewrite keeps the sudo note for `/var/log/fomo` (36-07 truth 6) and step 8's reference back to step 1, and the plan 36-07 and 36-08 runbook shell gates still pass (the settings-value order, the `LCO_API_KEY` placeholder, no bracketed settings subscript). Paired docs: the runbook is the deliverable. (Source: `.planning/milestones/v2.4-phases/36-unattended-operation/36-VERIFICATION.md`, gap: "an operator can set up, or verify, the whole schedule on a fresh host from one runbook section without reading source" (Phase 36 success criterion 5 and 36-05 truth 1); failed human item 2 at the Phase 42 checkpoint, 2026-12-17.)
+
 ## v2 Requirements
 
 Deferred to a later milestone. Tracked but not in this roadmap.
@@ -147,17 +154,21 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FIX-13 | Phase 41.1 | Complete |
 | FIX-14 | Phase 41.1 | Complete |
 | FIX-15 | Phase 41.1 | Complete |
+| FIX-16 | Phase 42.1 | Pending |
+| FIX-17 | Phase 42.1 | Pending |
 | REVERIFY-01 | Phase 42 | Pending |
 | REVERIFY-02 | Phase 42 | Pending |
 | REVERIFY-03 | Phase 42 | Pending |
 
 **Coverage:**
-- v1 requirements: 42 total
-- Mapped to phases: 42 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 41.1: 15, Phase 42: 3)
+- v1 requirements: 44 total
+- Mapped to phases: 44 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 41.1: 15, Phase 42: 3, Phase 42.1: 2)
 - Unmapped: 0 ✓
 
 TRIAGE-02 is delivered by Phase 41: its triage note (`.planning/v2.5-TRIAGE.md`) produced FIX-01..FIX-15, mapped above to Phase 41.1, inserted after Phase 41 on 2026-10-12.
 
+FIX-16 and FIX-17 come from Phase 42's re-run of the archived Phase 36 report (gaps G1 and G2); they are mapped above to Phase 42.1, inserted after Phase 42 on 2026-12-17.
+
 ---
 *Requirements defined: 2026-10-06*
-*Last updated: 2026-10-12 — FIX-01..FIX-15 added for inserted Phase 41.1 (Triage Fixes)*
+*Last updated: 2026-12-17 — FIX-16..FIX-17 added for inserted Phase 42.1 (Re-verification Fixes)*
