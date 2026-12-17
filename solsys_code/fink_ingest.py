@@ -9,6 +9,7 @@ Nothing is stored for an object merely because FOMO holds it. It has to match a 
 no other distinction means being in a list that a filter watches.
 """
 
+import collections
 import datetime
 import logging
 import math
@@ -35,6 +36,12 @@ TELESCOPE = 'Rubin'
 INSTRUMENT = 'LSSTCam'
 MOID_EXTRA = 'earth_moid'
 AB_MAG_OF_1_NJY = 31.4
+
+
+Ingested = collections.namedtuple('Ingested', ['target', 'created', 'filter_names'])
+Ingested.__doc__ = (
+    'What `ingest_alert` did with a matching alert: its target, whether it made it, and the filters matched.'
+)
 
 
 def load_filters():
@@ -166,8 +173,9 @@ def ingest_alert(alert, alert_filters):
 
     Returns
     -------
-    Target or None
-        The target the alert was stored against, or None if it matched no filter or could not be stored.
+    Ingested or None
+        The target the alert was stored against, whether this call created it, and the names of the filters
+        that matched; or None if the alert matched no filter or could not be stored.
     """
     matched = [f for f in alert_filters if filter_matches(f, alert, lookup_earth_moid)]
     if not matched:
@@ -190,4 +198,4 @@ def ingest_alert(alert, alert_filters):
             alert_filter.get_target_list().targets.add(target)
         store_moid(target, alert)
         store_photometry(target, alert)
-    return target
+    return Ingested(target, created, tuple(alert_filter.name for alert_filter in matched))

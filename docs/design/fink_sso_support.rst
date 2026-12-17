@@ -666,6 +666,21 @@ What the stream does with each alert:
 * **Failures.**  An alert that cannot be decoded or stored is logged and
   skipped.  If the database is unavailable the stream stops without storing
   the offset, so nothing is skipped.
+* **Log.**  Every minute the stream logs one line with the alerts read, the
+  alerts stored, the targets they were stored against and how many of those
+  it created, and the alerts stored for each filter.  When it stops, however
+  it stops, it logs the same in full with a line for each filter:
+
+  .. code-block:: text
+
+      fink_is_solar_system_lsst: stopped. 60047 alerts read, 23 alerts stored, 3 targets (3 new)
+        Known comets: 0 alerts stored, 0 targets (0 new)
+        NEOs 50-200 m with small Earth MOID: 0 alerts stored, 0 targets (0 new)
+        Trans-Neptunian objects: 23 alerts stored, 3 targets (3 new)
+
+  An alert that matches two filters counts once in the total and once for
+  each of them, so the filters' counts can add up to more than the total.  The
+  counts are since the stream started and are not kept across a restart.
 
 A trial of the stream on 400 live alerts into a throwaway database read 13.7
 alerts a second.  With two filters added for the trial it created two

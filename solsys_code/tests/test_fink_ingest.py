@@ -7,6 +7,7 @@ No test reaches Kafka or JPL: the Kafka consumer and the MOID lookup are replace
 import datetime
 import io
 import json
+from types import SimpleNamespace
 from unittest import mock
 
 import fastavro
@@ -19,7 +20,7 @@ from tom_dataproducts.models import PhotometryReducedDatum
 from tom_targets.models import Target, TargetExtra, TargetList, TargetName
 
 from solsys_code import fink_alertstream
-from solsys_code.fink_alertstream import FinkRubinSSOAlertStream, decode_alert
+from solsys_code.fink_alertstream import FinkRubinSSOAlertStream, Tally, decode_alert
 from solsys_code.fink_ingest import ingest_alert, load_filters
 from solsys_code.models import AlertFilter, TargetIngestion
 from solsys_code.tests.test_fink_sso_filters import BASELINE, make_alert
@@ -46,8 +47,12 @@ class IngestTestCase(TestCase):
         self.addCleanup(patcher.stop)
 
     def ingest(self, alert):
-        """Ingest with the filters as they now stand, as the stream does after its next reload."""
-        return ingest_alert(alert, load_filters())
+        """Ingest with the filters as they now stand, as the stream does after its next reload.
+
+        Returns the target the alert was stored against, or None.
+        """
+        ingested = ingest_alert(alert, load_filters())
+        return None if ingested is None else ingested.target
 
     def watch(self, *targets):
         """Put ``targets`` in a campaign list that a filter watches, and return the list."""
@@ -63,6 +68,17 @@ class IngestAlertTest(IngestTestCase):
         self.assertEqual(Target.objects.count(), 0)
         self.assertEqual(PhotometryReducedDatum.objects.count(), 0)
         self.assertEqual(TargetList.objects.count(), 0)
+
+    def test_reports_the_target_whether_it_made_it_and_the_filters_matched(self):
+        AlertFilter.objects.create(name='Any NEO', constraints='q<1.3')
+        alert = make_alert(**NEO_ORBIT)
+        first = ingest_alert(alert, load_filters())
+        self.assertEqual(first.target, Target.objects.get())
+        self.assertIs(first.created, True)
+        self.assertEqual(first.filter_names, ('Any NEO', 'NEOs 50-200 m with small Earth MOID'))
+        again = ingest_alert(another_detection(alert, 171347953033674811, 1.0), load_filters())
+        self.assertEqual(again.target, first.target)
+        self.assertIs(again.created, False)
 
     def test_new_object_becomes_a_target(self):
         target = self.ingest(make_alert(**NEO_ORBIT))
@@ -364,6 +380,38 @@ class AlertStreamListenTest(IngestTestCase):
         self.assertEqual([c.kwargs['message'] for c in consumer.store_offsets.call_args_list], messages)
         consumer.close.assert_called_once()
 
+    def test_logs_what_was_read_and_stored_for_each_filter(self, consumer_class, decode):
+        """Once a minute on one line, and in full when the stream stops."""
+        consumer_class.return_value.poll.side_effect = [FakeMessage(0), FakeMessage(1), FakeMessage(2)]
+        neo = make_alert(designation='2026 XA1', **NEO_ORBIT)
+        decode.side_effect = [neo, another_detection(neo, 5, 1.0), BASELINE]
+        with mock.patch.object(fink_alertstream, 'logger') as logger:
+            make_stream(MAX_ALERTS=3).listen()
+        logged = [call.args[0] % call.args[1:] for call in logger.info.call_args_list]
+        self.assertEqual(
+            logged[0],
+            'topic: 0 alerts read, 0 alerts stored, 0 targets (0 new); alerts by filter: '
+            'Known comets 0, NEOs 50-200 m with small Earth MOID 0, Trans-Neptunian objects 0',
+        )
+        self.assertEqual(
+            logged[-1].splitlines(),
+            [
+                'topic: stopped. 3 alerts read, 2 alerts stored, 1 targets (1 new)',
+                '  Known comets: 0 alerts stored, 0 targets (0 new)',
+                '  NEOs 50-200 m with small Earth MOID: 2 alerts stored, 1 targets (1 new)',
+                '  Trans-Neptunian objects: 0 alerts stored, 0 targets (0 new)',
+            ],
+        )
+
+    def test_summary_is_logged_when_the_stream_fails(self, consumer_class, decode):
+        consumer_class.return_value.poll.side_effect = [FakeMessage(0), FakeMessage(1)]
+        decode.side_effect = [make_alert(**NEO_ORBIT), OperationalError('database is locked')]
+        with mock.patch.object(fink_alertstream, 'logger') as logger:
+            with self.assertRaises(OperationalError):
+                make_stream().listen()
+        last = logger.info.call_args_list[-1]
+        self.assertIn('stopped. 1 alerts read, 1 alerts stored, 1 targets (1 new)', last.args[0] % last.args[1:])
+
     def test_bad_alert_is_skipped(self, consumer_class, decode):
         """It is reported and passed over, and the alerts after it are still handled."""
         consumer = consumer_class.return_value
@@ -411,6 +459,48 @@ class AlertStreamListenTest(IngestTestCase):
                 ingest.side_effect = switch_filters_off
                 make_stream(MAX_ALERTS=2).listen()
         self.assertEqual(list(Target.objects.values_list('name', flat=True)), ['189919'])
+
+
+class TallyTest(SimpleTestCase):
+    @staticmethod
+    def ingested(pk, created, *filter_names):
+        return SimpleNamespace(target=SimpleNamespace(pk=pk), created=created, filter_names=filter_names)
+
+    def test_alert_matching_two_filters_counts_once_in_the_total_and_once_for_each(self):
+        tally = Tally()
+        tally.read = 10
+        tally.add(self.ingested(1, True, 'NEOs', 'Watched'))
+        tally.add(self.ingested(1, False, 'NEOs'))
+        tally.add(self.ingested(2, False, 'Watched'))
+        filters = [SimpleNamespace(name='Comets'), SimpleNamespace(name='NEOs'), SimpleNamespace(name='Watched')]
+        self.assertEqual(
+            tally.summary(filters),
+            [
+                '10 alerts read, 3 alerts stored, 2 targets (1 new)',
+                '  Comets: 0 alerts stored, 0 targets (0 new)',
+                '  NEOs: 2 alerts stored, 1 targets (1 new)',
+                '  Watched: 2 alerts stored, 2 targets (1 new)',
+            ],
+        )
+        self.assertEqual(
+            tally.one_line(filters),
+            '10 alerts read, 3 alerts stored, 2 targets (1 new); alerts by filter: Comets 0, NEOs 2, Watched 2',
+        )
+
+    def test_filter_no_longer_in_use_keeps_its_counts(self):
+        """A filter switched off part way through a run still appears, after those in use."""
+        tally = Tally()
+        tally.add(self.ingested(1, True, 'Retired'))
+        self.assertEqual(
+            tally.summary([SimpleNamespace(name='Comets')])[1:],
+            ['  Comets: 0 alerts stored, 0 targets (0 new)', '  Retired: 1 alerts stored, 1 targets (1 new)'],
+        )
+
+    def test_no_filters(self):
+        self.assertEqual(
+            Tally().one_line([]),
+            '0 alerts read, 0 alerts stored, 0 targets (0 new); alerts by filter: no filters in use',
+        )
 
 
 class AlertStreamConfigTest(SimpleTestCase):

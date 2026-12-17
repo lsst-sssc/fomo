@@ -41,6 +41,54 @@ def decode_alert(key, value):
     return {field: content for field, content in alert.items() if not field.startswith('cutout')}
 
 
+class Tally:
+    """Running counts of what the stream has read and stored since it started, in total and for each filter.
+
+    An alert that matches two filters counts once in the total and once for each of them, and likewise its
+    target, so the filters' counts can add up to more than the total.
+    """
+
+    def __init__(self):
+        self.read = 0
+        self.stored = 0
+        self.targets = set()
+        self.new_targets = set()
+        self.by_filter = {}
+
+    def add(self, ingested):
+        """Count one stored alert; ``ingested`` is what `ingest_alert` returned for it."""
+        self.stored += 1
+        counts = [self, *(self.by_filter.setdefault(name, Tally()) for name in ingested.filter_names)]
+        for count in counts[1:]:
+            count.stored += 1
+        for count in counts:
+            count.targets.add(ingested.target.pk)
+            if ingested.created:
+                count.new_targets.add(ingested.target.pk)
+
+    def _stored(self):
+        return f'{self.stored} alerts stored, {len(self.targets)} targets ({len(self.new_targets)} new)'
+
+    def _names(self, alert_filters):
+        """The filters in use, then any no longer in use that matched something earlier in the run."""
+        return list(dict.fromkeys([*(alert_filter.name for alert_filter in alert_filters), *self.by_filter]))
+
+    def one_line(self, alert_filters):
+        """Return the counts so far on one line, for the periodic log."""
+        by_filter = ', '.join(
+            f'{name} {self.by_filter[name].stored if name in self.by_filter else 0}'
+            for name in self._names(alert_filters)
+        )
+        return f'{self.read} alerts read, {self._stored()}; alerts by filter: {by_filter or "no filters in use"}'
+
+    def summary(self, alert_filters):
+        """Return the counts as lines, the total first and then one for each filter."""
+        lines = [f'{self.read} alerts read, {self._stored()}']
+        for name in self._names(alert_filters):
+            lines.append(f'  {name}: {self.by_filter.get(name, Tally())._stored()}')
+        return lines
+
+
 class FinkRubinSSOAlertStream(AlertStream):
     """The ``fink_is_solar_system_lsst`` topic: every alert Rubin associated with a known solar system object.
 
@@ -78,7 +126,11 @@ class FinkRubinSSOAlertStream(AlertStream):
         return config
 
     def listen(self):
-        """Read alerts until MAX_ALERTS have been handled, or for ever if it is not set."""
+        """Read alerts until MAX_ALERTS have been handled, or for ever if it is not set.
+
+        What has been read and stored, in total and for each filter, is logged every `REFRESH_SECONDS` and
+        again in full when the stream stops, however it stops.
+        """
         if not self.group_id:
             raise ImproperlyConfigured(
                 f'{self._get_stream_classname()} needs a GROUP_ID of its own; set FINK_CREDENTIAL_GROUP_ID.'
@@ -86,20 +138,15 @@ class FinkRubinSSOAlertStream(AlertStream):
         consumer = confluent_kafka.Consumer(self._kafka_config())
         consumer.subscribe([self.topic])
         limit = None if self.max_alerts is None else int(self.max_alerts)
-        handled = stored = 0
+        tally = Tally()
+        alert_filters = []
         refreshed = None
         try:
-            while limit is None or handled < limit:
+            while limit is None or tally.read < limit:
                 if refreshed is None or time.monotonic() - refreshed > REFRESH_SECONDS:
                     alert_filters = load_filters()
                     refreshed = time.monotonic()
-                    logger.info(
-                        '%s: %d alerts read, %d stored; %d filters in use',
-                        self.topic,
-                        handled,
-                        stored,
-                        len(alert_filters),
-                    )
+                    logger.info('%s: %s', self.topic, tally.one_line(alert_filters))
                 message = consumer.poll(POLL_SECONDS)
                 if message is None:
                     continue
@@ -108,7 +155,7 @@ class FinkRubinSSOAlertStream(AlertStream):
                     continue
                 try:
                     alert = decode_alert(message.key(), message.value())
-                    target = ingest_alert(alert, alert_filters)
+                    ingested = ingest_alert(alert, alert_filters)
                 except (InterfaceError, OperationalError):
                     # The database is unavailable, which no later alert will fare better against. Stop without
                     # storing the offset, so that this alert is read again on the next run.
@@ -122,10 +169,10 @@ class FinkRubinSSOAlertStream(AlertStream):
                         message.offset(),
                     )
                 else:
-                    if target is not None:
-                        stored += 1
+                    if ingested is not None:
+                        tally.add(ingested)
                 consumer.store_offsets(message=message)
-                handled += 1
+                tally.read += 1
         finally:
             consumer.close()
-        logger.info('%s: stopped after %d alerts, %d stored', self.topic, handled, stored)
+            logger.info('%s: stopped. %s', self.topic, '\n'.join(tally.summary(alert_filters)))
