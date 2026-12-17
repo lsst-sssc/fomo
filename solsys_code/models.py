@@ -1,7 +1,8 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils.functional import cached_property
 from tom_targets.base_models import BaseTarget
-from tom_targets.models import TargetList
+from tom_targets.models import TargetList, TargetName
 
 from solsys_code import fink_sso_filters
 
@@ -11,10 +12,15 @@ TARGET_LIST_PREFIX = 'Rubin/Fink: '
 class AlertFilter(models.Model):
     """A selection of Rubin solar system alerts, defined by staff in the admin.
 
-    An alert matches when it meets every condition the row sets: the object type, whether FOMO already holds the
-    object as a target, and the orbital constraints. `solsys_code.fink_sso_filters.filter_matches` does the
-    evaluation. The conditions are deliberately limited to a fixed list of fields joined by AND, so that a
+    An alert matches when it meets every condition the row sets: the object type, whether the object is a target
+    in the filter's watch list, and the orbital constraints. `solsys_code.fink_sso_filters.filter_matches` does
+    the evaluation. The conditions are deliberately limited to a fixed list of fields joined by AND, so that a
     filter is data and never code.
+
+    That FOMO holds an object is not by itself a reason to go on collecting its detections: FOMO follows up
+    objects of current interest and is not a copy of the MPC. An object FOMO holds is therefore matched only
+    while it passes a filter's other conditions or is in a list a filter watches, and taking it out of that
+    list ends the collection.
     """
 
     class ObjectType(models.TextChoices):  # noqa: D106
@@ -26,8 +32,14 @@ class AlertFilter(models.Model):
     description = models.TextField(blank=True)
     enabled = models.BooleanField(default=True, help_text='Only enabled filters are applied to incoming alerts.')
     object_type = models.CharField(max_length=10, choices=ObjectType.choices, default=ObjectType.ANY)
-    known_targets_only = models.BooleanField(
-        default=False, help_text='Match only objects that are already targets in FOMO.'
+    watch_list = models.ForeignKey(
+        TargetList,
+        null=True,
+        blank=True,
+        # Not SET_NULL: losing the list would widen the filter from the targets in it to every object
+        on_delete=models.CASCADE,
+        related_name='watching_filters',
+        help_text='Match only objects that are targets in this list. Deleting the list deletes this filter.',
     )
     constraints = models.CharField(
         max_length=500,
@@ -58,6 +70,34 @@ class AlertFilter(models.Model):
         """The name of this filter's target list, prefixed so that users can see where its targets came from."""
         return f'{TARGET_LIST_PREFIX}{self.name}'
 
+    @cached_property
+    def watched_names(self):
+        """The names and aliases of the targets in the watch list, as `filter_matches` wants them.
+
+        Read from the database once for each instance. The stream loads the filters afresh every minute, which
+        is how a change to a watch list reaches it.
+        """
+        if self.watch_list_id is None:
+            return frozenset()
+        targets = self.watch_list.targets.all()
+        names = set(targets.values_list('name', flat=True))
+        names.update(TargetName.objects.filter(target__in=targets).values_list('name', flat=True))
+        return frozenset(fink_sso_filters.normalise_designation(name) for name in names)
+
+    def has_condition(self):
+        """Whether the filter sets any condition. One with none would match every alert.
+
+        Raises
+        ------
+        ValueError
+            If the constraints cannot be read.
+        """
+        return bool(
+            fink_sso_filters.parse_constraints(self.constraints)
+            or self.object_type != self.ObjectType.ANY
+            or self.watch_list_id is not None
+        )
+
     def get_target_list(self):
         """Return the target list holding this filter's matches, creating it on first use.
 
@@ -77,13 +117,15 @@ class AlertFilter(models.Model):
             self.target_list.save()
 
     def clean(self):
-        """Reject constraints that cannot be evaluated, and a filter with no condition at all."""
+        """Reject constraints that cannot be evaluated, a filter with no condition, and one watching its own matches."""
         try:
-            constraints = fink_sso_filters.parse_constraints(self.constraints)
+            has_condition = self.has_condition()
         except ValueError as e:
             raise ValidationError({'constraints': str(e)}) from e
-        if not constraints and self.object_type == self.ObjectType.ANY and not self.known_targets_only:
+        if not has_condition:
             raise ValidationError('Set at least one condition: a filter with none would match every alert.')
+        if self.watch_list_id is not None and self.watch_list_id == self.target_list_id:
+            raise ValidationError({'watch_list': 'A filter cannot watch the list of its own matches.'})
 
 
 class TargetIngestion(models.Model):

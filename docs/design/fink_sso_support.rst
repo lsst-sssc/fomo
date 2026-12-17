@@ -622,7 +622,7 @@ Running the Stream
 ------------------
 
 Steps 2 to 4 of the `Recommended Path`_ are built.  After ``python manage.py
-migrate``, which creates the four starting filters:
+migrate``, which creates the three starting filters:
 
 .. code-block:: bash
 
@@ -638,7 +638,14 @@ for a first trial.
 What the stream does with each alert:
 
 * **Filters.**  It tries the enabled ``AlertFilter`` rows, and reloads them
-  every minute, so a change made in the admin takes effect without a restart.
+  and their watch lists every minute, so a change to either takes effect
+  without a restart.
+* **Targets FOMO already holds.**  Being in FOMO is not by itself a reason to
+  collect an object's detections: FOMO follows up objects of current interest
+  and is not a copy of the MPC.  An existing target gains data only while its
+  object passes a filter's other conditions, or while the target is in a
+  target list that a filter watches.  Taking it out of the list ends the
+  collection and leaves what was collected.
 * **Targets.**  An object that matches and is not in FOMO becomes a
   ``NON_SIDEREAL`` target built from the alert's MPC orbit.  It is named by its
   number where it has one and otherwise by its provisional designation, as
@@ -680,17 +687,24 @@ The first four steps make up a minimum viable product.  Steps 2 to 4 are built.
 #. **Filters as admin-managed rows.**  Each filter is an ``AlertFilter`` row
    that staff edit in the Django admin, so a threshold can change without a
    code change or a redeploy.  A row sets up to three conditions, all of which
-   must hold: the object type (any, asteroid or comet), whether FOMO already
-   holds the object, and orbital constraints in the syntax FOMO already accepts
-   for JPL SBDB queries (``"q<1.3, 21.25<=H<=24.26, moid<0.005"``).  The
-   constraints may name only a fixed list of fields and are joined by AND, so
-   a filter is data and never code.  There is no user-facing filter builder,
-   which is what keeps FOMO from becoming a broker.
+   must hold: the object type (any, asteroid or comet), a watch list that the
+   object must be a target in, and orbital constraints in the syntax FOMO
+   already accepts for JPL SBDB queries
+   (``"q<1.3, 21.25<=H<=24.26, moid<0.005"``).  The constraints may name only a
+   fixed list of fields and are joined by AND, so a filter is data and never
+   code.  There is no user-facing filter builder, which is what keeps FOMO
+   from becoming a broker.
 
-   The starting rows: a detection of a target FOMO already holds; NEOs 50 to
-   200 m across with an Earth MOID below 0.005 au; TNOs; and known comets.  The
-   comet filter is the cheap version described under `Comets`_, and will catch
-   little while alerts associate at 1 arcsec.
+   The starting rows: NEOs 50 to 200 m across with an Earth MOID below 0.005
+   au; TNOs; and known comets.  The comet filter is the cheap version described
+   under `Comets`_, and will catch little while alerts associate at 1 arcsec.
+
+   A watch list is an ordinary TOM target list, such as a campaign's, that
+   users fill and prune from the target table.  A filter watching it collects
+   Rubin detections for the targets in it, for as long as they stay.  There is
+   deliberately no filter for "anything FOMO holds": an object that was once
+   interesting should not go on being updated for the life of the survey.
+   Lists have no expiry, so pruning is by hand.
 
    The filters take one alert at a time as a dictionary.  ``fink-filters``
    works on pandas columns, so offering one upstream would mean porting it.

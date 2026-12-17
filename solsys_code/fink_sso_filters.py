@@ -6,7 +6,7 @@ Fink has no user-defined filters, so the selection is made here, on alerts from 
 and how it is evaluated against one decoded alert, a ``dict``. An alert can match several filters or none.
 
 A filter has three kinds of condition, and an alert matches when it meets all of those the filter sets: the
-object type, whether FOMO already holds the object as a target, and constraints on the object's orbit. Every
+object type, whether the object is a target in the list the filter watches, and constraints on the object's orbit. Every
 alert in the topic carries the MPC orbit in its ``mpc_orbits`` block, so the constraints need nothing beyond the
 alert. An alert Rubin did not associate with a known object has no ``ssSource`` or ``mpc_orbits`` block and
 matches no filter.
@@ -204,7 +204,7 @@ def _constraint_holds(value, op, numbers):
     return _COMPARISONS[op](value, numbers[0])
 
 
-def filter_matches(alert_filter, alert, known_names=frozenset(), moid_lookup=None):
+def filter_matches(alert_filter, alert, moid_lookup=None):
     """Return whether ``alert`` meets every condition ``alert_filter`` sets.
 
     About a third of alerts carry no Earth MOID. Without ``moid_lookup`` a constraint on a missing MOID fails,
@@ -214,11 +214,10 @@ def filter_matches(alert_filter, alert, known_names=frozenset(), moid_lookup=Non
     Parameters
     ----------
     alert_filter : solsys_code.models.AlertFilter
-        Or any object with its ``object_type``, ``known_targets_only`` and ``constraints`` attributes.
+        Or any object with its ``object_type``, ``watch_list_id``, ``watched_names`` and ``constraints``
+        attributes.
     alert : dict
         A decoded alert from Fink's ``fink_is_solar_system_lsst`` topic.
-    known_names : set of str
-        Names and aliases of the targets FOMO already holds, each passed through `normalise_designation`.
     moid_lookup : callable, optional
         Takes the alert and returns the object's Earth MOID in au, or None if it cannot be had; see
         `lookup_earth_moid`.
@@ -230,7 +229,7 @@ def filter_matches(alert_filter, alert, known_names=frozenset(), moid_lookup=Non
     """
     if not (alert.get('ssSource') or alert.get('mpc_orbits')):
         return False
-    if alert_filter.known_targets_only and alert_designations(alert).isdisjoint(known_names):
+    if alert_filter.watch_list_id is not None and alert_designations(alert).isdisjoint(alert_filter.watched_names):
         return False
     if alert_filter.object_type != ANY_OBJECT and (alert_filter.object_type == COMET) != is_comet(alert):
         return False
@@ -248,9 +247,6 @@ def filter_matches(alert_filter, alert, known_names=frozenset(), moid_lookup=Non
     return all(_constraint_holds(earth_moid, op, numbers) for op, numbers in awaiting_moid)
 
 
-def evaluate_filters(alert, alert_filters, known_names=frozenset(), moid_lookup=None):
+def evaluate_filters(alert, alert_filters, moid_lookup=None):
     """Return a ``dict`` of ``{filter name: bool}`` for each of ``alert_filters``; see `filter_matches`."""
-    return {
-        alert_filter.name: filter_matches(alert_filter, alert, known_names, moid_lookup)
-        for alert_filter in alert_filters
-    }
+    return {alert_filter.name: filter_matches(alert_filter, alert, moid_lookup) for alert_filter in alert_filters}

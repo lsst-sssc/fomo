@@ -4,6 +4,9 @@ For a matching alert the object becomes a target if FOMO does not hold it alread
 come through Fink, membership of each matching filter's target list, its Earth MOID and the detection as a
 photometry point. A target FOMO already held keeps its orbit: the alert carries the MPC's, and FOMO prefers the
 fit it already has.
+
+Nothing is stored for an object merely because FOMO holds it. It has to match a filter, which for a target of
+no other distinction means being in a list that a filter watches.
 """
 
 import datetime
@@ -21,8 +24,6 @@ from solsys_code.fink_sso_filters import (
     filter_matches,
     is_comet,
     lookup_earth_moid,
-    normalise_designation,
-    parse_constraints,
     primary_designation,
 )
 from solsys_code.models import AlertFilter, TargetIngestion
@@ -37,27 +38,27 @@ AB_MAG_OF_1_NJY = 31.4
 
 
 def load_filters():
-    """Return the enabled alert filters, leaving out and reporting any whose constraints cannot be read.
+    """Return the enabled alert filters, leaving out and reporting any that cannot be used.
 
-    The admin validates a filter when it is saved, so an unreadable one can only have been written some other
-    way. Leaving it out here keeps it from stopping the stream.
+    A filter cannot be used if its constraints cannot be read, or if it sets no condition at all, which would
+    make a target of every object in the stream. The admin refuses both when a filter is saved, so such a row
+    can only have been written some other way. Leaving it out here keeps it from stopping or flooding the stream.
+
+    Each filter reads the names in its watch list once, on first use, so calling this again is how a change to
+    a watch list is picked up.
     """
     usable = []
     for alert_filter in AlertFilter.objects.filter(enabled=True):
         try:
-            parse_constraints(alert_filter.constraints)
+            has_condition = alert_filter.has_condition()
         except ValueError as e:
             logger.error('Leaving out alert filter "%s": %s', alert_filter.name, e)
-        else:
-            usable.append(alert_filter)
+            continue
+        if not has_condition:
+            logger.error('Leaving out alert filter "%s": it sets no condition', alert_filter.name)
+            continue
+        usable.append(alert_filter)
     return usable
-
-
-def known_target_names():
-    """Return the names and aliases of every target in FOMO, as `filter_matches` wants them."""
-    names = set(Target.objects.values_list('name', flat=True))
-    names.update(TargetName.objects.values_list('name', flat=True))
-    return {normalise_designation(name) for name in names}
 
 
 def find_target(alert):
@@ -153,7 +154,7 @@ def store_photometry(target, alert):
     return datum
 
 
-def ingest_alert(alert, alert_filters, known_names):
+def ingest_alert(alert, alert_filters):
     """Store the alert against its object's target if any of ``alert_filters`` matches it.
 
     Parameters
@@ -162,15 +163,13 @@ def ingest_alert(alert, alert_filters, known_names):
         A decoded alert from Fink's ``fink_is_solar_system_lsst`` topic.
     alert_filters : list of AlertFilter
         The filters to try; see `load_filters`.
-    known_names : set of str
-        Names and aliases of the targets FOMO already holds; see `known_target_names`.
 
     Returns
     -------
     Target or None
         The target the alert was stored against, or None if it matched no filter or could not be stored.
     """
-    matched = [f for f in alert_filters if filter_matches(f, alert, known_names, lookup_earth_moid)]
+    matched = [f for f in alert_filters if filter_matches(f, alert, lookup_earth_moid)]
     if not matched:
         return None
     with transaction.atomic():

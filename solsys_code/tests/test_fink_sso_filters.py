@@ -18,6 +18,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from tom_targets.models import Target, TargetList, TargetName
 
 from solsys_code import fink_sso_filters
 from solsys_code.fink_sso_filters import (
@@ -57,10 +58,17 @@ def make_alert(designation=None, object_type=None, **orbit):
     return alert
 
 
-def make_filter(object_type=ANY_OBJECT, known_targets_only=False, constraints='', name='test'):
-    """A stand-in for an AlertFilter row, for the tests that need no database."""
+def make_filter(object_type=ANY_OBJECT, watched=None, constraints='', name='test'):
+    """A stand-in for an AlertFilter row, for the tests that need no database.
+
+    ``watched`` is the set of names in the filter's watch list, or None for a filter with no watch list.
+    """
     return SimpleNamespace(
-        name=name, object_type=object_type, known_targets_only=known_targets_only, constraints=constraints
+        name=name,
+        object_type=object_type,
+        watch_list_id=None if watched is None else 1,
+        watched_names=frozenset(watched or ()),
+        constraints=constraints,
     )
 
 
@@ -235,25 +243,28 @@ class FilterMatchesTest(SimpleTestCase):
                 alert_filter = make_filter(object_type=object_type, constraints='q is defined')
                 self.assertIs(filter_matches(alert_filter, alert), expected)
 
-    def test_known_targets_only(self):
-        """Matches on the permanent number or a provisional designation, whichever FOMO holds."""
-        alert_filter = make_filter(known_targets_only=True)
-        for known, expected in [
+    def test_watch_list(self):
+        """Matches on the permanent number or a provisional designation, whichever the watched target goes by."""
+        for watched, expected in [
             ({'189919'}, True),
             ({'2003 SY144'}, True),
             ({'433', '2003 SY144'}, True),
             ({'433'}, False),
             ({'2003 sy144'}, False),  # case is significant
-            (set(), False),
+            (set(), False),  # an empty watch list matches nothing, unlike having no watch list
         ]:
-            with self.subTest(known=known):
-                self.assertIs(filter_matches(alert_filter, BASELINE, known), expected)
+            with self.subTest(watched=watched):
+                self.assertIs(filter_matches(make_filter(watched=watched), BASELINE), expected)
+
+    def test_no_watch_list_does_not_restrict(self):
+        self.assertIs(filter_matches(make_filter(constraints='a<5'), BASELINE), True)
 
     def test_conditions_combine_with_and(self):
-        alert_filter = make_filter(object_type=ASTEROID, known_targets_only=True, constraints='a>30.1')
-        self.assertIs(filter_matches(alert_filter, make_alert(a=45.0), {'189919'}), True)
-        self.assertIs(filter_matches(alert_filter, make_alert(a=45.0), set()), False)
-        self.assertIs(filter_matches(alert_filter, make_alert(a=3.0), {'189919'}), False)
+        watching = make_filter(object_type=ASTEROID, watched={'189919'}, constraints='a>30.1')
+        self.assertIs(filter_matches(watching, make_alert(a=45.0)), True)
+        self.assertIs(filter_matches(watching, make_alert(a=3.0)), False)
+        not_watching = make_filter(object_type=ASTEROID, watched={'433'}, constraints='a>30.1')
+        self.assertIs(filter_matches(not_watching, make_alert(a=45.0)), False)
 
     def test_unassociated_alert_matches_nothing(self):
         """An alert with no solar system association has null ``ssSource`` and ``mpc_orbits`` blocks."""
@@ -264,10 +275,10 @@ class FilterMatchesTest(SimpleTestCase):
         for alert_filter in [
             make_filter(constraints='H is not defined'),
             make_filter(object_type=ASTEROID),
-            make_filter(known_targets_only=True),
+            make_filter(watched={'2003 SY144'}),
         ]:
             with self.subTest(alert_filter=alert_filter):
-                self.assertIs(filter_matches(alert_filter, alert, {'2003 SY144'}), False)
+                self.assertIs(filter_matches(alert_filter, alert), False)
 
     def test_evaluate_filters_is_keyed_by_name(self):
         alert_filters = [make_filter(constraints='a<5', name='inner'), make_filter(constraints='a>30.1', name='outer')]
@@ -348,14 +359,19 @@ class LookupEarthMoidTest(SimpleTestCase):
 
 class AlertFilterModelTest(TestCase):
     def test_seeded_filters(self):
-        """The migrations leave the four starting filters, all enabled and all valid."""
+        """The migrations leave three starting filters, all enabled and all valid.
+
+        The filter for any object FOMO holds is seeded and then retired: being in FOMO is not a reason to go on
+        collecting an object's detections.
+        """
         self.assertEqual(
             list(AlertFilter.objects.values_list('name', flat=True)),
-            ['Existing FOMO targets', 'Known comets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'],
+            ['Known comets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'],
         )
         for alert_filter in AlertFilter.objects.all():
             with self.subTest(alert_filter=alert_filter):
                 self.assertIs(alert_filter.enabled, True)
+                self.assertIsNone(alert_filter.watch_list)
                 alert_filter.full_clean()
 
     def test_seeded_filters_against_alerts(self):
@@ -363,15 +379,14 @@ class AlertFilterModelTest(TestCase):
         neo = make_alert(q=0.9, h=22.0, earth_moid=0.003)
         tno = make_alert(a=45.0, q=38.0)
         long_period_comet = make_alert(designation='C/2014 UN271', a=20000.0, q=10.9)
-        for label, alert, known, expected in [
-            ('main-belt asteroid', BASELINE, set(), []),
-            ('held by FOMO', BASELINE, {'189919'}, ['Existing FOMO targets']),
-            ('NEO', neo, set(), ['NEOs 50-200 m with small Earth MOID']),
-            ('TNO', tno, set(), ['Trans-Neptunian objects']),
-            ('long-period comet', long_period_comet, set(), ['Known comets']),
+        for label, alert, expected in [
+            ('main-belt asteroid', BASELINE, []),
+            ('NEO', neo, ['NEOs 50-200 m with small Earth MOID']),
+            ('TNO', tno, ['Trans-Neptunian objects']),
+            ('long-period comet', long_period_comet, ['Known comets']),
         ]:
             with self.subTest(label):
-                results = evaluate_filters(alert, AlertFilter.objects.filter(enabled=True), known)
+                results = evaluate_filters(alert, AlertFilter.objects.filter(enabled=True))
                 self.assertEqual([name for name, matched in results.items() if matched], expected)
 
     def test_clean_rejects_bad_constraints(self):
@@ -388,15 +403,71 @@ class AlertFilterModelTest(TestCase):
         for conditions in [
             {'constraints': 'a>30.1'},
             {'object_type': AlertFilter.ObjectType.COMET},
-            {'known_targets_only': True},
+            {'watch_list': TargetList.objects.create(name='Campaign')},
         ]:
             with self.subTest(conditions=conditions):
                 AlertFilter(name='one condition', **conditions).full_clean()
 
     def test_name_is_unique(self):
         with self.assertRaises(ValidationError) as caught:
-            AlertFilter(name='Known comets', known_targets_only=True).full_clean()
+            AlertFilter(name='Known comets', object_type=AlertFilter.ObjectType.COMET).full_clean()
         self.assertIn('name', caught.exception.message_dict)
+
+
+class AlertFilterWatchListTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.campaign = TargetList.objects.create(name='Campaign')
+        cls.gault = Target.objects.create(name='6478', type=Target.NON_SIDEREAL)
+        TargetName.objects.create(target=cls.gault, name='1988 JC1')
+        cls.other = Target.objects.create(name='433', type=Target.NON_SIDEREAL)
+        cls.campaign.targets.add(cls.gault)
+
+    def test_watched_names_are_the_names_and_aliases_of_the_targets_in_the_list(self):
+        alert_filter = AlertFilter.objects.create(name='Campaign targets', watch_list=self.campaign)
+        self.assertEqual(alert_filter.watched_names, {'6478', '1988 JC1'})
+
+    def test_no_watch_list_watches_nothing(self):
+        self.assertEqual(AlertFilter.objects.get(name='Known comets').watched_names, frozenset())
+
+    def test_matches_a_target_only_while_it_is_in_the_list(self):
+        """Taking a target out of the list ends the matching, once the filter is loaded afresh."""
+        AlertFilter.objects.create(name='Campaign targets', watch_list=self.campaign)
+        gault = make_alert(designation='1988 JC1')
+        eros = make_alert(designation='433')
+
+        def matches(alert):
+            return filter_matches(AlertFilter.objects.get(name='Campaign targets'), alert)
+
+        self.assertIs(matches(gault), True)
+        self.assertIs(matches(eros), False)
+        self.campaign.targets.remove(self.gault)
+        self.assertIs(matches(gault), False)
+
+    def test_watched_names_are_read_once_for_each_loaded_filter(self):
+        """The stream evaluates a filter against every alert, so the list must not be queried each time."""
+        alert_filter = AlertFilter.objects.create(name='Campaign targets', watch_list=self.campaign)
+        self.assertEqual(alert_filter.watched_names, {'6478', '1988 JC1'})
+        with self.assertNumQueries(0):
+            for _ in range(3):
+                filter_matches(alert_filter, make_alert(designation='1988 JC1'))
+
+    def test_deleting_the_watch_list_deletes_the_filter(self):
+        """Left in place without its list, the filter would widen from those targets to every object."""
+        AlertFilter.objects.create(name='Campaign targets', watch_list=self.campaign, constraints='q<5')
+        self.campaign.delete()
+        self.assertFalse(AlertFilter.objects.filter(name='Campaign targets').exists())
+
+    def test_filter_cannot_watch_its_own_matches(self):
+        alert_filter = AlertFilter.objects.get(name='Known comets')
+        alert_filter.watch_list = alert_filter.get_target_list()
+        with self.assertRaises(ValidationError) as caught:
+            alert_filter.full_clean()
+        self.assertIn('watch_list', caught.exception.message_dict)
+
+    def test_filter_can_watch_another_filters_matches(self):
+        comets = AlertFilter.objects.get(name='Known comets').get_target_list()
+        AlertFilter(name='Faint comets', watch_list=comets, constraints='H>15').full_clean()
 
 
 class AlertFilterAdminTest(TestCase):

@@ -47,7 +47,7 @@ class AlertFilterAdmin(admin.ModelAdmin):
     A filter takes effect without a code change, which is the point of keeping it in the database.
     """
 
-    list_display = ('name', 'enabled', 'object_type', 'known_targets_only', 'constraints', 'modified')
+    list_display = ('name', 'enabled', 'object_type', 'watch_list', 'constraints', 'modified')
     list_filter = ('enabled', 'object_type')
     search_fields = ('name', 'description')
     readonly_fields = ('target_list', 'created', 'modified')
@@ -56,10 +56,11 @@ class AlertFilterAdmin(admin.ModelAdmin):
         (
             'Conditions',
             {
-                'description': 'An alert matches when it meets every condition set here. Constraints may use the '
+                'description': 'An alert matches when it meets every condition set here. A watch list limits the '
+                'filter to the targets in that list, for as long as they stay in it. Constraints may use the '
                 f'fields {", ".join(CONSTRAINT_FIELDS)}: a, q and moid (Earth MOID) are in au, i in degrees, and '
                 'per and data_arc in days. They take the forms "q<1.3", "21.25<=H<=24.26" and "H is defined".',
-                'fields': ('object_type', 'known_targets_only', 'constraints'),
+                'fields': ('object_type', 'watch_list', 'constraints'),
             },
         ),
         ('Matches', {'fields': ('target_list',)}),

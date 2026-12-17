@@ -17,13 +17,12 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import InterfaceError, OperationalError
 from tom_alertstreams.alertstreams.alertstream import AlertStream
 
-from solsys_code.fink_ingest import ingest_alert, known_target_names, load_filters
-from solsys_code.fink_sso_filters import alert_designations
+from solsys_code.fink_ingest import ingest_alert, load_filters
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 10
-# How often to reload the filters and target names, so that a change made in the admin takes effect without a restart
+# How often to reload the filters and their watch lists, so that a change to either takes effect without a restart
 REFRESH_SECONDS = 60
 
 
@@ -92,7 +91,7 @@ class FinkRubinSSOAlertStream(AlertStream):
         try:
             while limit is None or handled < limit:
                 if refreshed is None or time.monotonic() - refreshed > REFRESH_SECONDS:
-                    alert_filters, known_names = load_filters(), known_target_names()
+                    alert_filters = load_filters()
                     refreshed = time.monotonic()
                     logger.info(
                         '%s: %d alerts read, %d stored; %d filters in use',
@@ -109,7 +108,7 @@ class FinkRubinSSOAlertStream(AlertStream):
                     continue
                 try:
                     alert = decode_alert(message.key(), message.value())
-                    target = ingest_alert(alert, alert_filters, known_names)
+                    target = ingest_alert(alert, alert_filters)
                 except (InterfaceError, OperationalError):
                     # The database is unavailable, which no later alert will fare better against. Stop without
                     # storing the offset, so that this alert is read again on the next run.
@@ -125,7 +124,6 @@ class FinkRubinSSOAlertStream(AlertStream):
                 else:
                     if target is not None:
                         stored += 1
-                        known_names.update(alert_designations(alert))
                 consumer.store_offsets(message=message)
                 handled += 1
         finally:

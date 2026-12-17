@@ -20,13 +20,13 @@ from tom_targets.models import Target, TargetExtra, TargetList, TargetName
 
 from solsys_code import fink_alertstream
 from solsys_code.fink_alertstream import FinkRubinSSOAlertStream, decode_alert
-from solsys_code.fink_ingest import ingest_alert, known_target_names, load_filters
+from solsys_code.fink_ingest import ingest_alert, load_filters
 from solsys_code.models import AlertFilter, TargetIngestion
 from solsys_code.tests.test_fink_sso_filters import BASELINE, make_alert
 
 NEO_ORBIT = dict(q=0.9, h=22.0, earth_moid=0.003)
 NEO_LIST = 'Rubin/Fink: NEOs 50-200 m with small Earth MOID'
-EXISTING_LIST = 'Rubin/Fink: Existing FOMO targets'
+CAMPAIGN_LIST = 'Rubin/Fink: Campaign targets'
 
 
 def another_detection(alert, dia_source_id, days_later):
@@ -44,10 +44,17 @@ class IngestTestCase(TestCase):
         patcher = mock.patch('solsys_code.fink_ingest.lookup_earth_moid', return_value=None)
         self.lookup = patcher.start()
         self.addCleanup(patcher.stop)
-        self.filters = load_filters()
 
-    def ingest(self, alert, known=frozenset()):
-        return ingest_alert(alert, self.filters, set(known))
+    def ingest(self, alert):
+        """Ingest with the filters as they now stand, as the stream does after its next reload."""
+        return ingest_alert(alert, load_filters())
+
+    def watch(self, *targets):
+        """Put ``targets`` in a campaign list that a filter watches, and return the list."""
+        campaign, _ = TargetList.objects.get_or_create(name='Campaign')
+        AlertFilter.objects.get_or_create(name='Campaign targets', defaults={'watch_list': campaign})
+        campaign.targets.add(*targets)
+        return campaign
 
 
 class IngestAlertTest(IngestTestCase):
@@ -101,9 +108,12 @@ class IngestAlertTest(IngestTestCase):
 
     def test_target_joins_the_list_of_each_filter_it_matches(self):
         """And the origin names the first of them."""
-        target = self.ingest(make_alert(**NEO_ORBIT), known={'189919'})
-        self.assertEqual(sorted(target.targetlist_set.values_list('name', flat=True)), [EXISTING_LIST, NEO_LIST])
-        self.assertEqual(target.ingestions.get().alert_filter.name, 'Existing FOMO targets')
+        AlertFilter.objects.create(name='Any NEO', constraints='q<1.3')
+        target = self.ingest(make_alert(**NEO_ORBIT))
+        self.assertEqual(
+            sorted(target.targetlist_set.values_list('name', flat=True)), ['Rubin/Fink: Any NEO', NEO_LIST]
+        )
+        self.assertEqual(target.ingestions.get().alert_filter.name, 'Any NEO')
 
     def test_detection_is_stored_as_photometry(self):
         target = self.ingest(make_alert(**NEO_ORBIT))
@@ -126,10 +136,10 @@ class IngestAlertTest(IngestTestCase):
     def test_same_detection_is_stored_once(self):
         alert = make_alert(**NEO_ORBIT)
         self.ingest(alert)
-        self.ingest(alert, known={'189919'})
+        self.ingest(alert)
         self.assertEqual(PhotometryReducedDatum.objects.count(), 1)
         self.assertEqual(TargetIngestion.objects.count(), 1)
-        self.ingest(another_detection(alert, 171347953033674811, 1.0), known={'189919'})
+        self.ingest(another_detection(alert, 171347953033674811, 1.0))
         self.assertEqual(PhotometryReducedDatum.objects.count(), 2)
         self.assertEqual(Target.objects.count(), 1)
 
@@ -153,32 +163,54 @@ class IngestAlertTest(IngestTestCase):
 
 
 class ExistingTargetTest(IngestTestCase):
+    def test_target_fomo_merely_holds_is_left_alone(self):
+        """FOMO follows up objects of current interest; holding one is no reason to collect its detections."""
+        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        self.assertIsNone(self.ingest(BASELINE))
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 0)
+        self.assertEqual(TargetIngestion.objects.count(), 0)
+
+    def test_watched_target_gains_data(self):
+        existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        self.watch(existing)
+        self.assertEqual(self.ingest(BASELINE), existing)
+        self.assertEqual(Target.objects.count(), 1)
+        self.assertEqual(PhotometryReducedDatum.objects.filter(target=existing).count(), 1)
+        self.assertEqual(sorted(existing.targetlist_set.values_list('name', flat=True)), ['Campaign', CAMPAIGN_LIST])
+
+    def test_collection_ends_when_the_target_leaves_the_watch_list(self):
+        existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        campaign = self.watch(existing)
+        self.ingest(BASELINE)
+        campaign.targets.remove(existing)
+        self.assertIsNone(self.ingest(another_detection(BASELINE, 171347953033674811, 1.0)))
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 1)
+
     def test_keeps_its_orbit(self):
         """FOMO's own fit is preferred to the MPC's in the alert; the target only gains data."""
         existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL, semimajor_axis=1.0, abs_mag=10.0)
-        target = self.ingest(BASELINE, known={'189919'})
-        self.assertEqual(target, existing)
-        target.refresh_from_db()
-        self.assertEqual((target.semimajor_axis, target.abs_mag), (1.0, 10.0))
-        self.assertEqual(Target.objects.count(), 1)
-        self.assertEqual(PhotometryReducedDatum.objects.filter(target=target).count(), 1)
-        self.assertEqual(list(target.targetlist_set.values_list('name', flat=True)), [EXISTING_LIST])
+        self.watch(existing)
+        self.ingest(BASELINE)
+        existing.refresh_from_db()
+        self.assertEqual((existing.semimajor_axis, existing.abs_mag), (1.0, 10.0))
 
     def test_origin_says_fink_found_it_here(self):
-        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
-        ingestion = self.ingest(BASELINE, known={'189919'}).ingestions.get()
+        existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        self.watch(existing)
+        ingestion = self.ingest(BASELINE).ingestions.get()
         self.assertEqual(ingestion.origin, 'Rubin/Fink')
         self.assertIs(ingestion.created_target, False)
+        self.assertEqual(ingestion.alert_filter.name, 'Campaign targets')
 
     def test_found_by_an_alias(self):
         existing = Target.objects.create(name='Tims rock', type=Target.NON_SIDEREAL)
         TargetName.objects.create(target=existing, name='2003 SY144')
-        self.assertEqual(known_target_names(), {'Tims rock', '2003 SY144'})
-        self.assertEqual(self.ingest(BASELINE, known=known_target_names()), existing)
+        self.watch(existing)
+        self.assertEqual(self.ingest(BASELINE), existing)
         self.assertEqual(Target.objects.count(), 1)
 
-    def test_found_even_when_the_known_names_are_stale(self):
-        """A match by another filter must not make a second target of an object FOMO already holds."""
+    def test_object_another_filter_matches_is_not_made_twice(self):
+        """A target FOMO holds, though unwatched, is the one used when an orbit filter matches its object."""
         existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
         self.assertEqual(self.ingest(make_alert(**NEO_ORBIT)), existing)
         self.assertEqual(Target.objects.count(), 1)
@@ -206,13 +238,12 @@ class EarthMoidTest(IngestTestCase):
         target = self.ingest(alert)
         later = another_detection(alert, 171347953033674811, 1.0)
         later['mpc_orbits']['earth_moid'] = 0.0025
-        self.ingest(later, known={'189919'})
+        self.ingest(later)
         self.assertEqual(TargetExtra.objects.get(target=target, key='earth_moid').float_value, 0.0025)
 
     def test_target_without_a_moid_gets_no_extra(self):
-        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
-        alert = make_alert(earth_moid=None)
-        self.ingest(alert, known={'189919'})
+        self.watch(Target.objects.create(name='189919', type=Target.NON_SIDEREAL))
+        self.assertIsNotNone(self.ingest(make_alert(earth_moid=None)))
         self.assertFalse(TargetExtra.objects.filter(key='earth_moid').exists())
 
 
@@ -220,18 +251,24 @@ class LoadFiltersTest(TestCase):
     def test_only_enabled_filters(self):
         AlertFilter.objects.filter(name='Known comets').update(enabled=False)
         self.assertEqual(
-            [f.name for f in load_filters()],
-            ['Existing FOMO targets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'],
+            [f.name for f in load_filters()], ['NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects']
         )
 
-    def test_unreadable_filter_is_left_out_and_reported(self):
-        """Such a row cannot come from the admin, which validates, but must not stop the stream if it appears."""
-        AlertFilter.objects.create(name='Broken', constraints='rot_per<4')
+    def test_unusable_filters_are_left_out_and_reported(self):
+        """Such rows cannot come from the admin, which validates, but must not stop or flood the stream."""
+        AlertFilter.objects.create(name='Unreadable', constraints='rot_per<4')
+        AlertFilter.objects.create(name='Everything')
         with mock.patch('solsys_code.fink_ingest.logger') as logger:
             names = [f.name for f in load_filters()]
-        self.assertNotIn('Broken', names)
-        self.assertEqual(len(names), 4)
-        logger.error.assert_called_once()
+        self.assertEqual(names, ['Known comets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'])
+        self.assertEqual(logger.error.call_count, 2)
+
+    def test_filter_with_no_condition_would_have_matched_everything(self):
+        """Why `load_filters` leaves such a filter out."""
+        everything = AlertFilter.objects.create(name='Everything')
+        self.assertIs(everything.has_condition(), False)
+        self.assertIsNone(ingest_alert(BASELINE, load_filters()))
+        self.assertEqual(Target.objects.count(), 0)
 
 
 class AlertFilterTargetListTest(TestCase):
@@ -268,7 +305,8 @@ class TargetIngestionTest(IngestTestCase):
     def test_a_target_can_have_several_origins(self):
         target = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
         TargetIngestion.objects.create(target=target, source=TargetIngestion.Source.MPC, created_target=True)
-        self.ingest(BASELINE, known={'189919'})
+        self.watch(target)
+        self.ingest(BASELINE)
         self.assertEqual([i.origin for i in target.ingestions.all()], ['MPC', 'Rubin/Fink'])
         self.assertEqual(str(target.ingestions.first()), '189919 from MPC')
 
@@ -278,8 +316,8 @@ class TargetIngestionTest(IngestTestCase):
     def test_origin_column_in_the_target_list(self):
         """The origin that created the target is shown; a target FOMO already held keeps its inferred one."""
         self.ingest(make_alert(designation='2026 XA1', **NEO_ORBIT))
-        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
-        self.ingest(BASELINE, known={'189919'})
+        self.watch(Target.objects.create(name='189919', type=Target.NON_SIDEREAL))
+        self.ingest(BASELINE)
         response = self.client.get(reverse('scout_target_list'))
         origins = {t.name: t.origin for t in response.context['object_list']}
         self.assertEqual(origins, {'2026 XA1': 'Rubin/Fink', '189919': 'MPC'})
@@ -325,16 +363,6 @@ class AlertStreamListenTest(IngestTestCase):
         self.assertEqual(list(Target.objects.values_list('name', flat=True)), ['2026 XA1'])
         self.assertEqual([c.kwargs['message'] for c in consumer.store_offsets.call_args_list], messages)
         consumer.close.assert_called_once()
-
-    def test_object_stored_in_this_run_counts_as_known(self, consumer_class, decode):
-        """So that its next detection also reaches the filters for targets FOMO already holds."""
-        consumer_class.return_value.poll.side_effect = [FakeMessage(0), FakeMessage(1)]
-        alert = make_alert(**NEO_ORBIT)
-        decode.side_effect = [alert, another_detection(alert, 171347953033674811, 1.0)]
-        make_stream(MAX_ALERTS=2).listen()
-        target = Target.objects.get()
-        self.assertEqual(sorted(target.targetlist_set.values_list('name', flat=True)), [EXISTING_LIST, NEO_LIST])
-        self.assertEqual(PhotometryReducedDatum.objects.count(), 2)
 
     def test_bad_alert_is_skipped(self, consumer_class, decode):
         """It is reported and passed over, and the alerts after it are still handled."""
