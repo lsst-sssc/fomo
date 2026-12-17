@@ -13,6 +13,11 @@ class ScoutTargetTable(TargetTable):
 
     origin = tables.Column(verbose_name='Origin')
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # TargetTable hides every column outside the user's column list, which can only name Target fields.
+        self.columns.show('origin')
+
     class Meta(TargetTable.Meta):
         """Inherit model/fields/HTMX attrs; only fix where the new column sits."""
 
