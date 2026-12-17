@@ -106,6 +106,19 @@ def alert_designations(alert):
     return {normalise_designation(name) for name in names if name}
 
 
+def primary_designation(alert):
+    """Return the one name to know the alert's object by: its permanent number, or failing that its designation.
+
+    This is how ``fetch_jplsbdb_objects`` names targets, so an object reaches FOMO under the same name by either
+    route. None if the alert names no object.
+    """
+    return (
+        (_mpc_orb(alert).get('designation_data') or {}).get('permid')
+        or _orbit(alert).get('designation')
+        or (alert.get('ssSource') or {}).get('designation')
+    )
+
+
 def is_comet(alert):
     """Whether the alert's object is a comet, by its designation or by the MPC orbit record's object type."""
     # No comet alert has been seen yet, so the object type string a comet carries is an assumption; the
@@ -137,11 +150,7 @@ def lookup_earth_moid(alert):
     objects asked about never become targets, so there is nowhere else to keep it. A failure to reach JPL is not
     kept, so the next alert tries again.
     """
-    designation = (
-        (_mpc_orb(alert).get('designation_data') or {}).get('permid')
-        or _orbit(alert).get('designation')
-        or (alert.get('ssSource') or {}).get('designation')
-    )
+    designation = primary_designation(alert)
     if not designation:
         return None
     try:

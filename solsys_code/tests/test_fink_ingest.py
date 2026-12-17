@@ -1,0 +1,431 @@
+"""Tests for storing matched Rubin alerts (solsys_code.fink_ingest), the stream that reads them
+(solsys_code.fink_alertstream) and the origin records they leave.
+
+No test reaches Kafka or JPL: the Kafka consumer and the MOID lookup are replaced throughout.
+"""
+
+import datetime
+import io
+import json
+from unittest import mock
+
+import fastavro
+from django.contrib import admin
+from django.core.exceptions import ImproperlyConfigured
+from django.db import OperationalError
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from tom_dataproducts.models import PhotometryReducedDatum
+from tom_targets.models import Target, TargetExtra, TargetList, TargetName
+
+from solsys_code import fink_alertstream
+from solsys_code.fink_alertstream import FinkRubinSSOAlertStream, decode_alert
+from solsys_code.fink_ingest import ingest_alert, known_target_names, load_filters
+from solsys_code.models import AlertFilter, TargetIngestion
+from solsys_code.tests.test_fink_sso_filters import BASELINE, make_alert
+
+NEO_ORBIT = dict(q=0.9, h=22.0, earth_moid=0.003)
+NEO_LIST = 'Rubin/Fink: NEOs 50-200 m with small Earth MOID'
+EXISTING_LIST = 'Rubin/Fink: Existing FOMO targets'
+
+
+def another_detection(alert, dia_source_id, days_later):
+    """The same object seen again: a new detection id and time on a copy of ``alert``."""
+    again = json.loads(json.dumps(alert))
+    again['diaSourceId'] = again['diaSource']['diaSourceId'] = dia_source_id
+    again['diaSource']['midpointMjdTai'] += days_later
+    return again
+
+
+class IngestTestCase(TestCase):
+    """Base for tests that ingest alerts: the seeded filters, and no call to JPL."""
+
+    def setUp(self):
+        patcher = mock.patch('solsys_code.fink_ingest.lookup_earth_moid', return_value=None)
+        self.lookup = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.filters = load_filters()
+
+    def ingest(self, alert, known=frozenset()):
+        return ingest_alert(alert, self.filters, set(known))
+
+
+class IngestAlertTest(IngestTestCase):
+    def test_unmatched_alert_stores_nothing(self):
+        self.assertIsNone(self.ingest(BASELINE))
+        self.assertEqual(Target.objects.count(), 0)
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 0)
+        self.assertEqual(TargetList.objects.count(), 0)
+
+    def test_new_object_becomes_a_target(self):
+        target = self.ingest(make_alert(**NEO_ORBIT))
+        self.assertEqual(Target.objects.get(), target)
+        self.assertEqual(target.name, '189919')
+        self.assertEqual(target.type, Target.NON_SIDEREAL)
+        self.assertEqual(target.scheme, 'MPC_MINOR_PLANET')
+        self.assertEqual(list(target.aliases.values_list('name', flat=True)), ['2003 SY144'])
+        orbit = BASELINE['mpc_orbits']
+        for field, expected in [
+            ('epoch_of_elements', orbit['epoch_mjd']),
+            ('semimajor_axis', orbit['a']),
+            ('perihdist', 0.9),
+            ('eccentricity', orbit['e']),
+            ('inclination', orbit['i']),
+            ('lng_asc_node', orbit['node']),
+            ('arg_of_perihelion', orbit['argperi']),
+            ('mean_anomaly', orbit['mean_anomaly']),
+            ('mean_daily_motion', orbit['mean_motion']),
+            ('epoch_of_perihelion', orbit['peri_time']),
+            ('abs_mag', 22.0),
+            ('slope', orbit['g']),
+        ]:
+            with self.subTest(field=field):
+                self.assertEqual(getattr(target, field), expected)
+
+    def test_unnumbered_object_is_named_by_its_designation(self):
+        target = self.ingest(make_alert(designation='2026 XA1', **NEO_ORBIT))
+        self.assertEqual(target.name, '2026 XA1')
+        self.assertEqual(target.aliases.count(), 0)
+
+    def test_comet_gets_the_comet_scheme(self):
+        target = self.ingest(make_alert(designation='C/2025 M2'))
+        self.assertEqual(target.scheme, 'MPC_COMET')
+        self.assertEqual(list(target.targetlist_set.values_list('name', flat=True)), ['Rubin/Fink: Known comets'])
+
+    def test_origin_is_recorded(self):
+        target = self.ingest(make_alert(**NEO_ORBIT))
+        ingestion = target.ingestions.get()
+        self.assertEqual((ingestion.source, ingestion.survey, ingestion.origin), ('Fink', 'Rubin', 'Rubin/Fink'))
+        self.assertIs(ingestion.created_target, True)
+        self.assertEqual(ingestion.alert_filter.name, 'NEOs 50-200 m with small Earth MOID')
+
+    def test_target_joins_the_list_of_each_filter_it_matches(self):
+        """And the origin names the first of them."""
+        target = self.ingest(make_alert(**NEO_ORBIT), known={'189919'})
+        self.assertEqual(sorted(target.targetlist_set.values_list('name', flat=True)), [EXISTING_LIST, NEO_LIST])
+        self.assertEqual(target.ingestions.get().alert_filter.name, 'Existing FOMO targets')
+
+    def test_detection_is_stored_as_photometry(self):
+        target = self.ingest(make_alert(**NEO_ORBIT))
+        datum = PhotometryReducedDatum.objects.get()
+        self.assertEqual(datum.target, target)
+        # 33172.1 nJy with an error of 876.5 nJy
+        self.assertAlmostEqual(datum.brightness, 20.098, places=3)
+        self.assertAlmostEqual(datum.brightness_error, 0.0287, places=4)
+        self.assertEqual((datum.unit, datum.bandpass), ('AB mag', 'i'))
+        self.assertEqual((datum.source_name, datum.telescope, datum.instrument), ('Fink', 'Rubin', 'LSSTCam'))
+        self.assertEqual(datum.source_location, '171347953033674810')
+        # 61390.32944500701 TAI is 37 s ahead of UTC
+        self.assertEqual(
+            datum.timestamp.replace(microsecond=0), datetime.datetime(2026, 12, 16, 7, 53, 47, tzinfo=datetime.UTC)
+        )
+        self.assertAlmostEqual(datum.value['psf_flux_njy'], 33172.1, places=1)
+        self.assertAlmostEqual(datum.value['phase_angle'], 16.12, places=2)
+        self.assertNotIn('eph_vmag', datum.value)
+
+    def test_same_detection_is_stored_once(self):
+        alert = make_alert(**NEO_ORBIT)
+        self.ingest(alert)
+        self.ingest(alert, known={'189919'})
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 1)
+        self.assertEqual(TargetIngestion.objects.count(), 1)
+        self.ingest(another_detection(alert, 171347953033674811, 1.0), known={'189919'})
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 2)
+        self.assertEqual(Target.objects.count(), 1)
+
+    def test_detection_without_positive_flux_has_no_photometry(self):
+        for flux in (-120.0, 0.0, None, float('nan')):
+            with self.subTest(flux=flux):
+                alert = make_alert(**NEO_ORBIT)
+                alert['diaSource']['psfFlux'] = flux
+                self.assertIsNotNone(self.ingest(alert))
+                self.assertEqual(PhotometryReducedDatum.objects.count(), 0)
+
+    def test_unusable_extras_are_left_out_of_the_photometry(self):
+        alert = make_alert(**NEO_ORBIT)
+        alert['diaSource']['extendedness'] = float('nan')
+        alert['ssSource']['topoRange'] = None
+        self.ingest(alert)
+        value = PhotometryReducedDatum.objects.get().value
+        self.assertNotIn('extendedness', value)
+        self.assertNotIn('topo_range', value)
+        self.assertIn('helio_range', value)
+
+
+class ExistingTargetTest(IngestTestCase):
+    def test_keeps_its_orbit(self):
+        """FOMO's own fit is preferred to the MPC's in the alert; the target only gains data."""
+        existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL, semimajor_axis=1.0, abs_mag=10.0)
+        target = self.ingest(BASELINE, known={'189919'})
+        self.assertEqual(target, existing)
+        target.refresh_from_db()
+        self.assertEqual((target.semimajor_axis, target.abs_mag), (1.0, 10.0))
+        self.assertEqual(Target.objects.count(), 1)
+        self.assertEqual(PhotometryReducedDatum.objects.filter(target=target).count(), 1)
+        self.assertEqual(list(target.targetlist_set.values_list('name', flat=True)), [EXISTING_LIST])
+
+    def test_origin_says_fink_found_it_here(self):
+        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        ingestion = self.ingest(BASELINE, known={'189919'}).ingestions.get()
+        self.assertEqual(ingestion.origin, 'Rubin/Fink')
+        self.assertIs(ingestion.created_target, False)
+
+    def test_found_by_an_alias(self):
+        existing = Target.objects.create(name='Tims rock', type=Target.NON_SIDEREAL)
+        TargetName.objects.create(target=existing, name='2003 SY144')
+        self.assertEqual(known_target_names(), {'Tims rock', '2003 SY144'})
+        self.assertEqual(self.ingest(BASELINE, known=known_target_names()), existing)
+        self.assertEqual(Target.objects.count(), 1)
+
+    def test_found_even_when_the_known_names_are_stale(self):
+        """A match by another filter must not make a second target of an object FOMO already holds."""
+        existing = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        self.assertEqual(self.ingest(make_alert(**NEO_ORBIT)), existing)
+        self.assertEqual(Target.objects.count(), 1)
+        self.assertIs(existing.ingestions.get().created_target, False)
+
+
+class EarthMoidTest(IngestTestCase):
+    def test_moid_from_the_alert_is_stored(self):
+        target = self.ingest(make_alert(**NEO_ORBIT))
+        extra = TargetExtra.objects.get(target=target, key='earth_moid')
+        self.assertEqual(extra.float_value, 0.003)
+        self.lookup.assert_not_called()
+
+    def test_missing_moid_is_looked_up_and_stored(self):
+        self.lookup.return_value = 0.004
+        target = self.ingest(make_alert(**{**NEO_ORBIT, 'earth_moid': None}))
+        self.assertEqual(TargetExtra.objects.get(target=target, key='earth_moid').float_value, 0.004)
+        self.assertEqual(list(target.targetlist_set.values_list('name', flat=True)), [NEO_LIST])
+
+    def test_neo_with_no_moid_to_be_had_does_not_match(self):
+        self.assertIsNone(self.ingest(make_alert(**{**NEO_ORBIT, 'earth_moid': None})))
+
+    def test_changed_moid_is_updated(self):
+        alert = make_alert(**NEO_ORBIT)
+        target = self.ingest(alert)
+        later = another_detection(alert, 171347953033674811, 1.0)
+        later['mpc_orbits']['earth_moid'] = 0.0025
+        self.ingest(later, known={'189919'})
+        self.assertEqual(TargetExtra.objects.get(target=target, key='earth_moid').float_value, 0.0025)
+
+    def test_target_without_a_moid_gets_no_extra(self):
+        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        alert = make_alert(earth_moid=None)
+        self.ingest(alert, known={'189919'})
+        self.assertFalse(TargetExtra.objects.filter(key='earth_moid').exists())
+
+
+class LoadFiltersTest(TestCase):
+    def test_only_enabled_filters(self):
+        AlertFilter.objects.filter(name='Known comets').update(enabled=False)
+        self.assertEqual(
+            [f.name for f in load_filters()],
+            ['Existing FOMO targets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'],
+        )
+
+    def test_unreadable_filter_is_left_out_and_reported(self):
+        """Such a row cannot come from the admin, which validates, but must not stop the stream if it appears."""
+        AlertFilter.objects.create(name='Broken', constraints='rot_per<4')
+        with mock.patch('solsys_code.fink_ingest.logger') as logger:
+            names = [f.name for f in load_filters()]
+        self.assertNotIn('Broken', names)
+        self.assertEqual(len(names), 4)
+        logger.error.assert_called_once()
+
+
+class AlertFilterTargetListTest(TestCase):
+    def setUp(self):
+        self.alert_filter = AlertFilter.objects.get(name='Trans-Neptunian objects')
+
+    def test_list_is_made_on_first_use_and_then_reused(self):
+        self.assertIsNone(self.alert_filter.target_list)
+        target_list = self.alert_filter.get_target_list()
+        self.assertEqual(target_list.name, 'Rubin/Fink: Trans-Neptunian objects')
+        self.assertEqual(AlertFilter.objects.get(pk=self.alert_filter.pk).get_target_list(), target_list)
+        self.assertEqual(TargetList.objects.count(), 1)
+
+    def test_list_is_found_by_link_not_by_name(self):
+        """TOM allows two lists of one name, so a list a user happens to give the same name is left alone."""
+        other = TargetList.objects.create(name='Rubin/Fink: Trans-Neptunian objects')
+        self.assertNotEqual(self.alert_filter.get_target_list(), other)
+
+    def test_renaming_the_filter_renames_its_list(self):
+        target_list = self.alert_filter.get_target_list()
+        self.alert_filter.name = 'TNOs'
+        self.alert_filter.save()
+        target_list.refresh_from_db()
+        self.assertEqual(target_list.name, 'Rubin/Fink: TNOs')
+
+    def test_deleted_list_is_made_again(self):
+        self.alert_filter.get_target_list().delete()
+        alert_filter = AlertFilter.objects.get(pk=self.alert_filter.pk)
+        self.assertIsNone(alert_filter.target_list)
+        self.assertEqual(alert_filter.get_target_list().name, 'Rubin/Fink: Trans-Neptunian objects')
+
+
+class TargetIngestionTest(IngestTestCase):
+    def test_a_target_can_have_several_origins(self):
+        target = Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        TargetIngestion.objects.create(target=target, source=TargetIngestion.Source.MPC, created_target=True)
+        self.ingest(BASELINE, known={'189919'})
+        self.assertEqual([i.origin for i in target.ingestions.all()], ['MPC', 'Rubin/Fink'])
+        self.assertEqual(str(target.ingestions.first()), '189919 from MPC')
+
+    def test_registered_in_the_admin(self):
+        self.assertTrue(admin.site.is_registered(TargetIngestion))
+
+    def test_origin_column_in_the_target_list(self):
+        """The origin that created the target is shown; a target FOMO already held keeps its inferred one."""
+        self.ingest(make_alert(designation='2026 XA1', **NEO_ORBIT))
+        Target.objects.create(name='189919', type=Target.NON_SIDEREAL)
+        self.ingest(BASELINE, known={'189919'})
+        response = self.client.get(reverse('scout_target_list'))
+        origins = {t.name: t.origin for t in response.context['object_list']}
+        self.assertEqual(origins, {'2026 XA1': 'Rubin/Fink', '189919': 'MPC'})
+
+
+class FakeMessage:
+    def __init__(self, offset, error=None):
+        self._offset, self._error = offset, error
+
+    def key(self):
+        return b'schema'
+
+    def value(self):
+        return b'alert'
+
+    def error(self):
+        return self._error
+
+    def partition(self):
+        return 0
+
+    def offset(self):
+        return self._offset
+
+
+def make_stream(**options):
+    """A stream with the required options filled in, any of which ``options`` can replace."""
+    return FinkRubinSSOAlertStream(**{'URL': 'kafka:9092', 'GROUP_ID': 'fomo-test', 'TOPIC': 'topic', **options})
+
+
+@mock.patch('solsys_code.fink_alertstream.decode_alert')
+@mock.patch('solsys_code.fink_alertstream.confluent_kafka.Consumer')
+class AlertStreamListenTest(IngestTestCase):
+    """``listen`` against a stand-in Kafka consumer; each message decodes to the next alert given to ``decode``."""
+
+    def test_stores_matching_alerts_and_their_offsets(self, consumer_class, decode):
+        consumer = consumer_class.return_value
+        messages = [FakeMessage(0), FakeMessage(1)]
+        consumer.poll.side_effect = [None, *messages]
+        decode.side_effect = [BASELINE, make_alert(designation='2026 XA1', **NEO_ORBIT)]
+        make_stream(MAX_ALERTS='2').listen()
+        consumer.subscribe.assert_called_once_with(['topic'])
+        self.assertEqual(list(Target.objects.values_list('name', flat=True)), ['2026 XA1'])
+        self.assertEqual([c.kwargs['message'] for c in consumer.store_offsets.call_args_list], messages)
+        consumer.close.assert_called_once()
+
+    def test_object_stored_in_this_run_counts_as_known(self, consumer_class, decode):
+        """So that its next detection also reaches the filters for targets FOMO already holds."""
+        consumer_class.return_value.poll.side_effect = [FakeMessage(0), FakeMessage(1)]
+        alert = make_alert(**NEO_ORBIT)
+        decode.side_effect = [alert, another_detection(alert, 171347953033674811, 1.0)]
+        make_stream(MAX_ALERTS=2).listen()
+        target = Target.objects.get()
+        self.assertEqual(sorted(target.targetlist_set.values_list('name', flat=True)), [EXISTING_LIST, NEO_LIST])
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 2)
+
+    def test_bad_alert_is_skipped(self, consumer_class, decode):
+        """It is reported and passed over, and the alerts after it are still handled."""
+        consumer = consumer_class.return_value
+        consumer.poll.side_effect = [FakeMessage(0), FakeMessage(1)]
+        decode.side_effect = [ValueError('truncated'), make_alert(**NEO_ORBIT)]
+        with mock.patch.object(fink_alertstream.logger, 'exception') as log_exception:
+            make_stream(MAX_ALERTS=2).listen()
+        log_exception.assert_called_once()
+        self.assertEqual(Target.objects.count(), 1)
+        self.assertEqual(consumer.store_offsets.call_count, 2)
+
+    def test_kafka_error_is_reported_and_not_counted(self, consumer_class, decode):
+        consumer = consumer_class.return_value
+        consumer.poll.side_effect = [FakeMessage(0, error='broker gone'), FakeMessage(1)]
+        decode.return_value = BASELINE
+        with mock.patch.object(fink_alertstream.logger, 'error') as log_error:
+            make_stream(MAX_ALERTS=1).listen()
+        log_error.assert_called_once()
+        self.assertEqual(consumer.store_offsets.call_count, 1)
+
+    def test_database_failure_stops_the_stream_without_storing_the_offset(self, consumer_class, decode):
+        consumer = consumer_class.return_value
+        consumer.poll.side_effect = [FakeMessage(0)]
+        decode.return_value = make_alert(**NEO_ORBIT)
+        with mock.patch(
+            'solsys_code.fink_alertstream.ingest_alert', side_effect=OperationalError('database is locked')
+        ):
+            with self.assertRaises(OperationalError):
+                make_stream().listen()
+        consumer.store_offsets.assert_not_called()
+        consumer.close.assert_called_once()
+
+    def test_filters_are_reloaded_while_running(self, consumer_class, decode):
+        """A filter switched off in the admin stops matching without a restart."""
+        consumer_class.return_value.poll.side_effect = [FakeMessage(0), FakeMessage(1)]
+        alert = make_alert(**NEO_ORBIT)
+        decode.side_effect = [alert, another_detection(make_alert(designation='2026 XA1', **NEO_ORBIT), 5, 1.0)]
+
+        def switch_filters_off(*args, **kwargs):
+            AlertFilter.objects.update(enabled=False)
+            return mock.DEFAULT
+
+        with mock.patch.object(fink_alertstream, 'REFRESH_SECONDS', -1):
+            with mock.patch('solsys_code.fink_alertstream.ingest_alert', wraps=ingest_alert) as ingest:
+                ingest.side_effect = switch_filters_off
+                make_stream(MAX_ALERTS=2).listen()
+        self.assertEqual(list(Target.objects.values_list('name', flat=True)), ['189919'])
+
+
+class AlertStreamConfigTest(SimpleTestCase):
+    def test_needs_a_group_of_its_own(self):
+        with mock.patch('solsys_code.fink_alertstream.confluent_kafka.Consumer') as consumer_class:
+            with self.assertRaisesMessage(ImproperlyConfigured, 'GROUP_ID'):
+                make_stream(GROUP_ID=None).listen()
+        consumer_class.assert_not_called()
+
+    def test_missing_option_is_refused(self):
+        with self.assertRaisesMessage(ImproperlyConfigured, 'TOPIC'):
+            FinkRubinSSOAlertStream(URL='kafka:9092', GROUP_ID='fomo-test')
+
+    def test_offsets_are_stored_only_after_handling(self):
+        config = make_stream()._kafka_config()
+        self.assertEqual(config['bootstrap.servers'], 'kafka:9092')
+        self.assertEqual(config['group.id'], 'fomo-test')
+        self.assertIs(config['enable.auto.offset.store'], False)
+        self.assertNotIn('sasl.username', config)
+
+    def test_authentication_needs_both_username_and_password(self):
+        self.assertNotIn('sasl.username', make_stream(USERNAME='tim')._kafka_config())
+        config = make_stream(USERNAME='tim', PASSWORD='secret')._kafka_config()
+        self.assertEqual((config['sasl.username'], config['sasl.password']), ('tim', 'secret'))
+        self.assertEqual(config['sasl.mechanism'], 'SCRAM-SHA-512')
+
+
+class DecodeAlertTest(SimpleTestCase):
+    def test_schema_comes_from_the_key_and_cutouts_are_dropped(self):
+        schema = {
+            'type': 'record',
+            'name': 'alert',
+            'fields': [
+                {'name': 'diaSourceId', 'type': 'long'},
+                {'name': 'cutoutScience', 'type': 'bytes'},
+                {
+                    'name': 'ssSource',
+                    'type': {'type': 'record', 'name': 'ss', 'fields': [{'name': 'designation', 'type': 'string'}]},
+                },
+            ],
+        }
+        alert = {'diaSourceId': 42, 'cutoutScience': b'\x00' * 100, 'ssSource': {'designation': '2003 SY144'}}
+        value = io.BytesIO()
+        fastavro.schemaless_writer(value, fastavro.schema.parse_schema(schema), alert)
+        decoded = decode_alert(json.dumps(schema).encode(), value.getvalue())
+        self.assertEqual(decoded, {'diaSourceId': 42, 'ssSource': {'designation': '2003 SY144'}})

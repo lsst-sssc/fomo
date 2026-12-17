@@ -138,8 +138,9 @@ Alert stream
 * The default handler ``alert_logger`` reads ``alert['objectId']`` and
   ``alert['candidate']``, which are ZTF fields, and saves a ``SIDEREAL`` target.
 
-FOMO therefore needs its own stream class and handler for Rubin SSO alerts, or
-an upstream fix to ``tom_fink``.
+FOMO therefore has its own stream class for Rubin SSO alerts,
+``solsys_code.fink_alertstream.FinkRubinSSOAlertStream``, which reads Kafka
+directly and does not go through ``fink-client``.  See `Running the Stream`_.
 
 SSO Support in Fink's Rubin Processing
 --------------------------------------
@@ -617,10 +618,57 @@ Arguments against
 * ``tom_fink`` provides none of this, so the integration code is FOMO's to
   write and maintain.
 
+Running the Stream
+------------------
+
+Steps 2 to 4 of the `Recommended Path`_ are built.  After ``python manage.py
+migrate``, which creates the four starting filters:
+
+.. code-block:: bash
+
+    export FINK_CREDENTIAL_GROUP_ID=...   # required; a consumer group of this FOMO's own
+    python manage.py readstreams
+
+``FINK_CREDENTIAL_URL`` and ``FINK_TOPIC`` default to the Rubin cluster and
+``fink_is_solar_system_lsst``.  ``FINK_CREDENTIAL_USERNAME`` and
+``FINK_CREDENTIAL_PASSWORD`` turn on authentication when both are set.
+``FINK_MAX_ALERTS`` stops the stream after that many alerts, which is useful
+for a first trial.
+
+What the stream does with each alert:
+
+* **Filters.**  It tries the enabled ``AlertFilter`` rows, and reloads them
+  every minute, so a change made in the admin takes effect without a restart.
+* **Targets.**  An object that matches and is not in FOMO becomes a
+  ``NON_SIDEREAL`` target built from the alert's MPC orbit.  It is named by its
+  number where it has one and otherwise by its provisional designation, as
+  ``fetch_jplsbdb_objects`` names targets, with its other designations as
+  aliases.  A target FOMO already holds keeps its orbit.
+* **Origin and lists.**  The target gains a ``TargetIngestion`` row labelled
+  ``Rubin/Fink`` and joins the target list of each filter it matched, named
+  ``Rubin/Fink: <filter name>``.  See ``target_origin_tracking``.
+* **Photometry.**  The detection is stored once as a photometry point, in AB
+  magnitudes and UTC, with the flux, signal-to-noise, extendedness, trail
+  length and observing geometry kept alongside.  A detection with no positive
+  flux is not stored.
+* **Earth MOID.**  Stored on the target as the ``earth_moid`` extra, from the
+  alert or failing that from JPL.
+* **Offsets.**  An alert's offset is stored only after the alert has been
+  handled, so a restart repeats the alerts in hand instead of losing them.  The
+  first run of a new consumer group starts from the oldest alert retained.
+* **Failures.**  An alert that cannot be decoded or stored is logged and
+  skipped.  If the database is unavailable the stream stops without storing
+  the offset, so nothing is skipped.
+
+A trial of the stream on 400 live alerts into a throwaway database read 13.7
+alerts a second.  With two filters added for the trial it created two
+near-Earth objects as targets, one of them after fetching its MOID from JPL,
+and added photometry to a target that was already there.
+
 Recommended Path
 ----------------
 
-The first four steps make up a minimum viable product.
+The first four steps make up a minimum viable product.  Steps 2 to 4 are built.
 
 #. **Register with Fink for the Rubin streams.**  Request
    ``fink_is_solar_system_lsst``, and the two candidate topics if they are to be
