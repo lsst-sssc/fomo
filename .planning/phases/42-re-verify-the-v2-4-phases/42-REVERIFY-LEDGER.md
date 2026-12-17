@@ -32,19 +32,23 @@ developer_reply: |
 ## Phase 35
 
 archived_dir: .planning/milestones/v2.4-phases/35-allocation-layer-classical-cutover
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-superseded: pending
-gaps: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-inserted_42_1: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
-d17_check: pending
+outcome_status: passed
+outcome_score: 247/247 must-haves verified
+verified: 2026-12-17T13:42:52Z
+trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+superseded: FIX-02 (35-02 truth 4, detach-never-delete asserted for the run's own unconfirmed RUN:{pk} container); FIX-02 (35-06 truth 8, the bare container's detach-never-delete rule); FIX-02 (35-09 truth 6, "a four-element tuple" now three); Phase 40 D-01/D-04 (35-07 truth 5, throwaway copy of the developer database now a fresh scratch database); Phase 40 D-03/D-04 (35-11 truth 4, "runs against the real developer database" now a snapshot); Phase 40 D-03/D-04 (35-11 truth 8, the "un-routed" branch). All six are split parts of truths whose remaining part is counted; 7 whole truths replaced within v2.4 by later Phase 35 gap-closure plans are out of the count and named in the report body
+gaps: none
+human_items_left_open: none
+finalise_dispatch: yes
+inserted_42_1: no
+fix_ids: none
+decided_at: 2026-12-17T13:42:10Z
+reply_collected: the developer typed all three lines; the first two (superseded 1-6 and d17) came in one message together with a request to see human item 1 summarised again, and "human 1: pass" came in the next message after that summary was shown
+developer_reply: |
+  Superseded 1-6: agree
+  d17: agree
+  human 1: pass
+d17_check: snapshot 2026-12-16T15:27:28-0800: 0 trigger rows (30 ALLOC events, 0 human-confirmed, 595 links); none found, todo stays parked; the developer agreed on 2026-12-17
 
 ## Phase 36
 

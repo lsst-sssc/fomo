@@ -25,3 +25,5 @@ If a real doubled night appears, decide whether the observation should retire it
 Disposition: park
 Reason: Trigger-based with no live case: CR-05 is deliberate (the 'Allocation retire declined ... human-confirmed' branch in allocation_projector.py); revisit if a real doubled night appears.
 Decided: 2026-10-12 (Phase 41 triage)
+
+Checked: 2026-12-16 (Phase 42 re-verification, snapshot taken 2026-12-16T15:27:28-0800): no human-confirmed ALLOC night overlaps a same-run linked observation's event (0 rows; 0 human-confirmed ALLOC nights, 30 ALLOC events); stays parked
