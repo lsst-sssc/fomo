@@ -23,12 +23,17 @@ import operator
 import re
 
 import requests
+from django.core.cache import cache
 
 from solsys_code.constraints import translate_constraints
 
 logger = logging.getLogger(__name__)
 
 JPL_SBDB_URL = 'https://ssd-api.jpl.nasa.gov/sbdb.api'
+# A week: long enough to spare JPL repeat questions, short enough to pick up a newly found object's MOID as its
+# orbit is refined
+MOID_CACHE_SECONDS = 7 * 24 * 3600
+_NOT_CACHED = object()
 
 ANY_OBJECT = 'any'
 ASTEROID = 'asteroid'
@@ -109,22 +114,28 @@ def is_comet(alert):
     return 'comet' in object_type.lower() or any(_COMET_DESIGNATION.match(name) for name in alert_designations(alert))
 
 
-@functools.cache
 def _jpl_earth_moid(designation):
-    response = requests.get(JPL_SBDB_URL, params={'des': designation}, timeout=30)
-    if response.status_code in (400, 404):  # JPL does not know the designation
-        return None
-    response.raise_for_status()
-    moid = (response.json().get('orbit') or {}).get('moid')
-    return None if moid is None else float(moid)
+    key = 'jpl_earth_moid:' + designation.replace(' ', '_')  # cache keys may not hold spaces
+    moid = cache.get(key, _NOT_CACHED)
+    if moid is _NOT_CACHED:
+        response = requests.get(JPL_SBDB_URL, params={'des': designation}, timeout=30)
+        if response.status_code in (400, 404):  # JPL does not know the designation
+            moid = None
+        else:
+            response.raise_for_status()
+            moid = (response.json().get('orbit') or {}).get('moid')
+            moid = None if moid is None else float(moid)
+        cache.set(key, moid, MOID_CACHE_SECONDS)
+    return moid
 
 
 def lookup_earth_moid(alert):
     """Return the Earth MOID in au of the alert's object from JPL's Small-Body Database, or None.
 
-    None means JPL has no MOID for the object or could not be reached. An answer from JPL is remembered for the
-    life of the process, since one object raises many alerts; a failure to reach JPL is not, so the next alert
-    tries again.
+    None means JPL has no MOID for the object or could not be reached. An answer from JPL, including that it has
+    none, is kept in Django's cache for `MOID_CACHE_SECONDS`: one object raises many alerts, and most of the
+    objects asked about never become targets, so there is nowhere else to keep it. A failure to reach JPL is not
+    kept, so the next alert tries again.
     """
     designation = (
         (_mpc_orb(alert).get('designation_data') or {}).get('permid')

@@ -14,8 +14,9 @@ from unittest import mock
 import requests
 from django.contrib import admin
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from solsys_code import fink_sso_filters
@@ -281,10 +282,13 @@ def jpl_response(status_code=200, moid='0.342'):
     return response
 
 
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
 @mock.patch('solsys_code.fink_sso_filters.requests.get')
 class LookupEarthMoidTest(SimpleTestCase):
+    """The cache is swapped for one in memory, so that clearing it between tests leaves the real one alone."""
+
     def setUp(self):
-        fink_sso_filters._jpl_earth_moid.cache_clear()
+        cache.clear()
 
     def test_asks_jpl_by_permanent_number(self, get):
         get.return_value = jpl_response()
@@ -296,28 +300,35 @@ class LookupEarthMoidTest(SimpleTestCase):
         lookup_earth_moid(make_alert(designation='2017 XU55'))
         self.assertEqual(get.call_args.kwargs['params'], {'des': '2017 XU55'})
 
-    def test_answer_is_remembered(self, get):
+    def test_answer_is_kept_for_a_week(self, get):
         """One object raises many alerts; JPL is asked once."""
         get.return_value = jpl_response()
-        self.assertEqual(lookup_earth_moid(BASELINE), 0.342)
-        self.assertEqual(lookup_earth_moid(copy.deepcopy(BASELINE)), 0.342)
+        alert = make_alert(designation='2017 XU55')
+        with mock.patch.object(cache, 'set', wraps=cache.set) as cache_set:
+            self.assertEqual(lookup_earth_moid(alert), 0.342)
+            self.assertEqual(lookup_earth_moid(copy.deepcopy(alert)), 0.342)
         self.assertEqual(get.call_count, 1)
+        cache_set.assert_called_once_with('jpl_earth_moid:2017_XU55', 0.342, 7 * 24 * 3600)
 
-    def test_object_unknown_to_jpl(self, get):
+    def test_object_unknown_to_jpl_is_kept_too(self, get):
         for status_code in (400, 404):
             with self.subTest(status_code=status_code):
-                fink_sso_filters._jpl_earth_moid.cache_clear()
+                cache.clear()
+                get.reset_mock()
                 get.return_value = jpl_response(status_code)
                 self.assertIsNone(lookup_earth_moid(BASELINE))
+                self.assertIsNone(lookup_earth_moid(BASELINE))
+                self.assertEqual(get.call_count, 1)
 
     def test_object_with_no_moid_at_jpl(self, get):
         get.return_value = jpl_response(moid=None)
         self.assertIsNone(lookup_earth_moid(BASELINE))
 
-    def test_failure_is_not_remembered(self, get):
+    def test_failure_is_not_kept(self, get):
         """An outage gives None for that alert, and the next alert asks again."""
         for failure in (requests.ConnectionError('down'), jpl_response(503)):
             with self.subTest(failure=failure):
+                cache.clear()
                 get.reset_mock()
                 get.side_effect = [failure, jpl_response()]
                 # Not assertLogs: test_views turns logging off for the whole run when it is imported
@@ -326,7 +337,6 @@ class LookupEarthMoidTest(SimpleTestCase):
                 warning.assert_called_once()
                 self.assertEqual(lookup_earth_moid(BASELINE), 0.342)
                 self.assertEqual(get.call_count, 2)
-                fink_sso_filters._jpl_earth_moid.cache_clear()
 
     def test_alert_with_no_designation(self, get):
         alert = copy.deepcopy(BASELINE)
