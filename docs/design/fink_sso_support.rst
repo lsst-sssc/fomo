@@ -38,8 +38,10 @@ small set of pre-canned ones, and to use the REST API to backfill earlier
 detections of whatever matches.  See `Filtering Model`_ and
 `Recommended Path`_.
 
-Comets are the exception.  Rubin does not associate them, so they are absent
-from the SSO topic and FOMO would have to match them by position itself.
+Comets are the exception.  Alerts associate a detection with a known object
+only within 1 arcsec, which most comet detections miss, so comets are largely
+absent from the SSO topic.  Rubin's Prompt Products Database uses 15 arcsec for
+comets and is the better source for them.
 
 Changes since July 2026
 -----------------------
@@ -430,8 +432,8 @@ How three plausible filters map onto what an alert carries:
      - Direct for "TNO": ``mpc_orbits.a``, or the orbit class in
        ``mpc_orb_jsonb``.
    * - Known comets observed by Rubin
-     - Not from this topic.  Rubin does not associate comets, so their
-       detections are not SSO alerts.  See `Comets`_.
+     - Mostly not from this topic.  Alerts associate only within 1 arcsec,
+       which most comet detections miss.  See `Comets`_.
    * - Comet outburst of more than 0.5 mag
      - Blocked on the row above for comets.  For any object the comparison is
        indirect: ``ephVmag`` was null, so FOMO must predict the magnitude
@@ -456,31 +458,53 @@ supports, with no broker involved.  What the alert stream adds is the trigger
 Comets
 ^^^^^^
 
-Known comets are not in ``fink_is_solar_system_lsst``.  Colin Orion Chandler
-wrote on the Rubin community forum (2026-03-31) that comets are not being
-associated by Rubin, so an alert from a known comet is not identified as one in
-the packet, and that association would in any case be difficult because comets
-can lie well off their predicted positions.  A comet detection therefore
-arrives as an ordinary alert with no ``ssSource`` block.
+Rubin associates comets by the same rule as every other known object, and that
+rule is what keeps most of them out of ``fink_is_solar_system_lsst``.
 
-Checks on 2026-12-16 are consistent with this still being the case: the 2026.12
-SSOFT has no comet designation among its 79,027 objects, and ``/api/v1/sso``
-returned no detections for 29P or 12P.  Neither check is conclusive.
+**Alerts use a 1 arcsec radius.**  A detection is associated in the alert only
+if a known object is predicted within 1 arcsec of it.  Comet positions are
+often worse than that, so most comet detections miss the cut and go out as
+ordinary alerts with ``ssObjectId`` 0 and null ``ssSource`` and ``mpc_orbits``
+blocks.  Examples reported on the community forum in June and July 2026
+include C/2025 M2 at 1.58 arcsec, unassociated as expected, and 70P/Kojima at
+0.52 arcsec, also unassociated, which Rubin staff said they would look into.
 
-A "known comets observed by Rubin" filter therefore cannot be a predicate over
-the SSO topic.  FOMO has to do the association itself:
+**Alerts are not updated.**  The packet records the association at the moment
+the alert was generated.  If Rubin later links the detections, submits them to
+the MPC, and the MPC attributes them to the comet, the alert does not change.
 
-* Predict each known comet's position with FOMO's own ephemeris code.
-* Search for alerts near that position and time, either through
-  ``/api/v1/conesearch`` or by matching against
-  ``fink_fink_fat_sso_candidate_lsst``, which holds new detections that are not
-  associated SSOs and not catalogued stars.  Whether comet detections reach
-  that topic has not been checked.
-* Use a matching radius generous enough for the comet's positional uncertainty,
-  and accept that this raises the false-match rate.
+**The Prompt Products Database is more generous.**  There, Solar System
+Processing treats any detection within 5 arcsec of a predicted asteroid, or 15
+arcsec of a comet or interstellar object, as a preliminary association and
+stores it in the ``NearbySSO`` table.  Once the observations are accepted by the
+MPC they move to ``SSObservation``.  ``NearbySSO`` also lists predicted
+apparitions that matched no detection.
 
-If Rubin starts associating comets, the filter reduces to a check on the object
-type in ``mpc_orb_jsonb`` and this machinery is no longer needed.
+Checks on 2026-12-16 fit this picture: the 2026.12 SSOFT has no comet
+designation among its 79,027 objects, and ``/api/v1/sso`` returned no
+detections for 29P or 12P.  Neither check is conclusive.
+
+For a "known comets observed by Rubin" filter this means:
+
+* **A predicate on the SSO topic is cheap but incomplete.**  Checking the
+  designation or the object type in ``mpc_orb_jsonb`` catches only comets that
+  fell within 1 arcsec, which on present evidence is few or none.
+* **The PPDB is the natural source.**  ``NearbySSO`` and ``SSObservation`` hold
+  the comet associations the alerts lack.  The PPDB is a Rubin product, not a
+  broker one, and how FOMO would query it has not been investigated.
+* **FOMO-side positional matching is the fallback.**  Predict each known
+  comet's position with FOMO's own ephemeris code and search for unassociated
+  alerts near it, through ``/api/v1/conesearch`` or
+  ``fink_fink_fat_sso_candidate_lsst``.  Rubin's 15 arcsec is a guide to the
+  radius needed, and a radius that wide raises the false-match rate.
+* **Template source may matter.**  Alerts from the DECam templates deployed in
+  December 2026 need a Real/Bogus score of 0.8, against 0.5 for LSSTCam
+  templates.  The Solar System collaboration raised a concern that comets could
+  be lost to the higher threshold; Rubin's reply was that Real/Bogus has so far
+  looked quite complete for comets.
+
+If the alert association radius is widened for comets, the predicate on the SSO
+topic becomes sufficient and the other routes are no longer needed.
 
 Comparison with Existing JPL SBDB and MPC Explorer Ingestion
 ------------------------------------------------------------
@@ -555,16 +579,19 @@ The first four steps make up a minimum viable product.
    of alerts a night and tolerate being restarted within the retention period.
 #. **Pre-canned filters.**  A small registry of Python predicates over the alert
    dictionary, written in the style of ``fink-filters`` so that they can be
-   offered upstream later.  A sensible first set: a detection of a target FOMO
-   already holds; an NEO within given ``H`` and Earth MOID limits; a TNO.
+   offered upstream later.  The first set: a detection of a target FOMO
+   already holds; an NEO within given ``H`` and Earth MOID limits; a TNO; and a
+   known comet.  The comet filter is the cheap version described under
+   `Comets`_, and will catch little while alerts associate at 1 arcsec.
 #. **Ingest what matches.**  Create or update a ``NON_SIDEREAL`` target from
    the ``mpc_orbits`` elements, add it to a target list named for the filter,
    and store the detection as ``PhotometryReducedDatum`` after the nJy to
    magnitude and TAI to UTC conversions.
-#. **Known comets observed by Rubin.**  Wanted by a likely group of users, but
-   it needs FOMO's own positional association and not a predicate on the SSO
-   topic; see `Comets`_.  First confirm with Rubin whether comet association is
-   planned, and test the approach on one comet with known Rubin detections.
+#. **Complete comet coverage.**  Deferred.  The cheap comet filter in the
+   pre-canned set is the choice for now.  If it proves too incomplete,
+   investigate querying ``NearbySSO`` and ``SSObservation`` in the Prompt
+   Products Database, with FOMO-side positional matching as the fallback; see
+   `Comets`_.
 #. **Backfill with the REST API.**  On a target's first match, query
    ``/api/v1/sso`` for its earlier Rubin detections.
 #. **User-registered filters.**  Stored constraint strings in the syntax FOMO
@@ -606,6 +633,14 @@ References
 * `Using brokers to get solar system object alerts <https://community.lsst.org/t/using-brokers-to-get-solar-system-object-alerts/11628>`_
   — Rubin community forum, February 2026.
 * `Are comets in the alert stream? <https://community.lsst.org/t/are-comets-in-the-alert-stream/11791>`_
+* `Known comets missing Solar System association fields <https://community.lsst.org/t/known-comets-missing-solar-system-association-fields/12204>`_
+  — Rubin community forum, June--July 2026.
+* `Deploying Initial DECam Templates in Alert Production <https://www.rubin.community/t/deploying-initial-decam-templates-in-alert-production/13047>`_
+  — Rubin community forum, December 2026.
+* `Rubin prompt products: source association <https://prompt-products.lsst.io/processing/association/index.html>`_
+  — the 1 arcsec alert radius and the wider PPDB radii.
+* `PPDB schema <https://sdm-schemas.lsst.io/ppdb.html>`_ — ``NearbySSO`` and
+  ``SSObservation``.
 * `How can I reliably check Rubin moving candidates against MPC via API? <https://community.lsst.org/t/how-can-i-reliably-check-rubin-moving-candidates-against-mpc-via-api/11943>`_
 * `Enabling discoveries of Solar System objects in large alert data streams <https://arxiv.org/html/2305.01123>`_
 
