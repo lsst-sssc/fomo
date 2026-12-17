@@ -80,18 +80,28 @@ developer_reply: |
 ## Phase 37
 
 archived_dir: .planning/milestones/v2.4-phases/37-status-vocabulary-public-tallies-provenance-blind-gaps
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-superseded: pending
-gaps: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-inserted_42_1: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 92/95 must-haves verified
+verified: 2026-12-17T22:54:23Z
+trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+superseded: FIX-15 (37-01 truth 3, the nine-entry legend order now ten with [o] Part observed); FIX-14 (37-01 truth 4, the portal-cancelled record clause: a CANCELED request that never held a block has no event); FIX-15 (37-07 truth 1, the runbook's "nine markers" now ten); FIX-10 (37-05 truth 1, the unused-so-far clause for a run whose figure is its proposal's estimate); FIX-10 (37-10 truth 1, the row reading "[U] not yet known" now a proposal line above the table); FIX-10 (37-10 truth 4, render_progress() drops the [U] segment for a run with a proposal line). All six are split parts of truths whose remaining part is counted; 1 whole truth and 3 split parts replaced within v2.4 are out of the count and named in the report body, a classification the developer agreed
+gaps: G1: the gap analysis resolves LCO sites through the one-entry table {'coj': 'E10'}, so a COJ 1-metre or 0.4-metre observation claims the 2-metre's night at E10 and a 1-metre observation of a class-wide run at another site is left unplaced (SC 5, 37-03 truth 1) -> fix-now FIX-18; G2: a part-observed [o] night claims no night in the gap analysis (SC 5; Didymos July 2026 records 48, 51 and 54) -> recorded (a part-observed night does not count as covered); G3: an unused awarded night drawn as a filled bar shows no dashed border that can be made out, and the legend does not explain the status ring (SC 4, 37-06 truth 2; from failed human item 1) -> fix-now FIX-19
+human_items_left_open: none
+finalise_dispatch: yes
+inserted_42_1: already
+fix_ids: FIX-18, FIX-19
+decided_at: 2026-12-17T22:52:48Z
+reply_collected: the developer typed every line over several messages on 2026-12-17; `gap 1: fix-now` came first without a reason and the next line is the developer's answer when asked for one ("verifier's reason" adopts the report's `proposed_reason` for G1); the human 1 line was given after the developer looked at the July 2026 calendar on this branch and sent a screenshot of the 13 July cell; `classification: agree` answers the orchestrating session's question about the report's advisory 2
+developer_reply: |
+  superseded 1-6: agree
+  gap 1: fix-now
+  verifier's reason. 1m0 and 0m4 observations at COJ should not get mapped to a 2m0 site code (E10), that's Just Wrong.
+  gap 2:  record -- part-observed nights should not count as covered. FOMO and the calendar have no way of knowing whether the partial data taken satisfies the original science goals of the observations. A future upgrade could be to count it as 'partially covered', pending additional DQC, with a way for the user to indicate later if it was good enough and therefore counts as 'covered' or not
+  human 1: fail -- Hard to tell if the [U] NTT EFOSC2 has a border (looking at July 13); the FTS MuSCAT4 definitely does [Image #1] (It does look faded and the tooltop shows up). Agree with the description for the 8 July one and would say those can be told apart. Not clear what the status is supposed to show; there is no explanation in the legend. Is it for blocks that had issues in some way. Clicking the  legend entry "[U] Unused awarded night" does toggle them on and off correctly -- fix-now -- no visible dashed border of sufficient contrast for certain filled blocks and no legend entry for ring around blocks
+  classification: agree
+  decided_at: 2026-12-17T22:52:48Z
+  finalise_dispatch: yes
+  inserted_42_1: already
 
 ## Phase 37.1
 
