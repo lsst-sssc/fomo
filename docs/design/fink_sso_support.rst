@@ -577,12 +577,23 @@ The first four steps make up a minimum viable product.
    management command that names the survey as ``lsst``, drops the cutouts, and
    passes each alert to the filters.  It has to keep up with tens of thousands
    of alerts a night and tolerate being restarted within the retention period.
-#. **Pre-canned filters.**  A small registry of Python predicates over the alert
-   dictionary, written in the style of ``fink-filters`` so that they can be
-   offered upstream later.  The first set: a detection of a target FOMO
-   already holds; an NEO within given ``H`` and Earth MOID limits; a TNO; and a
-   known comet.  The comet filter is the cheap version described under
-   `Comets`_, and will catch little while alerts associate at 1 arcsec.
+#. **Filters as admin-managed rows.**  Each filter is an ``AlertFilter`` row
+   that staff edit in the Django admin, so a threshold can change without a
+   code change or a redeploy.  A row sets up to three conditions, all of which
+   must hold: the object type (any, asteroid or comet), whether FOMO already
+   holds the object, and orbital constraints in the syntax FOMO already accepts
+   for JPL SBDB queries (``"q<1.3, 21.25<=H<=24.26, moid<0.005"``).  The
+   constraints may name only a fixed list of fields and are joined by AND, so
+   a filter is data and never code.  There is no user-facing filter builder,
+   which is what keeps FOMO from becoming a broker.
+
+   The starting rows: a detection of a target FOMO already holds; NEOs 50 to
+   200 m across with an Earth MOID below 0.005 au; TNOs; and known comets.  The
+   comet filter is the cheap version described under `Comets`_, and will catch
+   little while alerts associate at 1 arcsec.
+
+   The filters take one alert at a time as a dictionary.  ``fink-filters``
+   works on pandas columns, so offering one upstream would mean porting it.
 #. **Ingest what matches.**  Create or update a ``NON_SIDEREAL`` target from
    the ``mpc_orbits`` elements, add it to a target list named for the filter,
    and store the detection as ``PhotometryReducedDatum`` after the nJy to
@@ -594,10 +605,6 @@ The first four steps make up a minimum viable product.
    `Comets`_.
 #. **Backfill with the REST API.**  On a target's first match, query
    ``/api/v1/sso`` for its earlier Rubin detections.
-#. **User-registered filters.**  Stored constraint strings in the syntax FOMO
-   already accepts for JPL SBDB queries (``"e>=1.2,q<1.3"``), evaluated against
-   a fixed list of alert fields.  This gives users their own filters without
-   running code they supply.
 #. **A brightness-anomaly filter.**  Needs per-object history, so it follows
    the ingestion and backfill steps.
 #. **Upstream.**  Offer filters that prove useful to ``fink-filters``.  The

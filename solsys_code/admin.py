@@ -2,6 +2,9 @@ from django.contrib import admin
 from tom_targets.admin import TargetAdmin
 from tom_targets.models import Target, TargetName
 
+from solsys_code.fink_sso_filters import CONSTRAINT_FIELDS
+from solsys_code.models import AlertFilter
+
 
 class TargetNameInline(admin.TabularInline):
     """Edit a Target's aliases alongside the Target itself."""
@@ -38,5 +41,31 @@ class SolsysTargetAdmin(TargetAdmin):
         return self.list_display
 
 
+class AlertFilterAdmin(admin.ModelAdmin):
+    """Staff define and adjust the alert filters here; nothing else in FOMO writes them.
+
+    A filter takes effect without a code change, which is the point of keeping it in the database.
+    """
+
+    list_display = ('name', 'enabled', 'object_type', 'known_targets_only', 'constraints', 'modified')
+    list_filter = ('enabled', 'object_type')
+    search_fields = ('name', 'description')
+    readonly_fields = ('created', 'modified')
+    fieldsets = (
+        (None, {'fields': ('name', 'description', 'enabled')}),
+        (
+            'Conditions',
+            {
+                'description': 'An alert matches when it meets every condition set here. Constraints may use the '
+                f'fields {", ".join(CONSTRAINT_FIELDS)}: a, q and moid (Earth MOID) are in au, i in degrees, and '
+                'per and data_arc in days. They take the forms "q<1.3", "21.25<=H<=24.26" and "H is defined".',
+                'fields': ('object_type', 'known_targets_only', 'constraints'),
+            },
+        ),
+        ('History', {'fields': ('created', 'modified')}),
+    )
+
+
 admin.site.unregister(Target)
 admin.site.register(Target, SolsysTargetAdmin)
+admin.site.register(AlertFilter, AlertFilterAdmin)

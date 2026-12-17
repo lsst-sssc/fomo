@@ -1,0 +1,341 @@
+"""Tests for the Fink solar system alert filters: solsys_code.fink_sso_filters and the AlertFilter model.
+
+The baseline is a real alert read from Fink's ``fink_is_solar_system_lsst`` topic on 2026-12-16: a detection of
+the main-belt asteroid (189919) 2003 SY144, with the image cutouts replaced by placeholders. Other objects are
+made by editing a copy of it, so no network is needed.
+"""
+
+import copy
+import json
+from importlib.resources import files
+from types import SimpleNamespace
+
+from django.contrib import admin
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+
+from solsys_code.fink_sso_filters import (
+    ANY_OBJECT,
+    ASTEROID,
+    COMET,
+    alert_designations,
+    evaluate_filters,
+    filter_matches,
+    is_comet,
+    normalise_designation,
+    parse_constraints,
+)
+from solsys_code.models import AlertFilter
+
+BASELINE = json.loads(files('solsys_code.tests.data').joinpath('fink_is_solar_system_lsst_alert.json').read_text())
+
+
+def make_alert(designation=None, object_type=None, **orbit):
+    """A copy of the baseline alert with ``mpc_orbits`` fields overridden by keyword.
+
+    ``designation`` replaces every name the alert carries, and ``object_type`` the object type in the MPC orbit
+    record.
+    """
+    alert = copy.deepcopy(BASELINE)
+    alert['mpc_orbits'].update(orbit)
+    mpc_orb = json.loads(alert['mpc_orbits']['mpc_orb_jsonb'])
+    if designation is not None:
+        alert['ssSource']['designation'] = designation
+        alert['mpc_orbits']['designation'] = designation
+        alert['mpc_orbits']['unpacked_primary_provisional_designation'] = designation
+        mpc_orb['designation_data'].update(permid=None, iau_name='', unpacked_secondary_provisional_designations=[])
+    if object_type is not None:
+        mpc_orb['categorization']['object_type_str'] = object_type
+    alert['mpc_orbits']['mpc_orb_jsonb'] = json.dumps(mpc_orb)
+    return alert
+
+
+def make_filter(object_type=ANY_OBJECT, known_targets_only=False, constraints='', name='test'):
+    """A stand-in for an AlertFilter row, for the tests that need no database."""
+    return SimpleNamespace(
+        name=name, object_type=object_type, known_targets_only=known_targets_only, constraints=constraints
+    )
+
+
+class AlertDesignationsTest(SimpleTestCase):
+    def test_alert_designations(self):
+        """The permanent number comes from the MPC orbit record; ``ssSource`` only has the provisional one."""
+        self.assertEqual(alert_designations(BASELINE), {'2003 SY144', '189919'})
+
+    def test_alert_designations_include_name_and_secondary_designations(self):
+        alert = copy.deepcopy(BASELINE)
+        mpc_orb = json.loads(alert['mpc_orbits']['mpc_orb_jsonb'])
+        mpc_orb['designation_data'].update(iau_name='Example', unpacked_secondary_provisional_designations=['1998 AB1'])
+        alert['mpc_orbits']['mpc_orb_jsonb'] = json.dumps(mpc_orb)
+        self.assertEqual(alert_designations(alert), {'2003 SY144', '189919', 'Example', '1998 AB1'})
+
+    def test_unreadable_orbit_record_is_ignored(self):
+        """A malformed MPC orbit record costs the permanent number but not the alert."""
+        alert = copy.deepcopy(BASELINE)
+        alert['mpc_orbits']['mpc_orb_jsonb'] = 'not json'
+        self.assertEqual(alert_designations(alert), {'2003 SY144'})
+        self.assertIs(is_comet(alert), False)
+
+    def test_normalise_designation(self):
+        self.assertEqual(normalise_designation('  2003   SY144 '), '2003 SY144')
+
+    def test_is_comet_by_designation(self):
+        for designation, expected in [
+            ('C/2025 M2', True),
+            ('P/2026 N2', True),
+            ('D/1993 F2-A', True),
+            ('70P', True),
+            ('70P/Kojima', True),
+            ('73P-B', True),
+            ('3D', True),
+            ('2003 SY144', False),
+            ('189919', False),
+            ('A/2017 U7', False),  # asteroid on a comet-like orbit
+            ('Pholus', False),
+        ]:
+            with self.subTest(designation=designation):
+                self.assertIs(is_comet(make_alert(designation=designation)), expected)
+
+    def test_is_comet_by_object_type(self):
+        """An object the MPC orbit record calls a comet is one whatever its designation looks like."""
+        self.assertIs(is_comet(make_alert(object_type='Comet')), True)
+        self.assertIs(is_comet(make_alert(object_type='Minor Planet')), False)
+
+
+class ParseConstraintsTest(SimpleTestCase):
+    def test_fields_are_mapped_to_the_alert(self):
+        self.assertEqual(
+            parse_constraints('q<1.3, 21.25<=H<=24.26, moid<0.005'),
+            (('q', 'LT', (1.3,)), ('h', 'RG', (21.25, 24.26)), ('earth_moid', 'LT', (0.005,))),
+        )
+
+    def test_blank_gives_no_constraints(self):
+        for text in ['', '   ', ' , ']:
+            with self.subTest(text=text):
+                self.assertEqual(parse_constraints(text), ())
+
+    def test_is_defined(self):
+        self.assertEqual(
+            parse_constraints('H is defined, moid is not defined'), (('h', 'DF', ()), ('earth_moid', 'ND', ()))
+        )
+
+    def test_rejected(self):
+        for text, message in [
+            ('rot_per<4', 'Unknown field "rot_per"'),
+            ('h<20', 'Unknown field "h"'),  # the JPL name is H
+            ('q<small', 'not a number'),
+            ('q<1|3', 'Wrong number of values'),
+            ('30<=H<=20', 'minimum above its maximum'),
+            ('1<q<=2', 'Mixed inclusive/exclusive'),
+            ('q', 'Unsupported constraint format'),
+        ]:
+            with self.subTest(text=text):
+                with self.assertRaisesMessage(ValueError, message):
+                    parse_constraints(text)
+
+
+class FilterMatchesTest(SimpleTestCase):
+    def test_operators(self):
+        """Each operator against q = 2 au; the limits are exclusive unless written with =."""
+        alert = make_alert(q=2.0)
+        for constraints, expected in [
+            ('q<2.5', True),
+            ('q<2', False),
+            ('q<=2', True),
+            ('q>1.5', True),
+            ('q>2', False),
+            ('q>=2', True),
+            ('q==2', True),
+            ('q!=2', False),
+            ('1.5<=q<=2', True),
+            ('1.5<q<2', False),
+            ('q is defined', True),
+            ('q is not defined', False),
+        ]:
+            with self.subTest(constraints=constraints):
+                self.assertIs(filter_matches(make_filter(constraints=constraints), alert), expected)
+
+    def test_missing_value_fails_every_comparison(self):
+        alert = make_alert(h=None)
+        for constraints, expected in [
+            ('H<30', False),
+            ('H!=5', False),
+            ('0<=H<=40', False),
+            ('H is defined', False),
+            ('H is not defined', True),
+        ]:
+            with self.subTest(constraints=constraints):
+                self.assertIs(filter_matches(make_filter(constraints=constraints), alert), expected)
+
+    def test_all_constraints_must_hold(self):
+        alert_filter = make_filter(constraints='q<1.3, 21.25<=H<=24.26, moid<0.005')
+        passing = dict(q=0.9, h=22.0, earth_moid=0.003)
+        for overrides, expected in [
+            ({}, True),
+            ({'q': 1.3}, False),
+            ({'h': 21.25}, True),  # 200 m at albedo 0.14
+            ({'h': 21.24}, False),
+            ({'h': 24.26}, True),  # 50 m at albedo 0.14
+            ({'h': 24.27}, False),
+            ({'earth_moid': 0.005}, False),
+            ({'earth_moid': None}, False),
+        ]:
+            with self.subTest(overrides=overrides):
+                self.assertIs(filter_matches(alert_filter, make_alert(**{**passing, **overrides})), expected)
+
+    def test_object_type(self):
+        asteroid, comet = BASELINE, make_alert(designation='C/2025 M2')
+        for object_type, alert, expected in [
+            (ANY_OBJECT, asteroid, True),
+            (ANY_OBJECT, comet, True),
+            (ASTEROID, asteroid, True),
+            (ASTEROID, comet, False),
+            (COMET, asteroid, False),
+            (COMET, comet, True),
+        ]:
+            with self.subTest(object_type=object_type, comet=alert is comet):
+                alert_filter = make_filter(object_type=object_type, constraints='q is defined')
+                self.assertIs(filter_matches(alert_filter, alert), expected)
+
+    def test_known_targets_only(self):
+        """Matches on the permanent number or a provisional designation, whichever FOMO holds."""
+        alert_filter = make_filter(known_targets_only=True)
+        for known, expected in [
+            ({'189919'}, True),
+            ({'2003 SY144'}, True),
+            ({'433', '2003 SY144'}, True),
+            ({'433'}, False),
+            ({'2003 sy144'}, False),  # case is significant
+            (set(), False),
+        ]:
+            with self.subTest(known=known):
+                self.assertIs(filter_matches(alert_filter, BASELINE, known), expected)
+
+    def test_conditions_combine_with_and(self):
+        alert_filter = make_filter(object_type=ASTEROID, known_targets_only=True, constraints='a>30.1')
+        self.assertIs(filter_matches(alert_filter, make_alert(a=45.0), {'189919'}), True)
+        self.assertIs(filter_matches(alert_filter, make_alert(a=45.0), set()), False)
+        self.assertIs(filter_matches(alert_filter, make_alert(a=3.0), {'189919'}), False)
+
+    def test_unassociated_alert_matches_nothing(self):
+        """An alert with no solar system association has null ``ssSource`` and ``mpc_orbits`` blocks."""
+        alert = copy.deepcopy(BASELINE)
+        alert['ssSource'] = None
+        alert['mpc_orbits'] = None
+        self.assertEqual(alert_designations(alert), set())
+        for alert_filter in [
+            make_filter(constraints='H is not defined'),
+            make_filter(object_type=ASTEROID),
+            make_filter(known_targets_only=True),
+        ]:
+            with self.subTest(alert_filter=alert_filter):
+                self.assertIs(filter_matches(alert_filter, alert, {'2003 SY144'}), False)
+
+    def test_evaluate_filters_is_keyed_by_name(self):
+        alert_filters = [make_filter(constraints='a<5', name='inner'), make_filter(constraints='a>30.1', name='outer')]
+        self.assertEqual(evaluate_filters(BASELINE, alert_filters), {'inner': True, 'outer': False})
+
+
+class AlertFilterModelTest(TestCase):
+    def test_seeded_filters(self):
+        """The migrations leave the four starting filters, all enabled and all valid."""
+        self.assertEqual(
+            list(AlertFilter.objects.values_list('name', flat=True)),
+            ['Existing FOMO targets', 'Known comets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'],
+        )
+        for alert_filter in AlertFilter.objects.all():
+            with self.subTest(alert_filter=alert_filter):
+                self.assertIs(alert_filter.enabled, True)
+                alert_filter.full_clean()
+
+    def test_seeded_filters_against_alerts(self):
+        """Which of the starting filters each kind of object matches."""
+        neo = make_alert(q=0.9, h=22.0, earth_moid=0.003)
+        tno = make_alert(a=45.0, q=38.0)
+        long_period_comet = make_alert(designation='C/2014 UN271', a=20000.0, q=10.9)
+        for label, alert, known, expected in [
+            ('main-belt asteroid', BASELINE, set(), []),
+            ('held by FOMO', BASELINE, {'189919'}, ['Existing FOMO targets']),
+            ('NEO', neo, set(), ['NEOs 50-200 m with small Earth MOID']),
+            ('TNO', tno, set(), ['Trans-Neptunian objects']),
+            ('long-period comet', long_period_comet, set(), ['Known comets']),
+        ]:
+            with self.subTest(label):
+                results = evaluate_filters(alert, AlertFilter.objects.filter(enabled=True), known)
+                self.assertEqual([name for name, matched in results.items() if matched], expected)
+
+    def test_clean_rejects_bad_constraints(self):
+        alert_filter = AlertFilter(name='bad', constraints='rot_per<4')
+        with self.assertRaises(ValidationError) as caught:
+            alert_filter.full_clean()
+        self.assertIn('Unknown field "rot_per"', caught.exception.message_dict['constraints'][0])
+
+    def test_clean_rejects_a_filter_with_no_condition(self):
+        with self.assertRaisesMessage(ValidationError, 'Set at least one condition'):
+            AlertFilter(name='everything').full_clean()
+
+    def test_clean_accepts_each_condition_alone(self):
+        for conditions in [
+            {'constraints': 'a>30.1'},
+            {'object_type': AlertFilter.ObjectType.COMET},
+            {'known_targets_only': True},
+        ]:
+            with self.subTest(conditions=conditions):
+                AlertFilter(name='one condition', **conditions).full_clean()
+
+    def test_name_is_unique(self):
+        with self.assertRaises(ValidationError) as caught:
+            AlertFilter(name='Known comets', known_targets_only=True).full_clean()
+        self.assertIn('name', caught.exception.message_dict)
+
+
+class AlertFilterAdminTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_superuser('admin', password='pw')
+        cls.user = User.objects.create_user('user', password='pw')
+
+    def test_registered(self):
+        self.assertTrue(admin.site.is_registered(AlertFilter))
+
+    def test_staff_can_list_and_open_filters(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse('admin:solsys_code_alertfilter_changelist'))
+        self.assertContains(response, 'Trans-Neptunian objects')
+        tno = AlertFilter.objects.get(name='Trans-Neptunian objects')
+        response = self.client.get(reverse('admin:solsys_code_alertfilter_change', args=[tno.pk]))
+        self.assertContains(response, 'An alert matches when it meets every condition set here.')
+
+    def test_other_users_cannot_reach_the_admin(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('admin:solsys_code_alertfilter_changelist'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/login/', response.url)
+
+    def test_admin_refuses_bad_constraints(self):
+        """A constraint the consumer could not evaluate never reaches the database."""
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse('admin:solsys_code_alertfilter_add'),
+            {'name': 'bad', 'description': '', 'enabled': 'on', 'object_type': 'any', 'constraints': 'q<small'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'not a number')
+        self.assertFalse(AlertFilter.objects.filter(name='bad').exists())
+
+    def test_admin_saves_a_valid_filter(self):
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse('admin:solsys_code_alertfilter_add'),
+            {
+                'name': 'Centaurs',
+                'description': '',
+                'enabled': 'on',
+                'object_type': 'asteroid',
+                'constraints': '5.2<a<30.1',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(AlertFilter.objects.get(name='Centaurs').constraints, '5.2<a<30.1')
