@@ -3248,12 +3248,13 @@ says it was worked out and is not one the list offers. An observation that
 resolves to at least one telescope the list does offer is not on the new line,
 because it shows on that telescope's own page. Neither line closes a gap on the
 page being read. The page cannot select such a telescope. Do not add a
-campaign run only to make a telescope selectable: a run is listed on the public
-campaign table, is offered as an attribution match for the campaign's
-unattributed observations, has its proposal code fetched from the portal when
-it sits at an LCO telescope and, once approved, claims its window's nights and
-is drawn on the calendar. If the campaign really does have a run at that
-telescope, record that run, and the telescope joins the list.
+campaign run only to make a telescope selectable: a run is listed on the
+campaign table (to staff at once, and publicly once it is approved or rejected,
+so rejecting it later does not hide it), is offered as an attribution match for
+the campaign's unattributed observations, has its proposal code fetched from the
+portal when it sits at an LCO telescope and, once approved, claims its window's
+nights and is drawn on the calendar. If the campaign really does have a run at
+that telescope, record that run, and the telescope joins the list.
 
 The page also carries forward the needs-review lists that predate this
 phase: runs with no date at all (**undated**), approved runs not
@@ -3820,12 +3821,13 @@ observation is counted at are not all ones you can select. An observation that
 resolves only to telescopes the list does not offer is shown on the **claimed
 at another telescope** line instead; it is not lost, and it is not site
 unknown. The page cannot select such a telescope. Do not add a campaign run
-only to make a telescope selectable: a run is listed on the public campaign
-table, is offered as an attribution match for the campaign's unattributed
-observations, has its proposal code fetched from the portal when it sits at an
-LCO telescope and, once approved, claims its window's nights and is drawn on
-the calendar. If the campaign really does have a run at that telescope, record
-that run, and the telescope joins the list.
+only to make a telescope selectable: a run is listed on the campaign table (to
+staff at once, and publicly once it is approved or rejected, so rejecting it
+later does not hide it), is offered as an attribution match for the campaign's
+unattributed observations, has its proposal code fetched from the portal when it
+sits at an LCO telescope and, once approved, claims its window's nights and is
+drawn on the calendar. If the campaign really does have a run at that
+telescope, record that run, and the telescope joins the list.
 
 See also
 -----------
