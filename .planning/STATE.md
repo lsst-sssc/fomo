@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Phase 42.1 planned (10 plans)
-last_updated: "2026-12-18T04:38:18.015Z"
+stopped_at: Completed 42.1-01-PLAN.md
+last_updated: "2026-12-18T05:46:10.803Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 42.1 planned (10 plans, verification passed after one revision); plan 42-07 waits for it
-state_head: e11dffd4831c9109ff944e4d2f6bccddc7223292
+last_activity_desc: Phase 42.1 execution started
+state_head: 72c0767c9375749fa0f5e3655e1b8a4556d067d7
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 73
-  percent: 87
+  completed_plans: 74
+  percent: 88
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 42.1 — Re-verification Fixes (Phase 42 resumes at plan 42-07 afterwards)
+**Current focus:** Phase 42.1 — Re-verification Fixes (INSERTED)
 
 ## Current Position
 
-Phase: 42.1 (Re-verification Fixes (INSERTED)) — READY TO EXECUTE
-Plan: 42.1-01 next (0 of 10 complete); in Phase 42, plan 42-06 is complete and 42-07 waits on Phase 42.1
-Status: Phase 42.1 planned, ready to execute; plan 42-07 (the milestone record) waits for Phase 42.1 to land and all five v2.4 reports to be re-run (D-15, 42.1 D-23)
-Last activity: 2026-12-17 — Phase 42.1 planned: 10 plans, one per wave (42.1-01 FIX-16, 42.1-02 FIX-17, 42.1-03 FIX-19, 42.1-04 FIX-18, 42.1-05 the code review, the pinned code head and the suite, 42.1-06 to 42.1-10 the re-runs of Phases 34, 35, 36, 37 and 37.1). The developer decided the research's eight open questions (D-18 to D-25 in 42.1-CONTEXT.md). The plan check passed after one revision. Before that, plan 42-06 completed (Phase 37.1 re-verified: gaps_found 176/177, G1 recorded, no fix-now gap). Phase 34's human item 1 (the live [Q] to [S] to [O] watch) is still open.
+Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
+Plan: 2 of 10
+Status: Ready to execute
+Last activity: 2026-12-17 — Phase 42.1 execution started
 
-Progress: [█████████░] 73/84 plans (87%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 planned (0 of 10 plans complete)
+Progress: [█████████░] 74/84 plans (88%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (1 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -114,6 +114,7 @@ Progress: [█████████░] 73/84 plans (87%) — Phases 38, 39, 
 | Phase 42 P04 | 20min | 3 tasks | 8 files |
 | Phase 42 P05 | 25 min | 3 tasks | 7 files |
 | Phase 42 P06 | 20 min | 3 tasks | 5 files |
+| Phase 42.1 P01 | 15 min | 3 tasks | 10 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -238,6 +239,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: 42-04: Phase 36 re-verified (gaps_found 82/85, WR-22 override carried); both gaps fix-now as FIX-16 (portal request timeouts) and FIX-17 (fresh-host step 1 cut to about 10 lines); Phase 42.1 inserted and 42-07 waits for it
 - [Phase 42]: Phase 37 re-verified (gaps_found 92/95): six split parts superseded and agreed; G1 (LCO site resolution in the gap analysis) fix-now as FIX-18, G2 (part-observed nights claim no night) recorded, G3 (unused-night border on filled bars and no status-ring legend entry) fix-now as FIX-19; FIX-18 and FIX-19 added to Phase 42.1
 - [Phase 42]: Plan 42-06: Phase 37.1 re-verified (gaps_found 176/177, 16 superseded split parts agreed); G1 (a real request id in an example log line) recorded, human item 1 passed; no fix-now gap. Plan 42-07 waits for Phase 42.1 (FIX-16..FIX-19 from Phases 36 and 37).
+- [Phase 42.1]: 42.1-01: every portal make_request carries a named timeout (10 s per-request via observation_blocks._API_TIMEOUT_SECONDS, shared by the manual records command; 30 s per request-group listing page); a timed-out block lookup stays a counted failed lookup, a timed-out listing or status refresh fails its step; whole-tick limit deferred to a todo (D-25)
 
 ### Pending Todos
 
@@ -316,8 +318,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-18T00:01:42.160Z
-**Stopped at:** Phase 42.1 planned (10 plans)
+**Last session:** 2026-12-18T05:46:10.332Z
+**Stopped at:** Completed 42.1-01-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

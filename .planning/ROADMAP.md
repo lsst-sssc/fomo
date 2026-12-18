@@ -631,12 +631,12 @@ Plans:
   5. An unused awarded night drawn as a filled bar shows a dashed border that can be seen on any proposal colour with no new ring colour, and the calendar legend has an entry explaining the status ring; tests for both, and the runbook describes them (FIX-19).
   6. The `django-test` hook's unit-suite command passes.
 
-**Plans**: 10 plans (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
+**Plans**: 1/10 plans executed (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
 
 Plans:
 
 **Wave 1**
-- [ ] 42.1-01-PLAN.md — FIX-16 (tracer: the two block-lookup GETs timed at 10 s and a ReadTimeout failing the status-refresh step by class name): the listing at 30 s and the manual command at the per-request constant (D-20, D-22), a static guard over every `make_request` call, each step's timeout behaviour pinned (D-24), the runbook's stuck-tick recipe (D-25), a timed-out-listing cell in `backfill_lco_observations_demo.ipynb`, the tick-limit todo
+- [x] 42.1-01-PLAN.md — FIX-16 (tracer: the two block-lookup GETs timed at 10 s and a ReadTimeout failing the status-refresh step by class name): the listing at 30 s and the manual command at the per-request constant (D-20, D-22), a static guard over every `make_request` call, each step's timeout behaviour pinned (D-24), the runbook's stuck-tick recipe (D-25), a timed-out-listing cell in `backfill_lco_observations_demo.ipynb`, the tick-limit todo
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 42.1-02-PLAN.md — FIX-17 (tracer: the 36-07/36-08/36-09 runbook gates and a 12-line cap committed as a test, then step 1 rewritten to about 10 lines): step 6 and the reboot entry re-pointed
@@ -718,7 +718,7 @@ Plans:
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 6/7 | In Progress | - |
-| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 0/TBD | Not started | - |
+| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 1/10 | In Progress | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
