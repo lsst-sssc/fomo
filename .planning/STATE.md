@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.5
 milestone_name: Main Sync & Consolidation
-current_phase: 42
-current_phase_name: Re-verify the v2.4 Phases
+current_phase: "42.1"
+current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Completed 42-06-PLAN.md
-last_updated: "2026-12-18T00:01:42.564Z"
+stopped_at: Phase 42.1 planned (10 plans)
+last_updated: "2026-12-18T04:38:18.015Z"
 last_activity: 2026-12-17
-last_activity_desc: Plan 42-06 complete (42-07 waits for Phase 42.1)
-state_head: 3d1cd5a640e97942cce4b5834faf6370eb610f84
+last_activity_desc: Phase 42.1 planned (10 plans, verification passed after one revision); plan 42-07 waits for it
+state_head: e11dffd4831c9109ff944e4d2f6bccddc7223292
 progress:
   total_phases: 8
   completed_phases: 45
-  total_plans: 74
+  total_plans: 84
   completed_plans: 73
-  percent: 99
+  percent: 87
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 42 — Re-verify the v2.4 Phases
+**Current focus:** Phase 42.1 — Re-verification Fixes (Phase 42 resumes at plan 42-07 afterwards)
 
 ## Current Position
 
-Phase: 42 (Re-verify the v2.4 Phases) — EXECUTING
-Plan: 42-06 complete (6 of 7 complete, 7 of 7 next, waiting on Phase 42.1)
-Status: Plan 42-06 complete; plan 42-07 (the milestone record) waits for Phase 42.1 to land and the affected reports to be re-run (D-15)
-Last activity: 2026-12-17 — Plan 42-06 complete (Phase 37.1 re-verified: gaps_found 176/177, 16 superseded split parts agreed, 1 gap: G1, a real request id in an example log line of the runbook, recorded; human item 1 passed; no fix-now gap, no new FIX id). Across the five re-runs four gaps are fix-now (FIX-16, FIX-17, FIX-18, FIX-19), all in Phase 42.1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch) is still open.
+Phase: 42.1 (Re-verification Fixes (INSERTED)) — READY TO EXECUTE
+Plan: 42.1-01 next (0 of 10 complete); in Phase 42, plan 42-06 is complete and 42-07 waits on Phase 42.1
+Status: Phase 42.1 planned, ready to execute; plan 42-07 (the milestone record) waits for Phase 42.1 to land and all five v2.4 reports to be re-run (D-15, 42.1 D-23)
+Last activity: 2026-12-17 — Phase 42.1 planned: 10 plans, one per wave (42.1-01 FIX-16, 42.1-02 FIX-17, 42.1-03 FIX-19, 42.1-04 FIX-18, 42.1-05 the code review, the pinned code head and the suite, 42.1-06 to 42.1-10 the re-runs of Phases 34, 35, 36, 37 and 37.1). The developer decided the research's eight open questions (D-18 to D-25 in 42.1-CONTEXT.md). The plan check passed after one revision. Before that, plan 42-06 completed (Phase 37.1 re-verified: gaps_found 176/177, G1 recorded, no fix-now gap). Phase 34's human item 1 (the live [Q] to [S] to [O] watch) is still open.
 
-Progress: [██████████] 73/74 plans (99%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete); Phase 42.1 inserted (FIX-16..FIX-19), not yet planned
+Progress: [█████████░] 73/84 plans (87%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 planned (0 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -317,12 +317,12 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 ## Session
 
 **Last session:** 2026-12-18T00:01:42.160Z
-**Stopped at:** Completed 42-06-PLAN.md
+**Stopped at:** Phase 42.1 planned (10 plans)
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Next command: `/gsd-plan-phase 42.1`. Plan 42-07 waits until Phase 42.1 (FIX-16..FIX-19) has landed and every v2.4 report whose covered files it touches has been re-run (at least Phases 34, 36, 37 and 37.1, and Phase 35 for the runbook), then `/gsd-execute-phase 42 --wave 7`. Phase 34's human item 1 (the live [Q] to [S] to [O] watch of record 4472599) is still open; the final status sweep should say so.
+- Next command: `/gsd-execute-phase 42.1`. Its plans run one at a time (every fix edits the runbook). Plan 42.1-05 stops for a code review before it pins the code head; no code may change after that pin, or the pin and all five re-runs are repeated. Plans 42.1-06 to 42.1-10 each stop at a developer checkpoint where the orchestrating session dispatches the verifier (full re-runs for Phases 34, 36 and 37; delta packets for 35 and 37.1, D-23). When Phase 42.1 is complete and `42-check.sh V7` prints `OK V7`, run `/gsd-execute-phase 42 --wave 7` for plan 42-07. Phase 34's human item 1 (the live [Q] to [S] to [O] watch of record 4472599) is still open; the final status sweep should say so.
 - Discuss Phase 42 with /gsd-discuss-phase 42 (Re-verify the v2.4 Phases: re-run the five stale v2.4 verification reports against the final HEAD, refresh them in their archived directories, and make the v2.4 milestone record state the real per-phase outcome instead of an override). Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01

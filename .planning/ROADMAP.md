@@ -631,10 +631,39 @@ Plans:
   5. An unused awarded night drawn as a filled bar shows a dashed border that can be seen on any proposal colour with no new ring colour, and the calendar legend has an entry explaining the status ring; tests for both, and the runbook describes them (FIX-19).
   6. The `django-test` hook's unit-suite command passes.
 
-**Plans**: TBD
+**Plans**: 10 plans (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 42.1 to break down)
+
+**Wave 1**
+- [ ] 42.1-01-PLAN.md — FIX-16 (tracer: the two block-lookup GETs timed at 10 s and a ReadTimeout failing the status-refresh step by class name): the listing at 30 s and the manual command at the per-request constant (D-20, D-22), a static guard over every `make_request` call, each step's timeout behaviour pinned (D-24), the runbook's stuck-tick recipe (D-25), a timed-out-listing cell in `backfill_lco_observations_demo.ipynb`, the tick-limit todo
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 42.1-02-PLAN.md — FIX-17 (tracer: the 36-07/36-08/36-09 runbook gates and a 12-line cap committed as a test, then step 1 rewritten to about 10 lines): step 6 and the reboot entry re-pointed
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 42.1-03-PLAN.md — FIX-19 (tracer: `.cal-event-unused` drawn `2px dashed currentColor` with a 2.3:1 contrast floor over every palette fill, D-21): the status-ring legend from the same constants `status_border_css()` draws (no new ring colour, Phase 37 D-13), the runbook's marker table and ring paragraph
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 42.1-04-PLAN.md — FIX-18 (tracer: the gap ladder resolves an observation to its (site, aperture class) set and the one-entry site table is retired, D-19): the six developer-confirmed 0.4-metre sets (D-18), the four FIX-18 cases and an invariant test, the runbook's gap section and troubleshooting entry, `campaign_lifecycle_demo.ipynb` re-executed, the dome-exact todo; the last fix plan
+
+**Wave 5** *(blocked on Wave 4 completion; developer checkpoint)*
+- [ ] 42.1-05-PLAN.md — Review and freeze (tracer: the 42.1 re-run addendum to the verifier brief with the docs-build rule, D-23, the ledger's 42.1 re-run scaffold, the corrected scope note): the pre-freeze `/gsd-code-review 42.1` with every fix-now finding fixed before the pin; then the code head pinned and the unit, functional, notebook guard and `django-test` hook runs recorded in `42.1-BASELINE.md` (SC 6) with the freeze rule
+
+**Wave 6** *(blocked on Wave 5 completion; developer checkpoint)*
+- [ ] 42.1-06-PLAN.md — Phase 34 re-run, full (tracer: the packet at the code head): G1 and the open human item 1 carried
+
+**Wave 7** *(blocked on Wave 6 completion; developer checkpoint)*
+- [ ] 42.1-07-PLAN.md — Phase 35 re-run, delta (tracer: the packet; only the runbook changed among its covered files, D-23)
+
+**Wave 8** *(blocked on Wave 7 completion; developer checkpoint)*
+- [ ] 42.1-08-PLAN.md — Phase 36 re-run, full (tracer: the packet with the WR-22 premise at HEAD): G1 (FIX-16) and G2 (FIX-17) shown closed; the developer reads step 1 and the stuck-tick recipe
+
+**Wave 9** *(blocked on Wave 8 completion; developer checkpoint)*
+- [ ] 42.1-09-PLAN.md — Phase 37 re-run, full (tracer: the packet): G1 (FIX-18) and G3 (FIX-19) shown closed, G2 carried; the developer looks at the 13 July 2026 cell
+
+**Wave 10** *(blocked on Wave 9 completion; developer checkpoint)*
+- [ ] 42.1-10-PLAN.md — Phase 37.1 re-run, delta (tracer: the packet): G1 carried; then the closing check, `42-check.sh V7` prints `OK V7` with every closed gap gone (SC 3)
 
 ## Progress
 
