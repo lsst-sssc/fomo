@@ -20,7 +20,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from solsys_code import calendar_utils, observation_blocks, proposal_allocation
+from solsys_code import calendar_utils, constants, observation_blocks, proposal_allocation
 from solsys_code.management.commands import backfill_lco_observation_records, backfill_lco_observations
 
 # The module-relative path of each file with ``make_request`` calls, the number of calls in it and the name of the
@@ -30,7 +30,7 @@ EXPECTED_CALLS = {
     'proposal_allocation.py': (1, '_API_TIMEOUT_SECONDS'),
     'observation_blocks.py': (2, '_API_TIMEOUT_SECONDS'),
     'management/commands/backfill_lco_observations.py': (1, '_LISTING_TIMEOUT_SECONDS'),
-    'management/commands/backfill_lco_observation_records.py': (1, '_API_TIMEOUT_SECONDS'),
+    'management/commands/backfill_lco_observation_records.py': (1, 'PORTAL_REQUEST_TIMEOUT_SECONDS'),
 }
 
 
@@ -175,10 +175,29 @@ class PortalTimeoutGuardTest(SimpleTestCase):
         self.assertEqual(len(reasons), 6, reasons)
 
     def test_the_timeout_constants_hold_the_decided_values(self):
-        self.assertEqual(observation_blocks._API_TIMEOUT_SECONDS, 10)
+        self.assertEqual(constants.PORTAL_REQUEST_TIMEOUT_SECONDS, 10)
         self.assertEqual(backfill_lco_observations._LISTING_TIMEOUT_SECONDS, 30)
-        self.assertEqual(calendar_utils._API_TIMEOUT_SECONDS, 10)
-        self.assertEqual(proposal_allocation._API_TIMEOUT_SECONDS, 10)
+        # Each module's own spelling still reads the shared value.
+        for module in (calendar_utils, proposal_allocation, observation_blocks):
+            with self.subTest(module=module.__name__):
+                self.assertEqual(module._API_TIMEOUT_SECONDS, 10)
+
+    def test_the_per_request_modules_take_their_value_from_the_shared_constant(self):
+        """IN-04, by source: an equal ``= 10`` of their own would pass the value test above."""
+        for module in (calendar_utils, proposal_allocation, observation_blocks):
+            with self.subTest(module=module.__name__):
+                tree = ast.parse(Path(module.__file__).read_text(encoding='utf-8'))
+                values = [
+                    node.value
+                    for node in tree.body
+                    if isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name) and target.id == '_API_TIMEOUT_SECONDS' for target in node.targets
+                    )
+                ]
+                self.assertEqual(len(values), 1)
+                self.assertIsInstance(values[0], ast.Name)
+                self.assertEqual(values[0].id, 'PORTAL_REQUEST_TIMEOUT_SECONDS')
 
     def test_the_manual_command_imports_the_per_request_timeout_and_holds_no_copy(self):
         """D-20, by its source: small integers are cached, so ``assertIs`` would pass for a local ``= 10`` too."""
@@ -195,11 +214,14 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             for node in ast.walk(tree)
             if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
         }
-        imported = {
-            alias.asname or alias.name
+        imports = {
+            alias.name: node.module
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom)
             for alias in node.names
         }
-        self.assertNotIn('_API_TIMEOUT_SECONDS', assigned)
-        self.assertIn('_API_TIMEOUT_SECONDS', imported)
+        for name in ('PORTAL_REQUEST_TIMEOUT_SECONDS', '_API_TIMEOUT_SECONDS'):
+            self.assertNotIn(name, assigned)
+        # Imported from the public constants module, not as a private name from observation_blocks.
+        self.assertEqual(imports.get('PORTAL_REQUEST_TIMEOUT_SECONDS'), 'solsys_code.constants')
+        self.assertNotIn('_API_TIMEOUT_SECONDS', imports)

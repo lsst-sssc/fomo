@@ -36,6 +36,7 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.facilities.ocs import make_request
 
 from solsys_code.campaign_attribution import LCO_SITE_CLASS_OBSCODES, OBSERVED_TELESCOPE_OBSCODES
+from solsys_code.constants import PORTAL_REQUEST_TIMEOUT_SECONDS
 from solsys_code.models import CampaignRun, ProposalTimeAllocation, WatchedProposal
 
 # D-06: a deliberate, fixed rule of thumb with precedent in the NOIRLab/LCO proposal
@@ -57,7 +58,7 @@ ESTIMATE_ALLOCATION_TYPES = ('std',)
 # ESTIMATE_ALLOCATION_TYPES above are summed into the estimate.
 _ALLOCATION_TYPES = ('std', 'rr', 'tc', 'realtime')
 
-_API_TIMEOUT_SECONDS = 10
+_API_TIMEOUT_SECONDS = PORTAL_REQUEST_TIMEOUT_SECONDS
 
 
 class PortalUnavailable(Exception):  # noqa: N818 -- exact symbol name given by 37-02-PLAN.md Task 3

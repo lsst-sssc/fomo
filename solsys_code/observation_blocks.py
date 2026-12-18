@@ -80,6 +80,8 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.facilities.ocs import make_request
 from tom_observations.facilities.soar import SOARFacility
 
+from solsys_code.constants import PORTAL_REQUEST_TIMEOUT_SECONDS
+
 
 class BlockState:
     """Observation-BLOCK states from ``/api/requests/{id}/observations/``.
@@ -243,7 +245,8 @@ def select_schedule_block(blocks: Any, *, request_finished: bool = False) -> dic
 # (``ReadTimeout`` before the response headers, ``ConnectTimeout`` for a connect stall, ``ConnectionError`` for a
 # stall while the body is read), so every caller's existing failure handling applies. The timeout bounds each
 # socket wait, not the whole tick.
-_API_TIMEOUT_SECONDS = 10
+# The value is ``solsys_code.constants.PORTAL_REQUEST_TIMEOUT_SECONDS``, the one source every per-request read shares.
+_API_TIMEOUT_SECONDS = PORTAL_REQUEST_TIMEOUT_SECONDS
 
 
 class ScheduleBlockRuleMixin:

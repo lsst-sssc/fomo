@@ -353,7 +353,7 @@ def _extract_lco_site_code(telescope_code: str | None) -> str | None:
     return candidate if candidate in _LCO_SITE_CODES else None
 
 
-def _lco_site_and_class(telescope_code: str | None) -> tuple[str, str] | None:
+def lco_site_and_class(telescope_code: str | None) -> tuple[str, str] | None:
     """Lower-cased ``(site, aperture class)`` of a ``<SITE>-<class>`` LCO telescope token, else None.
 
     ``'LSC-1m0'`` gives ``('lsc', '1m0')`` (case-insensitive). The site must be a recognised LCO site
@@ -381,7 +381,7 @@ def _aperture_class(code: str | None) -> str | None:
 
     1. a class-first code, through ``calendar_utils.aperture_class_from_telescope_code()``: ``'1m0a'``
        gives ``'1m0'``, and the uppercase instrument ``'2M0-SCICAM-MUSCAT'`` gives ``'2m0'``;
-    2. an LCO ``<SITE>-<class>`` token, through ``_lco_site_and_class()``: ``'LSC-1m0'`` and ``'COJ-1m0'``
+    2. an LCO ``<SITE>-<class>`` token, through ``lco_site_and_class()``: ``'LSC-1m0'`` and ``'COJ-1m0'``
        give ``'1m0'``;
     3. an ``LCO-<class>`` token (the request token of an unrestricted queued request), split on its first
        hyphen: ``'LCO-1m0'`` gives ``'1m0'``.
@@ -401,7 +401,7 @@ def _aperture_class(code: str | None) -> str | None:
     class_first = aperture_class_from_telescope_code(code.lower())
     if class_first is not None:
         return class_first
-    lco_pair = _lco_site_and_class(code)
+    lco_pair = lco_site_and_class(code)
     if lco_pair is not None:
         return lco_pair[1]
     prefix, dash, aperture = code.strip().partition('-')
@@ -514,7 +514,7 @@ def _telescope_match(
         )
 
     site_clause = ''
-    lco_pair = _lco_site_and_class(telescope_code)
+    lco_pair = lco_site_and_class(telescope_code)
     if lco_pair is not None and lco_pair in LCO_SITE_CLASS_OBSCODES and run.site_id is not None:
         listed = sorted(LCO_SITE_CLASS_OBSCODES[lco_pair])
         listed_text = ', '.join(listed)

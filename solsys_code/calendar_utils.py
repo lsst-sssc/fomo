@@ -23,6 +23,7 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.facilities.ocs import make_request
 from tom_observations.models import ObservationRecord
 
+from solsys_code.constants import PORTAL_REQUEST_TIMEOUT_SECONDS
 from solsys_code.observation_blocks import select_schedule_block
 from solsys_code.observer_codes import HORIZONS_OBSERVER_TO_OBSCODE
 
@@ -103,7 +104,7 @@ TOOK_DATA_PARAMETER_KEY = 'took_data'
 # first explicit HTTP timeout introduced anywhere in solsys_code/ -- there is no
 # existing precedent to follow (JPLSBDBQuery.run_query() calls requests.get() with no
 # timeout at all, a known anti-pattern, not a convention to mirror here).
-_API_TIMEOUT_SECONDS = 10
+_API_TIMEOUT_SECONDS = PORTAL_REQUEST_TIMEOUT_SECONDS
 
 # EXTRACT-01/D-01: configuration_type values that mark a config as the scientifically
 # meaningful one, as opposed to a calibration config (ARC/LAMP_FLAT, SOAR) or an

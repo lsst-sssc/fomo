@@ -26,7 +26,7 @@ from solsys_code.calendar_utils import derive_telescope, record_time_window
 from solsys_code.campaign_attribution import (
     LCO_SITE_CLASS_OBSCODES,
     OBSERVED_TELESCOPE_OBSCODES,
-    _lco_site_and_class,
+    lco_site_and_class,
 )
 from solsys_code.models import CampaignRun
 from solsys_code.observation_projector import facility_for_or_none
@@ -195,7 +195,7 @@ def observation_site_obscodes(record, attributed_site_obscode: str | None) -> fr
         obscode = OBSERVED_TELESCOPE_OBSCODES.get(label)
         if obscode is not None:
             return frozenset({obscode})
-        pair = _lco_site_and_class(label)
+        pair = lco_site_and_class(label)
         if pair is not None and pair in LCO_SITE_CLASS_OBSCODES:
             return LCO_SITE_CLASS_OBSCODES[pair]
     if isinstance(attributed_site_obscode, str) and attributed_site_obscode:
