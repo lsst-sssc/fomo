@@ -239,7 +239,7 @@ class PortalTimeoutGuardTest(SimpleTestCase):
         self.assertEqual(reasons, [])
 
     def test_the_guard_sees_each_known_way_round_it(self):
-        """WR-04 and IN-05: the same function, run over a snippet holding every form, reports each of them."""
+        """WR-04, IN-05 and IN-09: the same function, run over a snippet holding each reported form, reports each."""
         snippet = ast.parse(
             'import functools\n'
             'import requests\n'
@@ -303,7 +303,7 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             'snippet.py:17 calls requests.api.get with no timeout',
             'snippet.py:19 calls session.post with timeout=None',
             # IN-07: the submodule imports, the lowercase factory, requests.sessions.Session and a None inside a
-            # tuple or list timeout. The compliant timeout=(5, 10) lines (24, 25) add only the factory reference.
+            # tuple or list timeout. The compliant timeout=(5, 10) lines (29, 30) add only the factory reference.
             'snippet.py:20 imports requests.api, a requests submodule',
             'snippet.py:21 imports requests.sessions, a requests submodule',
             'snippet.py:22 imports requests.session directly',
