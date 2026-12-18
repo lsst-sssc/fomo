@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Completed 42.1-04-PLAN.md
-last_updated: "2026-12-18T15:58:48.757Z"
+stopped_at: Completed 42.1-05-PLAN.md
+last_updated: "2026-12-18T23:01:48.479Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 42.1 execution started
-state_head: fb0b4c578f671f95f256358d77b80f82d18efd13
+state_head: 016349b3538a9a07d0499a67bdaea89a3ba24c79
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 77
-  percent: 92
+  completed_plans: 78
+  percent: 93
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
-Plan: 5 of 10
+Plan: 6 of 10
 Status: Ready to execute
-Last activity: 2026-12-17 — Phase 42.1 execution started
+Last activity: 2026-12-18 — Phase 42.1 plan 05 complete (code head 0d8fa71b pinned)
 
-Progress: [█████████░] 77/84 plans (92%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (4 of 10 plans complete)
+Progress: [█████████░] 78/84 plans (93%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (5 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -118,6 +118,7 @@ Progress: [█████████░] 77/84 plans (92%) — Phases 38, 39, 
 | Phase 42.1 P02 | 12 min | 2 tasks | 2 files |
 | Phase 42.1 P03 | 22 min | 3 tasks | 5 files |
 | Phase 42.1 P04 | 9 min | 3 tasks | 10 files |
+| Phase 42.1 P05 | 40 min (executor), about 7 h elapsed | 3 tasks | 23 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -248,6 +249,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: FIX-19: ring CSS strings named QUEUED_RING_CSS/TERMINAL_RING_CSS in calendar_display_extras.py, shared by status_border_css() and status_ring_legend()
 - [Phase 42.1]: wave 3 ui.safety-gate block ("UI files changed, no UI-SPEC.md") overridden by the developer (2026-12-18): the UI change is plan 42.1-03's D-21 dashed border and the status-ring legend in calendar.html and calendar_display_extras.py, covered by a contrast test, with the developer's look at the 13 July 2026 cell scheduled for the Phase 37 re-run checkpoint (plan 42.1-09); the override carries to later waves that change no further UI files
 - [Phase 42.1]: FIX-18: the gap analysis matches an observation on its (site, aperture class) pair through LCO_SITE_CLASS_OBSCODES (13 pairs, 26 obscodes, six developer-confirmed 0.4-metre pairs added); a COJ 1-metre night claims at Q63 and Q64, never E10; the one-entry site table is retired; dome-exact matching is a todo (D-18, D-19)
+- [Phase 42.1]: Plan 42.1-05 pinned code_head 0d8fa71b after a six-round pre-freeze review (17 findings, all fix-now, 16 fix commits); suites and the django-test hook recorded green in 42.1-BASELINE.md
+- [Phase 42.1]: 42-check.sh V0 cannot print OK for reports whose Phase 42 status is gaps_found (verification.status reports stale only for a passed report); 42.1-BASELINE.md records the real status_before, and the V0 preconditions of plans 42.1-08 to 42.1-10 need the orchestrator's attention
 
 ### Pending Todos
 
@@ -326,8 +329,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-18T15:58:48.278Z
-**Stopped at:** Completed 42.1-04-PLAN.md
+**Last session:** 2026-12-18T23:01:47.946Z
+**Stopped at:** Completed 42.1-05-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
