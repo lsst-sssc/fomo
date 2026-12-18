@@ -237,6 +237,13 @@ def select_schedule_block(blocks: Any, *, request_finished: bool = False) -> dic
     return last_pending if last_pending is not None else last_started
 
 
+# FIX-16 / 42.1 D-22: an explicit timeout on each per-request portal read, single attempt, no retry or backoff.
+# Before this a stalled portal read held the cron lock for days (seen 2026-10-10, 2026-10-16 and 2026-12-16). A read
+# that does not answer in time raises ``requests.exceptions.ReadTimeout`` like any other ``make_request`` failure, so
+# every caller's existing failure handling applies. The timeout bounds each socket wait, not the whole tick.
+_API_TIMEOUT_SECONDS = 10
+
+
 class ScheduleBlockRuleMixin:
     """Replace TOM's block choice in ``get_observation_status()`` with :func:`select_schedule_block`.
 
@@ -247,8 +254,9 @@ class ScheduleBlockRuleMixin:
     def get_observation_status(self, observation_id: str) -> dict[str, Any]:
         """Return the request state and the chosen block's start and end.
 
-        Makes the same two portal GETs TOM's own implementation makes; ``make_request``'s
-        exceptions propagate exactly as TOM's do. An empty block list still means "no block"; a block
+        Makes the same two portal GETs TOM's own implementation makes, each with a 10-second timeout
+        (``_API_TIMEOUT_SECONDS``); ``make_request``'s exceptions, a ``requests.exceptions.ReadTimeout``
+        included, propagate exactly as TOM's do. An empty block list still means "no block"; a block
         list that is not a list at all is a failed lookup. The rule is told whether the request is finished
         from the state the first GET returns (:func:`is_request_finished`, review WR-20).
 
@@ -269,6 +277,7 @@ class ScheduleBlockRuleMixin:
             'GET',
             urljoin(portal_url, f'/api/requests/{observation_id}'),
             headers=self._portal_headers(),
+            timeout=_API_TIMEOUT_SECONDS,
         )
         state = response.json()['state']
 
@@ -276,6 +285,7 @@ class ScheduleBlockRuleMixin:
             'GET',
             urljoin(portal_url, f'/api/requests/{observation_id}/observations/'),
             headers=self._portal_headers(),
+            timeout=_API_TIMEOUT_SECONDS,
         )
         blocks = response.json()
         if not isinstance(blocks, list):

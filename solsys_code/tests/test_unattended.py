@@ -1176,6 +1176,43 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         self.assertEqual(allocation_events(self.run).count(), self.alloc_before - 1)
 
 
+class TestPortalTimeoutSteps(UnattendedTestBase):
+    """FIX-16 / 42.1 D-22, D-24: what each unattended step does when a portal read times out. A real
+    ``FomoLCOFacility`` runs through the step; only the portal call is replaced."""
+
+    TIMEOUT_MESSAGE = 'HTTPSConnectionPool(host=observe.lco.global, port=443): Read timed out. (read timeout=10)'
+
+    def setUp(self):
+        super().setUp()
+        soar_patcher = patch('solsys_code.unattended.FomoSOARFacility')
+        mock_soar_cls = soar_patcher.start()
+        self.addCleanup(soar_patcher.stop)
+        mock_soar_cls.return_value.update_all_observation_statuses.return_value = []
+        self.target = NonSiderealTargetFactory.create(name='Didymos')
+
+    def _pending_lco_record(self, observation_id='4400001'):
+        return ObservationRecord.objects.create(
+            target=self.target,
+            facility='LCO',
+            observation_id=observation_id,
+            status='PENDING',
+            parameters={'proposal': 'LCO2026A-003', 'instrument_type': '2M0-SCICAM-MUSCAT'},
+        )
+
+    def test_a_read_timeout_fails_the_status_refresh_step_with_its_class_name_only(self):
+        self._pending_lco_record()
+        with patch(
+            'solsys_code.observation_blocks.make_request',
+            side_effect=requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE),
+        ):
+            result = unattended.step_status_refresh(dry_run=False)
+
+        self.assertTrue(result.failed)
+        self.assertIn('ReadTimeout', result.summary)
+        self.assertNotIn('observe.lco.global', result.summary)
+        self.assertNotIn('read timeout=', result.summary)
+
+
 class TestExceptionLabel(UnattendedTestBase):
     """Quick task 260927-eqs, Task 1: ``_exception_label()``'s scope and hygiene."""
 

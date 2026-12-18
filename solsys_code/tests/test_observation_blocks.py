@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
@@ -7,6 +8,7 @@ from tom_observations.facilities.soar import SOARFacility
 from tom_observations.models import ObservationRecord
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
+from solsys_code import observation_blocks
 from solsys_code.observation_blocks import (
     BlockState,
     FomoLCOFacility,
@@ -666,3 +668,22 @@ class TestFomoFacilityStatus(TestCase):
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0][0], '123')
         self._assert_record_unchanged(record)
+
+
+class TestPortalRequestTimeout(TestCase):
+    """FIX-16 / 42.1 D-22: both portal reads in ``get_observation_status()`` carry the per-request timeout."""
+
+    @patch('solsys_code.observation_blocks.make_request')
+    def test_both_portal_reads_pass_the_per_request_timeout(self, mock_make_request):
+        mock_make_request.side_effect = portal_side_effect({'123': 'PENDING'}, {'123': [_block('PENDING')]})
+
+        FomoLCOFacility().get_observation_status('123')
+
+        self.assertEqual(mock_make_request.call_count, 2)
+        for call in mock_make_request.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], observation_blocks._API_TIMEOUT_SECONDS)
+
+    def test_the_per_request_timeout_is_ten_seconds(self):
+        self.assertEqual(observation_blocks._API_TIMEOUT_SECONDS, 10)
+        self.assertTrue(math.isfinite(observation_blocks._API_TIMEOUT_SECONDS))
+        self.assertGreater(observation_blocks._API_TIMEOUT_SECONDS, 0)
