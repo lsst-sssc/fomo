@@ -85,10 +85,9 @@ _NIGHT_CLAIMING_STATES = frozenset(
 #
 # It is NOT a site or obscode mapping and says nothing about which telescope or Observatory a
 # record used. It must never be imported by attribution, gap analysis or proposal allocation:
-# gap analysis is the only reader of campaign_attribution.LCO_SITE_CODE_TO_OBSCODE, while
-# attribution and proposal allocation read campaign_attribution.LCO_SITE_CLASS_OBSCODES; this
-# map stays private to the tally. A site's timezone is the same for every telescope there,
-# which is why one entry per site is safe here although it is not safe for that obscode table.
+# all three read campaign_attribution.LCO_SITE_CLASS_OBSCODES (Phase 42.1 FIX-18); this map
+# stays private to the tally. A site's timezone is the same for every telescope there, which is
+# why one entry per site is safe here although it is not safe for an obscode table.
 # TestTallyNightSiteTimezones pins the coverage and the scope.
 _NIGHT_SITE_TIMEZONES: dict[str, str] = {
     'coj': 'Australia/Sydney',

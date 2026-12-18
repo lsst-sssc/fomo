@@ -555,9 +555,10 @@ class ProposalCodeFetchabilityTests(TestCase):
         self.assertNotIn('117.2A2N.001', pa.proposal_codes_to_fetch())
         self.assertIn('117.2A2N.001', pa.proposal_codes_not_fetchable())
 
-    def test_portal_site_obscodes_are_exactly_the_fifteen_listed_codes(self):
-        """The portal-fetchable obscodes are exactly these fifteen; a change to either table must change
-        this literal on purpose."""
+    def test_portal_site_obscodes_are_exactly_the_twenty_seven_listed_codes(self):
+        """The portal-fetchable obscodes are exactly these twenty-seven (SOAR's I33 plus the 26 LCO
+        telescopes, the twelve 0.4-metre ones added by Phase 42.1 D-18); a change to either table must
+        change this literal on purpose."""
         self.assertEqual(
             pa._PORTAL_SITE_OBSCODES,
             frozenset(
@@ -568,13 +569,25 @@ class ProposalCodeFetchabilityTests(TestCase):
                     'K91',
                     'K92',
                     'K93',
+                    'L09',
+                    'Q58',
+                    'Q59',
                     'Q63',
                     'Q64',
+                    'T03',
+                    'T04',
                     'V37',
+                    'V38',
                     'V39',
+                    'V45',
+                    'V47',
+                    'W79',
                     'W85',
                     'W86',
                     'W87',
+                    'W89',
+                    'Z17',
+                    'Z21',
                     'Z24',
                     'Z31',
                 }

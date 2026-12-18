@@ -1068,19 +1068,21 @@ class TestRequestTokenTelescopeEvidence(TestCase):
         self.assertEqual(evidence, "orphan aperture class '1m0' matches the run's aperture class '1m0'")
 
     def test_a_pair_not_in_the_table_falls_through_with_no_site_prefix(self):
-        """'XYZ-1m0' is not an LCO site and ('ogg', '0m4') is not a listed pair: both skip the site tier
-        and carry no step-2 clause. They now differ in the class step 4 reads (IN-03): 'OGG-0m4' names a
-        recognised LCO site, so its own class ('0m4') is read and differs from the run's '1m0', whereas
-        'XYZ-1m0' names no LCO site and keeps the instrument fallback ('1m0')."""
+        """'XYZ-1m0' is not an LCO site and ('sor', '4m0') is not a listed pair (SOAR is not an LCO
+        telescope): both skip the site tier and carry no step-2 clause. They differ in the class step 4
+        reads (IN-03): 'SOR-4m0' names a recognised site, so its own class ('4m0') is read and differs
+        from the run's '1m0', whereas 'XYZ-1m0' names no LCO site and keeps the instrument fallback
+        ('1m0'). (Before Phase 42.1 this case used 'OGG-0m4'; that pair is now listed, see the test
+        below.)"""
         run = self._run('Some 1m0 run', site=self.cpt, telescope_class='1m0')
         expected = {
             'XYZ-1m0': (
                 TELESCOPE_MATCH_APERTURE_ONLY,
                 "orphan aperture class '1m0' matches the run's aperture class '1m0'",
             ),
-            'OGG-0m4': (
+            'SOR-4m0': (
                 TELESCOPE_MATCH_NONE,
-                "orphan aperture class '0m4' differs from the run's aperture class '1m0'",
+                "orphan aperture class '4m0' differs from the run's aperture class '1m0'",
             ),
         }
         for token, (expected_score, expected_evidence) in expected.items():
@@ -1090,6 +1092,25 @@ class TestRequestTokenTelescopeEvidence(TestCase):
                 self.assertEqual(evidence, expected_evidence)
                 self.assertNotIn('LCO site code', evidence)
                 self.assertNotIn('not a listed LCO telescope', evidence)
+
+    def test_a_0m4_token_reaches_the_site_tier_now_that_its_pair_is_listed(self):
+        """42.1 D-18: ('ogg', '0m4') is listed (T03, T04), so an 'OGG-0m4' token matches a run at one of
+        its telescopes and is a positive mismatch against a run at a telescope listed under another pair."""
+        t03 = Observatory.objects.create(obscode='T03', name='Haleakala-LCO Clamshell #3', short_name='OGG-0m4')
+        match, match_evidence = telescope_match_score(
+            self._run('OGG 0m4 clamshell', site=t03, telescope_class='0m4'), 'OGG-0m4', '0M4-SCICAM-QHY'
+        )
+        self.assertEqual(match, TELESCOPE_MATCH_SITE)
+        self.assertIn("orphan LCO site code 'ogg' (0m4) resolves to obscodes T03, T04", match_evidence)
+        mismatch, mismatch_evidence = telescope_match_score(
+            self._run('CPT 1m0', site=self.cpt, telescope_class='1m0'), 'OGG-0m4', '0M4-SCICAM-QHY'
+        )
+        self.assertEqual(mismatch, TELESCOPE_MATCH_NONE)
+        self.assertEqual(
+            mismatch_evidence,
+            "orphan LCO site code 'ogg' (0m4) resolves to obscodes T03, T04, "
+            f"none of which is the run's site obscode {self.cpt_obscodes[0]} (listed for 'cpt' 1m0)",
+        )
 
     def test_coj_2m0_token_keeps_its_site_level_outcomes(self):
         """'COJ-2m0' names the FTS 2m0: SITE at its own obscode, NONE at a telescope listed under another pair."""
@@ -1203,10 +1224,38 @@ class TestLcoTelescopeTable(TestCase):
         ('elp', '1m0'),
         ('coj', '2m0'),
         ('ogg', '2m0'),
+        # The six 0.4-metre pairs: the developer confirmed each list on 2026-12-17 (42.1 D-18).
+        ('coj', '0m4'),
+        ('ogg', '0m4'),
+        ('elp', '0m4'),
+        ('lsc', '0m4'),
+        ('cpt', '0m4'),
+        ('tfn', '0m4'),
+    }
+
+    # The 0.4-metre sets exactly as the developer confirmed them on 2026-12-17 (42.1 D-18).
+    CONFIRMED_0M4_SETS = {
+        ('coj', '0m4'): {'Q58', 'Q59'},
+        ('ogg', '0m4'): {'T03', 'T04'},
+        ('elp', '0m4'): {'V38', 'V45', 'V47'},
+        ('lsc', '0m4'): {'W79', 'W89'},
+        ('cpt', '0m4'): {'L09'},
+        ('tfn', '0m4'): {'Z17', 'Z21'},
     }
 
     def test_the_covered_pairs_are_exactly_the_developer_approved_set(self):
         self.assertEqual(set(LCO_SITE_CLASS_OBSCODES), self.APPROVED_PAIRS)
+
+    def test_the_0m4_sets_are_the_developer_confirmed_lists(self):
+        for pair, expected in self.CONFIRMED_0M4_SETS.items():
+            with self.subTest(pair=pair):
+                self.assertEqual(set(LCO_SITE_CLASS_OBSCODES[pair]), expected)
+        self.assertEqual(len(LCO_SITE_CLASS_OBSCODES), 13)
+        self.assertEqual(len(LCO_OBSCODE_SITE_CLASS), 26)
+
+    def test_every_lco_site_telescope_map_pair_is_listed(self):
+        # Every LCO telescope pair has its set; SOAR (('sor', '4m0')) is the one non-LCO key.
+        self.assertEqual(set(LCO_SITE_CLASS_OBSCODES), set(SITE_TELESCOPE_MAP) - {('sor', '4m0')})
 
     def test_every_pair_is_a_site_telescope_map_key(self):
         for pair in LCO_SITE_CLASS_OBSCODES:

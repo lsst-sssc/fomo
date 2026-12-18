@@ -23,11 +23,14 @@ from django.core.cache import cache
 from django.db.models.signals import post_save
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from tom_calendar.models import CalendarEvent
 from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import campaign_gap, campaign_utils
+from solsys_code.calendar_utils import SITE_TELESCOPE_MAP
+from solsys_code.campaign_attribution import LCO_SITE_CLASS_OBSCODES
 from solsys_code.campaign_gap import (
     DEFAULT_WINDOW_DAYS,
     MAX_WINDOW_DAYS,
@@ -37,7 +40,7 @@ from solsys_code.campaign_gap import (
     observable_dates,
     observation_claimed_dates,
 )
-from solsys_code.models import CampaignRun
+from solsys_code.models import CalendarEventMeta, CampaignRun
 from solsys_code.observation_projector import receiver_on_record_save
 from solsys_code.solsys_code_observatory.models import Observatory
 
@@ -769,28 +772,58 @@ class TestObservationSiteResolutionByTelescopeClass(TestCase):
             )
             for obscode, zone in (
                 ('E10', 'Australia/Sydney'),
+                ('Q58', 'Australia/Sydney'),
+                ('Q59', 'Australia/Sydney'),
                 ('Q63', 'Australia/Sydney'),
                 ('Q64', 'Australia/Sydney'),
+                ('W85', 'America/Santiago'),
+                ('W86', 'America/Santiago'),
+                ('W87', 'America/Santiago'),
             )
         }
         cls.campaign = TargetList.objects.create(name='Telescope Class Resolution Campaign')
         cls.target = NonSiderealTargetFactory.create()
         cls.campaign.targets.add(cls.target)
+        # A class-wide run has no site (CampaignRun.telescope_class is permanent: per-site detail
+        # lives on the observations, never on the run), and a site-resolved run names one telescope.
+        cls.class_wide_run = CampaignRun.objects.create(
+            campaign=cls.campaign,
+            telescope_instrument='LCO 1m0 network',
+            site=None,
+            telescope_class='1m0',
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        cls.w85_run = CampaignRun.objects.create(
+            campaign=cls.campaign,
+            telescope_instrument='LSC-1m0 A',
+            site=cls.sites['W85'],
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
 
     def setUp(self):
         cache.clear()
 
-    def _make_record(self, observation_id, night, parameters):
-        """A COMPLETED record with a scheduled block on the UTC evening of ``night``."""
+    def _make_record(self, observation_id, night, parameters, hour=22):
+        """A COMPLETED record with a one-hour block starting at ``hour`` UTC on ``night``."""
+        start = datetime(night.year, night.month, night.day, hour, 0, tzinfo=dt_timezone.utc)
         return _create_observation_record_without_projection(
             target=self.target,
             facility='LCO',
             status='COMPLETED',
             observation_id=observation_id,
-            scheduled_start=datetime(night.year, night.month, night.day, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(night.year, night.month, night.day, 23, 59, tzinfo=dt_timezone.utc),
+            scheduled_start=start,
+            scheduled_end=start + timedelta(hours=1),
             parameters=parameters,
         )
+
+    def _attribute(self, record, run):
+        """Link ``record`` to ``run`` through a CalendarEventMeta, as the attribution queue does."""
+        event = CalendarEvent.objects.create(
+            title=f'Attributed {record.observation_id}',
+            start_time=record.scheduled_start,
+            end_time=record.scheduled_end,
+        )
+        return CalendarEventMeta.objects.create(event=event, run=run, observation_record=record)
 
     def _claimed_at(self, obscode):
         return observation_claimed_dates(self.campaign, self.target, self.sites[obscode])
@@ -821,6 +854,107 @@ class TestObservationSiteResolutionByTelescopeClass(TestCase):
         claimed_e10, site_unknown_e10 = self._claimed_at('E10')
         self.assertEqual(claimed_e10, set())
         self.assertEqual(site_unknown_e10, 0)
+
+    def test_a_coj_point_four_metre_observation_claims_at_q58_and_q59_never_at_e10(self):
+        """D-18: a 0.4-metre observation resolves through the 0m4 pairs the developer confirmed."""
+        night = date(2026, 8, 16)
+        self._make_record('GAPCLASS-COJ-04M', night, {'observed_site': 'coj', 'observed_telescope': '0m4a'})
+        for obscode in ('Q58', 'Q59'):
+            with self.subTest(obscode=obscode):
+                claimed, site_unknown = self._claimed_at(obscode)
+                self.assertEqual(claimed, {night})
+                self.assertEqual(site_unknown, 0)
+        for obscode in ('E10', 'Q63', 'Q64'):
+            with self.subTest(obscode=obscode, expect='nothing'):
+                claimed, site_unknown = self._claimed_at(obscode)
+                self.assertEqual(claimed, set())
+                self.assertEqual(site_unknown, 0)
+
+    def test_a_coj_two_metre_observation_still_claims_at_e10_and_not_at_q63(self):
+        """FIX-18 adjacency: telescopes of one site are kept apart by aperture class."""
+        night = date(2026, 8, 17)
+        self._make_record('GAPCLASS-COJ-2M', night, {'observed_site': 'coj', 'observed_telescope': '2m0a'})
+        claimed_e10, _ = self._claimed_at('E10')
+        self.assertEqual(claimed_e10, {night})
+        for obscode in ('Q58', 'Q63', 'Q64'):
+            with self.subTest(obscode=obscode):
+                claimed, _ = self._claimed_at(obscode)
+                self.assertEqual(claimed, set())
+
+    def test_an_lsc_one_metre_observation_of_a_class_wide_run_claims_at_every_lsc_one_metre_telescope(self):
+        night = date(2026, 8, 18)
+        record = self._make_record('GAPCLASS-LSC-1M', night, {'observed_site': 'lsc', 'observed_telescope': '1m0a'})
+        self._attribute(record, self.class_wide_run)
+        for obscode in ('W85', 'W86', 'W87'):
+            with self.subTest(obscode=obscode):
+                claimed, site_unknown = self._claimed_at(obscode)
+                self.assertEqual(claimed, {night})
+                self.assertEqual(site_unknown, 0)
+        claimed_q63, site_unknown_q63 = self._claimed_at('Q63')
+        self.assertEqual(claimed_q63, set())
+        self.assertEqual(site_unknown_q63, 0)
+
+    def test_a_record_with_no_observed_site_falls_through_to_the_run_site_then_to_site_unknown(self):
+        night = date(2026, 8, 19)
+        at_run_site = self._make_record('GAPCLASS-NOSITE-RUN', night, {})
+        self._attribute(at_run_site, self.w85_run)
+        claimed_w85, site_unknown_w85 = self._claimed_at('W85')
+        self.assertEqual(claimed_w85, {night})
+        self.assertEqual(site_unknown_w85, 0)
+        claimed_w86, site_unknown_w86 = self._claimed_at('W86')
+        self.assertEqual(claimed_w86, set())
+        self.assertEqual(site_unknown_w86, 0)
+        # The same kind of record attributed to a class-wide run has no site to fall back on.
+        class_wide = self._make_record('GAPCLASS-NOSITE-CLASSWIDE', date(2026, 8, 20), {})
+        self._attribute(class_wide, self.class_wide_run)
+        claimed_after, site_unknown_after = self._claimed_at('W86')
+        self.assertEqual(claimed_after, set())
+        self.assertEqual(site_unknown_after, 1)
+        claimed_w85_after, site_unknown_w85_after = self._claimed_at('W85')
+        self.assertEqual(claimed_w85_after, {night})
+        self.assertEqual(site_unknown_w85_after, 1)
+
+    def test_two_records_on_one_night_claim_it_once(self):
+        night = date(2026, 8, 21)
+        self._make_record('GAPCLASS-TWICE-A', night, {'observed_site': 'coj', 'observed_telescope': '1m0a'}, hour=12)
+        self._make_record('GAPCLASS-TWICE-B', night, {'observed_site': 'coj', 'observed_telescope': '1m0b'}, hour=14)
+        claimed, site_unknown = self._claimed_at('Q63')
+        self.assertEqual(claimed, {night})
+        self.assertEqual(len(claimed), 1)
+        self.assertEqual(site_unknown, 0)
+
+    def test_a_non_string_or_unknown_stored_site_falls_through_and_never_raises(self):
+        """T-42.1-12: a bad stored value must not become a 500 on the public gap page."""
+        bad_parameters = (
+            {'observed_site': 5, 'observed_telescope': '1m0a'},
+            {'observed_site': 'coj', 'observed_telescope': None},
+            {'observed_site': ['coj'], 'observed_telescope': {'a': 1}},
+            {'observed_site': 'xyz', 'observed_telescope': '1m0a'},
+            {'observed_site': 'coj', 'observed_telescope': '9z9'},
+            {'observed_site': '', 'observed_telescope': ''},
+        )
+        night = date(2026, 8, 22)
+        for index, parameters in enumerate(bad_parameters):
+            self._make_record(f'GAPCLASS-BAD-{index}', night, parameters)
+        claimed, site_unknown = self._claimed_at('Q63')
+        self.assertEqual(claimed, set())
+        self.assertEqual(site_unknown, len(bad_parameters))
+        # With a run site to fall back on, the same bad value resolves to that site instead.
+        fallback = self._make_record('GAPCLASS-BAD-FALLBACK', date(2026, 8, 23), {'observed_site': 5})
+        self._attribute(fallback, self.w85_run)
+        claimed_w85, _ = self._claimed_at('W85')
+        self.assertEqual(claimed_w85, {date(2026, 8, 23)})
+
+    def test_every_listed_pair_resolves_to_its_whole_set(self):
+        """Assumption-delta invariant: a later one-obscode-per-site shortcut fails here."""
+        resolve = campaign_gap.observation_site_obscodes
+        lco_pairs = set(SITE_TELESCOPE_MAP) - {('sor', '4m0')}
+        self.assertEqual(set(LCO_SITE_CLASS_OBSCODES), lco_pairs)
+        for site, aperture_class in sorted(lco_pairs):
+            with self.subTest(pair=(site, aperture_class)):
+                record = SimpleNamespace(parameters={'observed_site': site, 'observed_telescope': f'{aperture_class}a'})
+                self.assertEqual(resolve(record, None), LCO_SITE_CLASS_OBSCODES[(site, aperture_class)])
+                self.assertGreaterEqual(len(resolve(record, None)), 1)
 
 
 @override_settings(CACHES=TEST_CACHES)

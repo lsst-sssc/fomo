@@ -91,8 +91,10 @@ OBSERVED_TELESCOPE_OBSCODES: dict[str, str] = {'FTN': 'F65', 'FTS': 'E10', 'SOAR
 #
 # An obscode not listed costs precision, not correctness: a run at an unlisted obscode falls back to
 # the aperture comparison (telescope_match_score step 2), never to a mismatch. A pair enters only with
-# the developer's complete list for it. No 0m4 pair is listed: a 0m4 pair is added when a watched
-# proposal holds 0m4 time or the first '*-0m4' token appears, with the developer confirming its list.
+# the developer's complete list for it. The six 0m4 pairs were added in Phase 42.1 (FIX-18, D-18) with
+# the developer's confirmation of each list on 2026-12-17; the evidence is LCO's published site table
+# (lco.global/observatory/sites/mpccodes) and the MPC list, which agree on all twelve codes. The match is
+# on the pair, not the dome (D-19): no enclosure is recorded here.
 LCO_SITE_CLASS_OBSCODES: dict[tuple[str, str], frozenset[str]] = {
     ('coj', '1m0'): frozenset({'Q63', 'Q64'}),  # Siding Spring-LCO A, B
     ('lsc', '1m0'): frozenset({'W85', 'W86', 'W87'}),  # Cerro Tololo-LCO A, B, C
@@ -101,6 +103,12 @@ LCO_SITE_CLASS_OBSCODES: dict[tuple[str, str], frozenset[str]] = {
     ('elp', '1m0'): frozenset({'V37', 'V39'}),  # McDonald Observatory-LCO ELP, ELP B
     ('coj', '2m0'): frozenset({'E10'}),  # Siding Spring-Faulkes Telescope South (FTS)
     ('ogg', '2m0'): frozenset({'F65'}),  # Haleakala-Faulkes Telescope North (FTN)
+    ('coj', '0m4'): frozenset({'Q58', 'Q59'}),  # Siding Spring-LCO Clamshell #1, #2
+    ('ogg', '0m4'): frozenset({'T03', 'T04'}),  # Haleakala-LCO Clamshell #3, OGG B #2
+    ('elp', '0m4'): frozenset({'V38', 'V45', 'V47'}),  # McDonald Observatory-LCO ELP Aqawan A #1, Aqawan B #1, #2
+    ('lsc', '0m4'): frozenset({'W79', 'W89'}),  # Cerro Tololo-LCO Aqawan B #1, Aqawan A #1
+    ('cpt', '0m4'): frozenset({'L09'}),  # Sutherland-LCO Aqawan A #1
+    ('tfn', '0m4'): frozenset({'Z17', 'Z21'}),  # Tenerife-LCO Aqawan A #2, #1
 }
 
 # Derived from LCO_SITE_CLASS_OBSCODES when the module loads, never hand-listed: obscode -> the (site,
