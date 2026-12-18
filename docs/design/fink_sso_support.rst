@@ -664,13 +664,17 @@ What the stream does with each alert:
   length and observing geometry kept alongside.  A detection with no positive
   flux is not stored.
 * **Earth MOID.**  Stored on the target as the ``earth_moid`` extra, from the
-  alert or failing that from JPL.
+  alert or failing that from JPL.  JPL is asked before the database
+  transaction opens, so a slow answer does not hold the write lock.
 * **Offsets.**  An alert's offset is stored only after the alert has been
   handled, so a restart repeats the alerts in hand instead of losing them.  The
   first run of a new consumer group starts from the oldest alert retained.
 * **Failures.**  An alert that cannot be decoded or stored is logged and
-  skipped.  If the database is unavailable the stream stops without storing
-  the offset, so nothing is skipped.
+  skipped.  If the database refuses an alert, because it is locked or its
+  connection has dropped, the stream tries the alert again: five attempts in
+  all, ten seconds apart.  Only if every attempt fails does it stop, without
+  storing the offset, so that nothing is skipped.  Nothing restarts a stopped
+  stream; that is for whatever runs ``readstreams`` to do.
 * **Upstream failures.**  The topic carries only alerts that Rubin associated
   with a known object.  When that association fails, as it did on the night of
   2026-12-17, Rubin still issues alerts but none is associated, and the stream

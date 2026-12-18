@@ -36,6 +36,7 @@ class ScoutTargetListView(TargetListView):
     def get_queryset(self, *args, **kwargs):
         """Annotate ``origin`` so the table column renders and sorts without per-row queries."""
         qs = super().get_queryset(*args, **kwargs)
+        # The label is TargetIngestion.origin, built in SQL; change the two together
         creating_ingestion = TargetIngestion.objects.filter(target=OuterRef('pk'), created_target=True).annotate(
             label=Case(
                 When(survey='', then=F('source')),

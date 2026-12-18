@@ -13,7 +13,7 @@ from unittest import mock
 import fastavro
 from django.contrib import admin
 from django.core.exceptions import ImproperlyConfigured
-from django.db import OperationalError
+from django.db import OperationalError, connection
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from tom_dataproducts.models import PhotometryReducedDatum
@@ -246,6 +246,13 @@ class EarthMoidTest(IngestTestCase):
         self.assertEqual(TargetExtra.objects.get(target=target, key='earth_moid').float_value, 0.004)
         self.assertEqual(list(target.targetlist_set.values_list('name', flat=True)), [NEO_LIST])
 
+    def test_jpl_is_asked_before_the_transaction_opens(self):
+        """JPL can take many seconds to answer, which must not be spent holding the database's write lock."""
+        depths = []
+        self.lookup.side_effect = lambda alert: depths.append(len(connection.savepoint_ids))
+        self.assertIsNotNone(self.ingest(make_alert(a=45.0, q=38.0, earth_moid=None)))
+        self.assertEqual(depths, [len(connection.savepoint_ids)])
+
     def test_neo_with_no_moid_to_be_had_does_not_match(self):
         self.assertIsNone(self.ingest(make_alert(**{**NEO_ORBIT, 'earth_moid': None})))
 
@@ -309,6 +316,17 @@ class AlertFilterTargetListTest(TestCase):
         self.alert_filter.save()
         target_list.refresh_from_db()
         self.assertEqual(target_list.name, 'Rubin/Fink: TNOs')
+
+    def test_list_deleted_behind_a_filter_held_in_memory_is_made_again(self):
+        """The stream holds its filters for a minute, and must not go on adding to a list deleted meanwhile."""
+        deleted = self.alert_filter.get_target_list()
+        TargetList.objects.filter(pk=deleted.pk).delete()
+        target = Target.objects.create(name='2014 WL509', type=Target.NON_SIDEREAL)
+        self.alert_filter.get_target_list().targets.add(target)
+        (remade,) = TargetList.objects.all()
+        self.assertNotEqual(remade.pk, deleted.pk)
+        self.assertEqual(list(remade.targets.all()), [target])
+        self.assertEqual(AlertFilter.objects.get(pk=self.alert_filter.pk).target_list, remade)
 
     def test_deleted_list_is_made_again(self):
         self.alert_filter.get_target_list().delete()
@@ -438,19 +456,43 @@ class AlertStreamListenTest(IngestTestCase):
         decode.return_value = BASELINE
         with mock.patch.object(fink_alertstream, 'QuietStreamCheck') as check_class:
             make_stream(MAX_ALERTS=1).listen()
+        check_class.assert_called_once_with('topic')
         check = check_class.return_value
-        check.stream_is_idle.assert_called_once_with('topic')
+        check.stream_is_idle.assert_called_once_with()
         check.alert_read.assert_called_once_with()
 
-    def test_database_failure_stops_the_stream_without_storing_the_offset(self, consumer_class, decode):
+    @mock.patch('solsys_code.fink_alertstream.close_old_connections')
+    @mock.patch('solsys_code.fink_alertstream.time.sleep')
+    def test_alert_is_tried_again_when_the_database_is_locked(self, sleep, reconnect, consumer_class, decode):
+        """A lock that clears costs a wait and nothing else: the alert is stored and the stream goes on."""
+        consumer = consumer_class.return_value
+        consumer.poll.side_effect = [FakeMessage(0)]
+        decode.return_value = make_alert(**NEO_ORBIT)
+        with mock.patch('solsys_code.fink_alertstream.ingest_alert', wraps=ingest_alert) as ingest:
+            ingest.side_effect = [OperationalError('database is locked'), mock.DEFAULT]
+            with mock.patch.object(fink_alertstream.logger, 'warning') as log_warning:
+                make_stream(MAX_ALERTS=1).listen()
+        self.assertEqual(Target.objects.count(), 1)
+        self.assertEqual(consumer.store_offsets.call_count, 1)
+        sleep.assert_called_once_with(fink_alertstream.DATABASE_RETRY_SECONDS)
+        reconnect.assert_called_once()
+        log_warning.assert_called_once()
+
+    @mock.patch('solsys_code.fink_alertstream.close_old_connections')
+    @mock.patch('solsys_code.fink_alertstream.time.sleep')
+    def test_lasting_database_failure_stops_the_stream_without_storing_the_offset(
+        self, sleep, reconnect, consumer_class, decode
+    ):
         consumer = consumer_class.return_value
         consumer.poll.side_effect = [FakeMessage(0)]
         decode.return_value = make_alert(**NEO_ORBIT)
         with mock.patch(
             'solsys_code.fink_alertstream.ingest_alert', side_effect=OperationalError('database is locked')
-        ):
+        ) as ingest:
             with self.assertRaises(OperationalError):
                 make_stream().listen()
+        self.assertEqual(ingest.call_count, fink_alertstream.DATABASE_ATTEMPTS)
+        self.assertEqual(sleep.call_count, fink_alertstream.DATABASE_ATTEMPTS - 1)
         consumer.store_offsets.assert_not_called()
         consumer.close.assert_called_once()
 

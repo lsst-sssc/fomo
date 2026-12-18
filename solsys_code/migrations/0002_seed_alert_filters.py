@@ -4,11 +4,6 @@ from django.db import migrations
 # the same name is left alone.
 SEED_FILTERS = [
     {
-        'name': 'Existing FOMO targets',
-        'description': 'Rubin detections of objects that are already targets in FOMO.',
-        'known_targets_only': True,
-    },
-    {
         'name': 'NEOs 50-200 m with small Earth MOID',
         'description': 'Near-Earth objects (q < 1.3 au) 50 to 200 m across, which is H from 21.25 to 24.26 at an '
         'assumed albedo of 0.14, with an Earth MOID below 0.005 au.',

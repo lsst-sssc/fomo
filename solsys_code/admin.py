@@ -42,10 +42,7 @@ class SolsysTargetAdmin(TargetAdmin):
 
 
 class AlertFilterAdmin(admin.ModelAdmin):
-    """Staff define and adjust the alert filters here; nothing else in FOMO writes them.
-
-    A filter takes effect without a code change, which is the point of keeping it in the database.
-    """
+    """The alert filters, which staff define and adjust here."""
 
     list_display = ('name', 'enabled', 'object_type', 'watch_list', 'constraints', 'modified')
     list_filter = ('enabled', 'object_type')
@@ -69,7 +66,7 @@ class AlertFilterAdmin(admin.ModelAdmin):
 
 
 class TargetIngestionAdmin(admin.ModelAdmin):
-    """Where each target came from. The rows are written by the code that ingests targets, not by hand."""
+    """Where each target came from."""
 
     list_display = ('target', 'source', 'survey', 'alert_filter', 'created_target', 'ingested_at')
     list_filter = ('source', 'survey', 'created_target', 'alert_filter')

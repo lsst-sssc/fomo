@@ -69,15 +69,16 @@ _COMET_DESIGNATION = re.compile(r'^(?:[CPDX]/|\d+[PD](?:-[A-Z]+)?(?:/|$))')
 
 
 def normalise_designation(name):
-    """Return ``name`` with outer whitespace removed and inner runs of whitespace collapsed.
-
-    Case is kept: the designations compared here are in the MPC's own case.
-    """
+    """Return ``name`` with its whitespace trimmed and collapsed. Case is kept, being the MPC's own."""
     return ' '.join(name.split())
 
 
 def _orbit(alert):
     return alert.get('mpc_orbits') or {}
+
+
+def _ss_source(alert):
+    return alert.get('ssSource') or {}
 
 
 def _mpc_orb(alert):
@@ -96,7 +97,7 @@ def alert_designations(alert):
     """
     designation_data = _mpc_orb(alert).get('designation_data') or {}
     names = [
-        (alert.get('ssSource') or {}).get('designation'),
+        _ss_source(alert).get('designation'),
         _orbit(alert).get('designation'),
         _orbit(alert).get('unpacked_primary_provisional_designation'),
         designation_data.get('permid'),
@@ -115,7 +116,7 @@ def primary_designation(alert):
     return (
         (_mpc_orb(alert).get('designation_data') or {}).get('permid')
         or _orbit(alert).get('designation')
-        or (alert.get('ssSource') or {}).get('designation')
+        or _ss_source(alert).get('designation')
     )
 
 
@@ -158,6 +159,12 @@ def lookup_earth_moid(alert):
     except (requests.RequestException, ValueError):
         logger.warning('Could not get the Earth MOID of %s from JPL', designation, exc_info=True)
         return None
+
+
+def earth_moid(alert, moid_lookup):
+    """Return the Earth MOID in au of the alert's object: the alert's own, or failing that ``moid_lookup``'s."""
+    moid = _orbit(alert).get('earth_moid')
+    return moid_lookup(alert) if moid is None else moid
 
 
 @functools.cache
@@ -214,8 +221,7 @@ def filter_matches(alert_filter, alert, moid_lookup=None):
     Parameters
     ----------
     alert_filter : solsys_code.models.AlertFilter
-        Or any object with its ``object_type``, ``watch_list_id``, ``watched_names`` and ``constraints``
-        attributes.
+        The filter to try.
     alert : dict
         A decoded alert from Fink's ``fink_is_solar_system_lsst`` topic.
     moid_lookup : callable, optional
@@ -227,7 +233,7 @@ def filter_matches(alert_filter, alert, moid_lookup=None):
     ValueError
         If the filter's constraints cannot be read; see `parse_constraints`.
     """
-    if not (alert.get('ssSource') or alert.get('mpc_orbits')):
+    if not (_ss_source(alert) or _orbit(alert)):
         return False
     if alert_filter.watch_list_id is not None and alert_designations(alert).isdisjoint(alert_filter.watched_names):
         return False
@@ -243,10 +249,5 @@ def filter_matches(alert_filter, alert, moid_lookup=None):
             return False
     if not awaiting_moid:
         return True
-    earth_moid = moid_lookup(alert)
-    return all(_constraint_holds(earth_moid, op, numbers) for op, numbers in awaiting_moid)
-
-
-def evaluate_filters(alert, alert_filters, moid_lookup=None):
-    """Return a ``dict`` of ``{filter name: bool}`` for each of ``alert_filters``; see `filter_matches`."""
-    return {alert_filter.name: filter_matches(alert_filter, alert, moid_lookup) for alert_filter in alert_filters}
+    moid = moid_lookup(alert)
+    return all(_constraint_holds(moid, op, numbers) for op, numbers in awaiting_moid)

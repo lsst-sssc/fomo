@@ -26,7 +26,6 @@ from solsys_code.fink_sso_filters import (
     ASTEROID,
     COMET,
     alert_designations,
-    evaluate_filters,
     filter_matches,
     is_comet,
     lookup_earth_moid,
@@ -280,10 +279,6 @@ class FilterMatchesTest(SimpleTestCase):
             with self.subTest(alert_filter=alert_filter):
                 self.assertIs(filter_matches(alert_filter, alert), False)
 
-    def test_evaluate_filters_is_keyed_by_name(self):
-        alert_filters = [make_filter(constraints='a<5', name='inner'), make_filter(constraints='a>30.1', name='outer')]
-        self.assertEqual(evaluate_filters(BASELINE, alert_filters), {'inner': True, 'outer': False})
-
 
 def jpl_response(status_code=200, moid='0.342'):
     """A stand-in for the JPL Small-Body Database's reply about one object."""
@@ -386,8 +381,8 @@ class AlertFilterModelTest(TestCase):
             ('long-period comet', long_period_comet, ['Known comets']),
         ]:
             with self.subTest(label):
-                results = evaluate_filters(alert, AlertFilter.objects.filter(enabled=True))
-                self.assertEqual([name for name, matched in results.items() if matched], expected)
+                matched = [f.name for f in AlertFilter.objects.filter(enabled=True) if filter_matches(f, alert)]
+                self.assertEqual(matched, expected)
 
     def test_clean_rejects_bad_constraints(self):
         alert_filter = AlertFilter(name='bad', constraints='rot_per<4')

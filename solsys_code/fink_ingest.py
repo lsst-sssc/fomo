@@ -9,10 +9,10 @@ Nothing is stored for an object merely because FOMO holds it. It has to match a 
 no other distinction means being in a list that a filter watches.
 """
 
-import collections
 import datetime
 import logging
 import math
+from typing import NamedTuple
 
 from astropy.time import Time
 from django.db import transaction
@@ -22,6 +22,7 @@ from tom_targets.models import Target, TargetExtra, TargetName
 
 from solsys_code.fink_sso_filters import (
     alert_designations,
+    earth_moid,
     filter_matches,
     is_comet,
     lookup_earth_moid,
@@ -38,21 +39,19 @@ MOID_EXTRA = 'earth_moid'
 AB_MAG_OF_1_NJY = 31.4
 
 
-Ingested = collections.namedtuple('Ingested', ['target', 'created', 'filter_names'])
-Ingested.__doc__ = (
-    'What `ingest_alert` did with a matching alert: its target, whether it made it, and the filters matched.'
-)
+class Ingested(NamedTuple):
+    """What `ingest_alert` did with a matching alert: its target, whether it made it, and the filters matched."""
+
+    target: Target
+    created: bool
+    filter_names: tuple
 
 
 def load_filters():
     """Return the enabled alert filters, leaving out and reporting any that cannot be used.
 
-    A filter cannot be used if its constraints cannot be read, or if it sets no condition at all, which would
-    make a target of every object in the stream. The admin refuses both when a filter is saved, so such a row
-    can only have been written some other way. Leaving it out here keeps it from stopping or flooding the stream.
-
-    Each filter reads the names in its watch list once, on first use, so calling this again is how a change to
-    a watch list is picked up.
+    The admin refuses a filter whose constraints cannot be read or that sets no condition. One written some other
+    way is left out here, because the first would fail on every alert and the second would match every alert.
     """
     usable = []
     for alert_filter in AlertFilter.objects.filter(enabled=True):
@@ -100,11 +99,8 @@ def create_target(alert):
     return target
 
 
-def store_moid(target, alert):
-    """Record the object's Earth MOID on the target, from the alert or failing that from JPL."""
-    moid = (alert.get('mpc_orbits') or {}).get('earth_moid')
-    if moid is None:
-        moid = lookup_earth_moid(alert)
+def store_moid(target, moid):
+    """Record the object's Earth MOID in au on the target, if it has one."""
     if moid is None:
         return
     extra, created = TargetExtra.objects.get_or_create(target=target, key=MOID_EXTRA, defaults={'value': moid})
@@ -119,17 +115,17 @@ def _finite(values):
 
 
 def store_photometry(target, alert):
-    """Store the alert's detection as a photometry point, once, and return it.
+    """Store the alert's detection as a photometry point, once.
 
-    Returns None without storing anything for a detection with no positive flux, which has no magnitude.
+    Nothing is stored for a detection with no positive flux, which has no magnitude.
     """
     source = alert.get('diaSource') or {}
     flux, flux_err, mjd_tai = source.get('psfFlux'), source.get('psfFluxErr'), source.get('midpointMjdTai')
     if flux is None or mjd_tai is None or not math.isfinite(flux) or flux <= 0:
-        return None
+        return
     solar_system = alert.get('ssSource') or {}
     error = 2.5 / math.log(10) * flux_err / flux if flux_err is not None and math.isfinite(flux_err) else None
-    datum, _ = PhotometryReducedDatum.objects.get_or_create(
+    PhotometryReducedDatum.objects.get_or_create(
         target=target,
         source_name=SOURCE_NAME,
         source_location=str(alert['diaSourceId']),
@@ -158,7 +154,6 @@ def store_photometry(target, alert):
             ),
         },
     )
-    return datum
 
 
 def ingest_alert(alert, alert_filters):
@@ -180,6 +175,9 @@ def ingest_alert(alert, alert_filters):
     matched = [f for f in alert_filters if filter_matches(f, alert, lookup_earth_moid)]
     if not matched:
         return None
+    # Asked before the transaction opens: JPL can take many seconds, and the database's write lock must not be
+    # held while it does. A filter that needed the MOID has already asked, so this is then answered from the cache.
+    moid = earth_moid(alert, lookup_earth_moid)
     with transaction.atomic():
         target = find_target(alert)
         created = target is None
@@ -196,6 +194,6 @@ def ingest_alert(alert, alert_filters):
         )
         for alert_filter in matched:
             alert_filter.get_target_list().targets.add(target)
-        store_moid(target, alert)
+        store_moid(target, moid)
         store_photometry(target, alert)
     return Ingested(target, created, tuple(alert_filter.name for alert_filter in matched))

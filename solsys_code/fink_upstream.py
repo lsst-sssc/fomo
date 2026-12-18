@@ -83,10 +83,12 @@ class QuietStreamCheck:
     """Asks Fink, while the stream is quiet, whether the quiet is an upstream failure, and warns once for each night.
 
     The stream calls `alert_read` for each alert and `stream_is_idle` whenever it finds nothing to read. Fink is
-    asked only once nothing has been read for `QUIET_SECONDS`, and then at most every `CHECK_SECONDS`.
+    asked only once nothing has been read for `QUIET_SECONDS`, and then at most every `CHECK_SECONDS`. ``topic``
+    labels what is logged.
     """
 
-    def __init__(self):
+    def __init__(self, topic):
+        self._topic = topic
         self._last_alert = time.monotonic()
         self._last_check = None
         self._reported = set()
@@ -95,8 +97,8 @@ class QuietStreamCheck:
         """Note that an alert has just arrived, which ends any quiet."""
         self._last_alert = time.monotonic()
 
-    def stream_is_idle(self, topic):
-        """Check with Fink if the stream has been quiet for long enough and it is time to; ``topic`` labels the log."""
+    def stream_is_idle(self):
+        """Check with Fink if the stream has been quiet for long enough and it is time to."""
         now = time.monotonic()
         if now - self._last_alert < QUIET_SECONDS:
             return
@@ -107,7 +109,7 @@ class QuietStreamCheck:
             nights = nights_without_sso()
         except (requests.RequestException, ValueError, KeyError, TypeError) as error:
             # The check is a convenience, and must never be what stops the stream
-            logger.info("%s: could not get Fink's nightly statistics: %s", topic, error)
+            logger.info("%s: could not get Fink's nightly statistics: %s", self._topic, error)
             return
         for night, alerts in nights:
             if night in self._reported:
@@ -117,7 +119,7 @@ class QuietStreamCheck:
                 '%s: Fink received %s alerts for the night of %s-%s-%s and none of them was for a known solar '
                 "system object. Rubin's association with known objects probably failed that night, so its "
                 'detections of them will not come through this stream.',
-                topic,
+                self._topic,
                 alerts,
                 night[:4],
                 night[4:6],

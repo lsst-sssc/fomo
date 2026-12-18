@@ -14,7 +14,7 @@ import time
 import confluent_kafka
 import fastavro
 from django.core.exceptions import ImproperlyConfigured
-from django.db import InterfaceError, OperationalError
+from django.db import InterfaceError, OperationalError, close_old_connections
 from tom_alertstreams.alertstreams.alertstream import AlertStream
 
 from solsys_code.fink_ingest import ingest_alert, load_filters
@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 10
 # How often to reload the filters and their watch lists, so that a change to either takes effect without a restart
 REFRESH_SECONDS = 60
+# A locked SQLite database clears within seconds and a dropped connection can be reopened, so an alert the
+# database refuses is tried again, this many times in all and this far apart, before the stream gives up
+DATABASE_ATTEMPTS = 5
+DATABASE_RETRY_SECONDS = 10
 
 
 @functools.lru_cache(maxsize=8)
@@ -126,11 +130,37 @@ class FinkRubinSSOAlertStream(AlertStream):
             )
         return config
 
+    def _ingest(self, alert, alert_filters):
+        """Ingest one alert, trying again while the database is locked or its connection has dropped.
+
+        Raises
+        ------
+        django.db.OperationalError or django.db.InterfaceError
+            Once `DATABASE_ATTEMPTS` have failed.
+        """
+        for attempt in range(1, DATABASE_ATTEMPTS + 1):
+            try:
+                return ingest_alert(alert, alert_filters)
+            except (InterfaceError, OperationalError) as error:
+                if attempt == DATABASE_ATTEMPTS:
+                    raise
+                logger.warning(
+                    '%s: the database refused an alert (%s); trying again in %s s, attempt %s of %s',
+                    self.topic,
+                    error,
+                    DATABASE_RETRY_SECONDS,
+                    attempt + 1,
+                    DATABASE_ATTEMPTS,
+                )
+                close_old_connections()
+                time.sleep(DATABASE_RETRY_SECONDS)
+
     def listen(self):
         """Read alerts until MAX_ALERTS have been handled, or for ever if it is not set.
 
         What has been read and stored, in total and for each filter, is logged every `REFRESH_SECONDS` and
-        again in full when the stream stops, however it stops. While nothing is arriving, Fink's nightly
+        again in full when the stream stops, however it stops. An alert the database refuses is tried again
+        before the stream gives up; see `_ingest`. While nothing is arriving, Fink's nightly
         statistics are checked for a night when Rubin's association with known objects failed.
         """
         if not self.group_id:
@@ -143,7 +173,7 @@ class FinkRubinSSOAlertStream(AlertStream):
         tally = Tally()
         alert_filters = []
         refreshed = None
-        upstream = QuietStreamCheck()
+        upstream = QuietStreamCheck(self.topic)
         try:
             while limit is None or tally.read < limit:
                 if refreshed is None or time.monotonic() - refreshed > REFRESH_SECONDS:
@@ -152,7 +182,7 @@ class FinkRubinSSOAlertStream(AlertStream):
                     logger.info('%s: %s', self.topic, tally.one_line(alert_filters))
                 message = consumer.poll(POLL_SECONDS)
                 if message is None:
-                    upstream.stream_is_idle(self.topic)
+                    upstream.stream_is_idle()
                     continue
                 if message.error():
                     logger.error('%s: %s', self.topic, message.error())
@@ -160,10 +190,11 @@ class FinkRubinSSOAlertStream(AlertStream):
                 upstream.alert_read()
                 try:
                     alert = decode_alert(message.key(), message.value())
-                    ingested = ingest_alert(alert, alert_filters)
+                    ingested = self._ingest(alert, alert_filters)
                 except (InterfaceError, OperationalError):
-                    # The database is unavailable, which no later alert will fare better against. Stop without
-                    # storing the offset, so that this alert is read again on the next run.
+                    # The database has stayed unavailable through every attempt, and no later alert will fare
+                    # better against it. Stop without storing the offset, so that this alert is read again on
+                    # the next run.
                     raise
                 except Exception:
                     # Anything else is taken to be this one alert's fault, and must not hold up the rest

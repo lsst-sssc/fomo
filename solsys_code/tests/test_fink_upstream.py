@@ -75,11 +75,11 @@ class QuietStreamCheckTest(SimpleTestCase):
         self.nights = mock.patch.object(fink_upstream, 'nights_without_sso', return_value=[FAILED_NIGHT]).start()
         self.logger = mock.patch.object(fink_upstream, 'logger').start()
         self.addCleanup(mock.patch.stopall)
-        self.check = QuietStreamCheck()
+        self.check = QuietStreamCheck('topic')
 
     def idle_at(self, seconds):
         self.clock.return_value = seconds
-        self.check.stream_is_idle('topic')
+        self.check.stream_is_idle()
 
     def warnings(self):
         return [call.args[0] % call.args[1:] for call in self.logger.warning.call_args_list]
@@ -124,10 +124,10 @@ class QuietStreamCheckTest(SimpleTestCase):
             with self.subTest(error=error):
                 self.nights.reset_mock()
                 self.nights.side_effect = error
-                check = QuietStreamCheck()
+                check = QuietStreamCheck('topic')
                 self.clock.return_value += fink_upstream.QUIET_SECONDS
-                check.stream_is_idle('topic')
-                check.stream_is_idle('topic')
+                check.stream_is_idle()
+                check.stream_is_idle()
                 self.assertEqual(self.nights.call_count, 1)
                 self.logger.warning.assert_not_called()
         self.assertEqual(self.logger.info.call_count, 3)

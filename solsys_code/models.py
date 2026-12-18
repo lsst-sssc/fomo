@@ -17,10 +17,8 @@ class AlertFilter(models.Model):
     the evaluation. The conditions are deliberately limited to a fixed list of fields joined by AND, so that a
     filter is data and never code.
 
-    That FOMO holds an object is not by itself a reason to go on collecting its detections: FOMO follows up
-    objects of current interest and is not a copy of the MPC. An object FOMO holds is therefore matched only
-    while it passes a filter's other conditions or is in a list a filter watches, and taking it out of that
-    list ends the collection.
+    There is deliberately no condition for "FOMO already holds it": FOMO follows up objects of current interest
+    and is not a copy of the MPC.
     """
 
     class ObjectType(models.TextChoices):  # noqa: D106
@@ -72,11 +70,7 @@ class AlertFilter(models.Model):
 
     @cached_property
     def watched_names(self):
-        """The names and aliases of the targets in the watch list, as `filter_matches` wants them.
-
-        Read from the database once for each instance. The stream loads the filters afresh every minute, which
-        is how a change to a watch list reaches it.
-        """
+        """The names and aliases of the targets in the watch list, read from the database once for each instance."""
         if self.watch_list_id is None:
             return frozenset()
         targets = self.watch_list.targets.all()
@@ -102,12 +96,15 @@ class AlertFilter(models.Model):
         """Return the target list holding this filter's matches, creating it on first use.
 
         The filter holds a link to its list because TOM does not require list names to be unique, so a list
-        cannot be found reliably by name.
+        cannot be found reliably by name. The list is read afresh each time: a filter held in memory, as the
+        stream holds them, would otherwise go on adding to a list that has since been deleted.
         """
-        if self.target_list is None:
-            self.target_list = TargetList.objects.create(name=self.target_list_name)
+        target_list = TargetList.objects.filter(pk=self.target_list_id).first()
+        if target_list is None:
+            target_list = TargetList.objects.create(name=self.target_list_name)
+            self.target_list = target_list
             self.save(update_fields=['target_list'])
-        return self.target_list
+        return target_list
 
     def save(self, *args, **kwargs):
         """Save the filter and carry a change of its name over to its target list."""
@@ -175,5 +172,8 @@ class TargetIngestion(models.Model):
 
     @property
     def origin(self):
-        """The survey and source as one label, e.g. ``Rubin/Fink``, or the source alone where there is no survey."""
+        """The survey and source as one label, e.g. ``Rubin/Fink``, or the source alone where there is no survey.
+
+        ``ScoutTargetListView.get_queryset`` builds the same label in SQL; change the two together.
+        """
         return f'{self.survey}/{self.source}' if self.survey else self.source
