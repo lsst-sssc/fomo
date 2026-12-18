@@ -2242,9 +2242,9 @@ rather than a blank page or a stale figure -- a portal outage is never
 visible to a public visitor as missing content, only as an honest "not yet
 known".
 
-Every request a tick sends to the LCO portal has a timeout (Phase 42.1):
-10 seconds for each per-request read and 30 seconds for each page of a
-request-group listing. A request that gets no answer in that time raises
+Every request a tick sends to the LCO portal has a timeout on each wait for
+the portal (Phase 42.1): 10 seconds for a per-request read and 30 seconds for a
+page of a request-group listing. A wait that gets no answer in that time raises
 ``ReadTimeout``, so one stalled read no longer holds the cron lock for days.
 What a timeout does depends on where it happens. A timed-out **status_refresh**
 read fails that step, and the existing failure email names it. A timed-out
@@ -2256,8 +2256,11 @@ time the record already holds, is retried on the next tick and does not fail
 the step. The **project_sweep** and **proposal_allocation** steps already had
 10-second timeouts. The log, the summaries and the email name the exception by
 its class only, never its message, a host or a URL. The timeout bounds each
-request, not the tick: a portal that answers every request slowly can still
-hold a tick past its slot, and such a tick does not end by itself. The
+wait, not the request or the tick: a portal that answers every request slowly,
+or sends a page a few bytes at a time, can still hold a tick past its slot. And
+when the portal stops answering altogether, the **status_refresh** step still
+tries every unfinished record, about 10 seconds each, so a large backlog can
+hold a tick past its slot too. Such a tick does not end by itself. The
 "Repeated 'lock held' lines in the unattended log" entry below says how to
 end one.
 
@@ -3583,20 +3586,23 @@ grace; see "The two failure signals" in :ref:`unattended-operation`
 above) is the structural backstop for exactly this case -- a permanently
 contended lock eventually alerts there too.
 
-Since Phase 42.1 every portal request a tick makes gives up after 10 seconds
-(30 seconds for a page of a request-group listing), so one stalled read now
-fails its step instead of holding the lock. That timeout bounds each request,
-not the tick: a portal that answers every request slowly can still keep a tick
-running past the next one, and such a tick does not end by itself. To end it,
-run ``pgrep -af run_unattended``. It lists two processes: the ``flock``
-wrapper from the crontab line and the Python process it started. End the
-Python process with ``kill <pid>``, and use ``kill -9 <pid>`` only if it is
-still there a minute later. Killing only the ``flock`` wrapper leaves the
-Python process running and the lock held. Once the Python process has exited,
-the kernel releases both the cron lock and the runner's own lock, and the next
-cron tick (at most 15 minutes later) runs normally. A tick ended this way
-writes no END banner and sends no completion ping, so the heartbeat stays late
-until the next good tick; that is expected.
+Since Phase 42.1 every portal request a tick makes has a timeout on each wait
+for the portal (10 seconds; 30 seconds for a page of a request-group listing). A
+timed-out status refresh or listing fails its step; a timed-out block lookup is
+counted and retried (see "How do I run everything unattended?" above). The
+timeout bounds each wait, not the request or the tick: when the portal stops
+answering, the status refresh still tries every unfinished record, about 10
+seconds each, so a large backlog can hold a tick past its slot, and such a tick
+does not end by itself. To end one, run ``pgrep -af run_unattended``. It lists
+three processes: the ``/bin/sh -c`` line cron started, the ``flock`` wrapper it
+runs, and the Python process (``... manage.py run_unattended``). End only the
+Python process, with ``kill <pid>``, and use ``kill -9 <pid>`` only if it is
+still there a minute later. Killing the shell or the ``flock`` wrapper leaves
+the Python process running and the lock held. Once the Python process has
+exited, the kernel releases both the cron lock and the runner's own lock, and
+the next cron tick (at most 15 minutes later) runs normally. A tick ended this
+way writes no END banner and sends no completion ping, so the heartbeat stays
+late until the next good tick; that is expected.
 
 A status_refresh failure names an HTTP status code
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
