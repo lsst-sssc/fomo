@@ -4,15 +4,18 @@ Three times in live use (2026-10-10, 2026-10-16 and 2026-12-16) one stalled port
 runner's cron lock for days, because ``make_request`` was called with no timeout and ``requests`` then waits
 forever. Each call now names a timeout constant. This module reads the source of every non-test, non-migration
 ``solsys_code`` file with ``ast`` and fails for any ``make_request`` call with no ``timeout`` keyword, so a future
-call cannot reintroduce the stall. There is no exemption list (42.1 D-20).
+call cannot reintroduce the stall. There is no exemption for a ``make_request`` call, and one file exemption for
+``requests`` calls (42.1 D-20): ``solsys_code/views.py``, whose JPL Small-Body Database request is a ``requests.get``
+call to JPL, not a ``make_request`` portal call, is left alone (``_REQUESTS_EXEMPT_FILES``). Every other file is held
+to the rules below.
 
-``solsys_code/views.py``'s JPL Small-Body Database request is out of scope: it is a ``requests.get`` call to JPL,
-not a ``make_request`` portal call, and D-20 leaves it alone.
-
-The scan also fails on the ways round a plain ``make_request(...)`` call (WR-04, 42.1-REVIEW.md): an import alias,
-``functools.partial(make_request, ...)`` or any other use of the name that is not a call,
-``getattr(module, 'make_request')``, and a direct ``requests`` call with no ``timeout`` keyword. One test feeds a
-snippet holding each form to the same function, so a change that blinds the guard fails there.
+The scan also fails on the ways round a plain ``make_request(...)`` call (WR-04 and IN-05, 42.1-REVIEW.md): an import
+alias, ``functools.partial(make_request, ...)`` or any other use of the name that is not a call,
+``getattr(module, 'make_request')``, a direct ``requests`` call (``requests.get``, ``requests.api.get``, a call on a
+``requests.Session`` or on a variable named ``session``) with no ``timeout`` keyword or with ``timeout=None``, which
+``requests`` reads as "wait forever", and any import of a ``requests`` submodule or of a ``requests`` verb or
+``Session``. One test feeds a snippet holding each form to the same function, so a change that blinds the guard fails
+there.
 """
 
 import ast
@@ -66,6 +69,38 @@ def _make_request_calls():
     return found
 
 
+def _requests_call_name(function):
+    """Return ``'requests.get'``-style text if ``function`` is a ``requests`` send call, else ``None``.
+
+    Recognised receivers: the bare name ``requests``, ``requests.api``, a call to ``requests.Session()``, and a
+    variable whose name is ``session`` or ends in ``_session`` (a ``requests.Session`` held in a variable; a bare
+    ``Session()`` from ``from requests import Session`` is reported by its import).
+    """
+    if not (isinstance(function, ast.Attribute) and function.attr in _REQUESTS_VERBS):
+        return None
+    receiver = function.value
+    if isinstance(receiver, ast.Name) and receiver.id == 'requests':
+        return f'requests.{function.attr}'
+    if (
+        isinstance(receiver, ast.Attribute)
+        and receiver.attr == 'api'
+        and isinstance(receiver.value, ast.Name)
+        and receiver.value.id == 'requests'
+    ):
+        return f'requests.api.{function.attr}'
+    if isinstance(receiver, ast.Name) and (receiver.id == 'session' or receiver.id.endswith('_session')):
+        return f'{receiver.id}.{function.attr}'
+    if (
+        isinstance(receiver, ast.Call)
+        and isinstance(receiver.func, ast.Attribute)
+        and receiver.func.attr == 'Session'
+        and isinstance(receiver.func.value, ast.Name)
+        and receiver.func.value.id == 'requests'
+    ):
+        return f'requests.Session().{function.attr}'
+    return None
+
+
 def _ways_round_the_call_scan(tree, relative):
     """Return ``['path:line reason', ...]`` for each way ``tree`` could send a portal request unseen by the call scan.
 
@@ -76,7 +111,10 @@ def _ways_round_the_call_scan(tree, relative):
       or ``from requests import get``, so a later call no longer carries the name;
     * ``functools.partial(make_request, ...)``, or any other use of the name that is not the function of a call;
     * ``getattr(module, 'make_request')``, a string holding the name;
-    * a ``requests.get(...)`` style call with no ``timeout`` keyword, except in the exempt JPL file.
+    * a ``requests.get(...)``, ``requests.api.get(...)`` or ``session.get(...)`` style call with no ``timeout``
+      keyword, or with ``timeout=None`` (``requests``' own "wait forever"), except in the exempt JPL file;
+    * ``requests.Session``, ``from requests import Session`` and ``import requests.api`` (any ``requests``
+      submodule), which hand out a sender whose calls the checks above cannot always trace.
     """
     reasons = []
     call_functions = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
@@ -85,33 +123,40 @@ def _ways_round_the_call_scan(tree, relative):
         if isinstance(node, ast.alias) and node.name == 'make_request' and node.asname:
             reasons.append(f'{where} imports make_request under another name')
         if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == 'requests' and alias.asname:
+                    reasons.append(f'{where} imports requests under another name')
+                elif alias.name.startswith('requests.'):
+                    reasons.append(f'{where} imports {alias.name}, a requests submodule')
+        if isinstance(node, ast.ImportFrom) and (
+            node.module == 'requests' or (node.module or '').startswith('requests.')
+        ):
             reasons.extend(
-                f'{where} imports requests under another name'
+                f'{where} imports {node.module}.{alias.name} directly'
                 for alias in node.names
-                if alias.name == 'requests' and alias.asname
+                if alias.name in _REQUESTS_VERBS or alias.name == 'Session'
             )
-        if isinstance(node, ast.ImportFrom) and node.module == 'requests':
-            reasons.extend(
-                f'{where} imports requests.{alias.name} directly'
-                for alias in node.names
-                if alias.name in _REQUESTS_VERBS
-            )
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == 'Session'
+            and isinstance(node.value, ast.Name)
+            and node.value.id == 'requests'
+        ):
+            reasons.append(f'{where} uses requests.Session')
         is_name = isinstance(node, ast.Name) and node.id == 'make_request'
         is_attribute = isinstance(node, ast.Attribute) and node.attr == 'make_request'
         if (is_name or is_attribute) and id(node) not in call_functions:
             reasons.append(f'{where} uses make_request without calling it')
         if isinstance(node, ast.Constant) and node.value == 'make_request':
             reasons.append(f'{where} names make_request in a string')
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == 'requests'
-            and node.func.attr in _REQUESTS_VERBS
-            and relative not in _REQUESTS_EXEMPT_FILES
-            and 'timeout' not in {keyword.arg for keyword in node.keywords}
-        ):
-            reasons.append(f'{where} calls requests.{node.func.attr} with no timeout')
+        if isinstance(node, ast.Call) and relative not in _REQUESTS_EXEMPT_FILES:
+            sender = _requests_call_name(node.func)
+            if sender is not None:
+                timeouts = [keyword.value for keyword in node.keywords if keyword.arg == 'timeout']
+                if not timeouts:
+                    reasons.append(f'{where} calls {sender} with no timeout')
+                elif any(isinstance(value, ast.Constant) and value.value is None for value in timeouts):
+                    reasons.append(f'{where} calls {sender} with timeout=None')
     return reasons
 
 
@@ -148,31 +193,58 @@ class PortalTimeoutGuardTest(SimpleTestCase):
         self.assertEqual(reasons, [])
 
     def test_the_guard_sees_each_known_way_round_it(self):
-        """WR-04: the same function, run over a snippet holding every form, reports each of them."""
+        """WR-04 and IN-05: the same function, run over a snippet holding every form, reports each of them."""
         snippet = ast.parse(
             'import functools\n'
             'import requests\n'
             'import requests as rq\n'
             'from requests import get\n'
+            'from requests import Session\n'
+            'import requests.api as ra\n'
             'from tom_observations.facilities.ocs import make_request as portal_get\n'
             'functools.partial(make_request, "GET", "u")\n'
             'getattr(ocs, "make_request")("GET", "u")\n'
             'requests.get("https://example.org")\n'
             'requests.post("https://example.org", timeout=5)\n'
             'make_request("GET", "u", timeout=TIMEOUT)\n'
+            'requests.get("https://example.org", timeout=None)\n'
+            'requests.Session().get("https://example.org")\n'
+            'session = requests.Session()\n'
+            'session.get("https://example.org")\n'
+            'requests.api.get("https://example.org")\n'
+            'session.post("https://example.org", timeout=5)\n'
+            'session.post("https://example.org", timeout=None)\n'
         )
         reasons = _ways_round_the_call_scan(snippet, 'snippet.py')
-        for expected in (
+        expected = [
             'snippet.py:3 imports requests under another name',
             'snippet.py:4 imports requests.get directly',
-            'snippet.py:5 imports make_request under another name',
-            'snippet.py:6 uses make_request without calling it',
-            'snippet.py:7 names make_request in a string',
-            'snippet.py:8 calls requests.get with no timeout',
-        ):
-            self.assertIn(expected, reasons)
-        # Neither the call that carries a timeout nor the ordinary make_request call is reported.
-        self.assertEqual(len(reasons), 6, reasons)
+            'snippet.py:5 imports requests.Session directly',
+            'snippet.py:6 imports requests.api, a requests submodule',
+            'snippet.py:7 imports make_request under another name',
+            'snippet.py:8 uses make_request without calling it',
+            'snippet.py:9 names make_request in a string',
+            'snippet.py:10 calls requests.get with no timeout',
+            'snippet.py:13 calls requests.get with timeout=None',
+            'snippet.py:14 uses requests.Session',
+            'snippet.py:14 calls requests.Session().get with no timeout',
+            'snippet.py:15 uses requests.Session',
+            'snippet.py:16 calls session.get with no timeout',
+            'snippet.py:17 calls requests.api.get with no timeout',
+            'snippet.py:19 calls session.post with timeout=None',
+        ]
+        for reason in expected:
+            self.assertIn(reason, reasons)
+        # Neither a call that carries a finite timeout nor the ordinary make_request call is reported.
+        self.assertCountEqual(reasons, expected)
+
+    def test_the_requests_exemption_covers_only_the_named_file(self):
+        """The exempt JPL file may call ``requests`` bare; the same call anywhere else is reported."""
+        snippet = ast.parse('import requests\nrequests.get("https://example.org")\n')
+        self.assertEqual(_ways_round_the_call_scan(snippet, 'views.py'), [])
+        self.assertEqual(
+            _ways_round_the_call_scan(snippet, 'other.py'), ['other.py:2 calls requests.get with no timeout']
+        )
 
     def test_the_timeout_constants_hold_the_decided_values(self):
         self.assertEqual(constants.PORTAL_REQUEST_TIMEOUT_SECONDS, 10)
