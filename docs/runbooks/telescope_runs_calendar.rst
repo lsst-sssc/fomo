@@ -2269,100 +2269,17 @@ every tick.
 Setting it up on a fresh host
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-1. The runner needs two directories: one for its locks, one for its log.
-   Only the log directory's shipped default is safe to use as-is.
+1. The runner needs a lock-and-state directory that survives a reboot: the
+   shipped ``/var/lock/fomo`` is on a tmpfs, so it vanishes at every reboot
+   and every tick then fails. Create a durable one as the cron account
+   (absolute path -- ``~`` is not expanded), and the log directory with ``sudo``::
 
-   The shipped ``FOMO_LOCK_DIR`` default, ``/var/lock/fomo``, is not
-   durable. ``/var/lock`` is a symlink to ``/run/lock``, which is a
-   tmpfs, so anything created there -- including that directory itself --
-   is gone after the next reboot. This is not something that might
-   happen; it is a property of the path.
+      >> mkdir -p /home/<cron-user>/.local/state/fomo
+      >> sudo mkdir -p /var/log/fomo && sudo chown <cron-user> /var/log/fomo
 
-   That makes the failure permanent, not self-healing. After a reboot,
-   the crontab's own ``flock`` guard can no longer open its lock file at
-   all, so every tick dies before Python even starts. Pointing the
-   crontab line somewhere else does not fix it by itself either --
-   ``command_lock()`` tries to create the directory itself on every tick,
-   and an unprivileged cron account cannot create anything inside
-   root-owned ``/run/lock``. Nothing in the runner repairs this on its
-   own; it stays broken until an operator changes the configuration.
-
-   **Recommended: point** ``FOMO_LOCK_DIR`` **at a durable location owned
-   by the cron account** -- for example ``~/.local/state/fomo`` -- and
-   create it as that account. This route needs no ``sudo`` at all, which
-   is part of why it is the recommendation::
-
-      >> mkdir -p ~/.local/state/fomo
-
-   **Alternative, for operators who want to keep the conventional
-   location:** add a ``/etc/tmpfiles.d/fomo.conf`` entry so
-   ``systemd-tmpfiles`` recreates ``/var/lock/fomo`` at every boot,
-   naming the cron account as owner so the directory is never recreated
-   world-writable::
-
-      d /var/lock/fomo 0750 <cron-user> <cron-group> -
-
-   This restores the directory on every boot, but not what the previous
-   boot left inside it -- so the state file must not live there.
-
-   **The second-order trap.** ``FOMO_STATE_DIR`` takes its default from
-   ``FOMO_LOCK_DIR`` at the point ``settings.py`` defines it, and
-   ``local_settings.py`` is imported only after that point -- so
-   overriding ``FOMO_LOCK_DIR`` alone in ``local_settings.py`` leaves
-   ``FOMO_STATE_DIR`` pointed at the old, tmpfs-backed default. Both
-   variables must be set explicitly, together. Leave ``FOMO_STATE_DIR``
-   behind and the D-11 suppression-state file sits on the tmpfs too: its
-   contents are dropped at every reboot, so the runner re-decides
-   "newly failing" and re-mails the failure notice all over again after
-   each one.
-
-   Set both ``FOMO_LOCK_DIR`` and ``FOMO_STATE_DIR`` in
-   ``local_settings.py`` before running the preflight in step 6 below --
-   the cron line it prints carries this host's *resolved* lock path, so
-   setting them first means the printed line already matches this
-   host's configuration.
-
-   ``/var/log/fomo`` is unaffected by any of this -- it is on real disk,
-   not tmpfs, and was never part of this failure. Create it exactly as
-   before, with ``sudo``, owned by the cron account::
-
-      /var/log/fomo
-
-   If the primary state file cannot be written at tick time -- for
-   example ``FOMO_STATE_DIR`` fills up or loses write permission for the
-   cron account sometime *after* setup, past this section entirely --
-   the tick logs an error naming both paths and writes the suppression
-   state to a fallback file in the system temp directory (typically
-   ``/tmp``) instead of failing (WR-17, 36-REVIEW.md). That fallback
-   location is deliberately outside ``FOMO_STATE_DIR``: that directory is
-   precisely what may have gone bad, and ``run_unattended`` is a fresh
-   process per cron tick with nothing in memory surviving between ticks,
-   so only a file somewhere still writable can carry the suppression
-   decision forward. The fallback's filename is scoped to this
-   deployment (a hash of the checkout path) and to the cron account's
-   uid -- ``fomo-unattended-state.<uid>.<deployment-tag>.fallback.json``
-   -- so two FOMO instances on the same host (staging/prod, or a test run
-   beside a live cron deployment) can never collide on the same fallback
-   path (CR-05/WR-33, 36-REVIEW.md). The next tick reads whichever of the
-   primary and fallback files was written most recently, but **only**
-   trusts a fallback file it can verify this account itself wrote --
-   owned by the same uid, a regular file (never a symlink), with no
-   group/other permission bits set (matching the mode every write below
-   sets explicitly). A fallback file that fails that check -- for example
-   one planted or overwritten by a different local account, since the
-   system temp directory remains world-writable regardless of the
-   filename -- is ignored rather than trusted, no matter how new its
-   mtime is. Honoring a fallback tick's decision instead of ignoring it
-   is what stops the next tick from deciding "newly failing" all over
-   again and mailing the identical failure notice every 15 minutes for as
-   long as the outage lasts (D-11 failing open). Once a later tick
-   succeeds in writing the primary location again, it deletes the stale
-   fallback by itself, so the runner reverts to reading the primary alone
-   with no operator action needed. Both files are written atomically and
-   with mode 0600; that mode covers confidentiality only, and it is the
-   uid/regular-file check above -- not the mode alone -- that keeps a
-   state file living in the shared system temp directory from being a
-   silent integrity or availability exposure.
+   Set **both** ``FOMO_LOCK_DIR`` and ``FOMO_STATE_DIR`` to the first path in
+   ``src/fomo/local_settings.py`` before step 6 -- both, because
+   ``FOMO_STATE_DIR`` defaults from ``FOMO_LOCK_DIR`` before that file is read.
 
 2. Put the real ``EMAIL_BACKEND`` (and its ``EMAIL_HOST_*`` settings) and
    the LCO/SOAR API key (from the LCO Observation Portal and the
