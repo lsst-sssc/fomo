@@ -2376,8 +2376,11 @@ Setting it up on a fresh host
    unwritable ``FOMO_STATE_DIR`` before an operator ever installs the
    cron line, but it cannot see that directory going bad afterwards -- a
    full ``/var/lock`` tmpfs is the realistic trigger; that case is
-   handled at runtime by the fallback described in step 1 above, not by
-   this check (WR-17, 36-REVIEW.md)), whether the
+   handled at runtime instead: a tick that cannot write ``FOMO_STATE_DIR``
+   writes its suppression state to a fallback file in the system temp
+   directory (typically ``/tmp``), readable only by the cron account, and
+   goes back to the primary file once it is writable again (WR-17,
+   36-REVIEW.md)), whether the
    email backend can actually deliver and at least one staff
    user has an email on file, whether ``FOMO_HEARTBEAT_URL`` is set (and
    reminds you that the check at the other end still needs its own
@@ -3706,7 +3709,7 @@ and change the crontab's ``flock`` path to match -- all three, because
 fixing any subset leaves one of the two failure forms above in place.
 Then re-run ``check_unattended`` as the cron account, not as root, to
 confirm. See "Setting it up on a fresh host" in :ref:`unattended-operation`
-above for the durable-path recommendation and the reasoning behind it.
+above (step 1) for how to set up the durable path.
 
 The unused figure says it is not yet known
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

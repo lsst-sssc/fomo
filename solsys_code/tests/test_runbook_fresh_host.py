@@ -128,3 +128,13 @@ class RunbookFreshHostTest(SimpleTestCase):
         export_step = _first_line_index(slice_lines, 'the environment the cron daemon sees')
         self.assertLess(_first_line_index(slice_lines, 'Period'), export_step)
         self.assertLess(_first_line_index(slice_lines, 'hc-ping.com/<uuid>'), export_step)
+
+    def test_nothing_points_to_reasoning_step_one_no_longer_holds(self):
+        # FIX-17 cut the state-file fallback and the second-order-trap story out of step 1, so no passage of the
+        # runbook may still send the reader there for them; step 6 states the fallback itself.
+        page = _collapse(_page_lines())
+        self.assertNotIn('the fallback described in step 1', page)
+        self.assertNotIn('and the reasoning behind it', page)
+        step_six = _collapse(_step_lines(_fresh_host_slice(), 6))
+        self.assertIn('fallback', step_six)
+        self.assertIn('temp directory', step_six)
