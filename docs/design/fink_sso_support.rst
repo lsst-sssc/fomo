@@ -437,9 +437,13 @@ One filter is one topic.  The Rubin cluster is
   connection with no password, as of 2026-12-16.  Fink's instructions are to
   register for the streams wanted, and the client enables SASL authentication
   whenever a password is configured, so unauthenticated access should not be
-  relied on.  FOMO's registration for the Rubin streams is pending; its
-  existing credentials date from October 2025 and point at a retired ZTF
-  address.
+  relied on.  Registering for the Rubin streams in December 2026 returned a
+  username and a group id but no password, and confirmed the two clusters as
+  ``kafka-ztf.fink-broker.org:24499`` and ``kafka-lsst.fink-broker.org:24499``.
+  So there is nothing to authenticate with at present, and the group id only
+  names the consumer group.  FOMO goes on using the group id it already had,
+  from October 2025, with the Rubin address in place of the retired ZTF one
+  that came with it.
 * **Client.**  ``fink-client`` 10 and later require the survey to be named when
   a consumer is created.  The alert schema travels with each message, in the
   message key.
@@ -812,11 +816,11 @@ What it showed:
 Recommended Path
 ----------------
 
-The first four steps make up a minimum viable product.  Steps 2 to 4 are built.
+The first four steps make up a minimum viable product.  All four are done.
 
-#. **Register with Fink for the Rubin streams.**  Request
-   ``fink_is_solar_system_lsst``, and the two candidate topics if they are to be
-   evaluated.
+#. **Register with Fink for the Rubin streams.**  Done in December 2026; see
+   Access under `Kafka livestream`_.  The two candidate topics are on the same
+   cluster if they are to be evaluated.
 #. **A FOMO consumer for** ``fink_is_solar_system_lsst``.  A stream class or
    management command that names the survey as ``lsst``, drops the cutouts, and
    passes each alert to the filters.  It has to keep up with tens of thousands
