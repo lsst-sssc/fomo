@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Completed 42.1-02-PLAN.md
-last_updated: "2026-12-18T05:52:48.152Z"
+stopped_at: Completed 42.1-03-PLAN.md
+last_updated: "2026-12-18T06:00:41.462Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 42.1 execution started
-state_head: 1e59f2e1139bef00a27d2c047a8cc97060fe773c
+state_head: 07156ef1bdf8a8b08d39f35c5c0acf2e279a5fca
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 75
-  percent: 89
+  completed_plans: 76
+  percent: 90
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
-Plan: 3 of 10
+Plan: 4 of 10
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 42.1 execution started
 
-Progress: [█████████░] 75/84 plans (89%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (2 of 10 plans complete)
+Progress: 76/84 plans ([█████████░] 90%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (3 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -116,6 +116,7 @@ Progress: [█████████░] 75/84 plans (89%) — Phases 38, 39, 
 | Phase 42 P06 | 20 min | 3 tasks | 5 files |
 | Phase 42.1 P01 | 15 min | 3 tasks | 10 files |
 | Phase 42.1 P02 | 12 min | 2 tasks | 2 files |
+| Phase 42.1 P03 | 22 min | 3 tasks | 5 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -242,6 +243,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: Plan 42-06: Phase 37.1 re-verified (gaps_found 176/177, 16 superseded split parts agreed); G1 (a real request id in an example log line) recorded, human item 1 passed; no fix-now gap. Plan 42-07 waits for Phase 42.1 (FIX-16..FIX-19 from Phases 36 and 37).
 - [Phase 42.1]: 42.1-01: every portal make_request carries a named timeout (10 s per-request via observation_blocks._API_TIMEOUT_SECONDS, shared by the manual records command; 30 s per request-group listing page); a timed-out block lookup stays a counted failed lookup, a timed-out listing or status refresh fails its step; whole-tick limit deferred to a todo (D-25)
 - [Phase 42.1]: FIX-17: fresh-host step 1 cut to 11 lines; fallback reasoning moved to one sentence in step 6, tmpfiles.d and file-mode detail dropped from the runbook
+- [Phase 42.1]: FIX-19: unused-night dash is 2px currentColor (text colour from fill luminance), contrast floor 2.3:1 pinned by TestUnusedNightDashContrast; no fourth ring colour (D-13)
+- [Phase 42.1]: FIX-19: ring CSS strings named QUEUED_RING_CSS/TERMINAL_RING_CSS in calendar_display_extras.py, shared by status_border_css() and status_ring_legend()
 
 ### Pending Todos
 
@@ -320,8 +323,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-18T05:52:47.673Z
-**Stopped at:** Completed 42.1-02-PLAN.md
+**Last session:** 2026-12-18T06:00:40.980Z
+**Stopped at:** Completed 42.1-03-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
