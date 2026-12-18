@@ -245,6 +245,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: FIX-17: fresh-host step 1 cut to 11 lines; fallback reasoning moved to one sentence in step 6, tmpfiles.d and file-mode detail dropped from the runbook
 - [Phase 42.1]: FIX-19: unused-night dash is 2px currentColor (text colour from fill luminance), contrast floor 2.3:1 pinned by TestUnusedNightDashContrast; no fourth ring colour (D-13)
 - [Phase 42.1]: FIX-19: ring CSS strings named QUEUED_RING_CSS/TERMINAL_RING_CSS in calendar_display_extras.py, shared by status_border_css() and status_ring_legend()
+- [Phase 42.1]: wave 3 ui.safety-gate block ("UI files changed, no UI-SPEC.md") overridden by the developer (2026-12-18): the UI change is plan 42.1-03's D-21 dashed border and the status-ring legend in calendar.html and calendar_display_extras.py, covered by a contrast test, with the developer's look at the 13 July 2026 cell scheduled for the Phase 37 re-run checkpoint (plan 42.1-09); the override carries to later waves that change no further UI files
 
 ### Pending Todos
 
