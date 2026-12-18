@@ -1101,9 +1101,11 @@ are compared, the orphan's class is read from its telescope token -- the
 instrument only when the token names no class, so a hand-entered
 ``COJ-1m0`` event with no instrument is still compared as a 1-metre. The
 list is
-``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` (the 1-metre and 2-metre
-telescopes at Siding Spring, Cerro Tololo, Sutherland, Tenerife, McDonald
-and Haleakala); it holds no 0.4-metre telescope yet. An observation record
+``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` (the 0.4-metre, 1-metre and
+2-metre telescopes at Siding Spring, Cerro Tololo, Sutherland, Tenerife,
+McDonald and Haleakala); its 0.4-metre lists were confirmed by the developer
+on 2026-12-17, so a ``COJ-0m4`` token now reaches the site level too. The
+coverage-gap analysis reads the same list. An observation record
 on "Observation records awaiting attribution" -- the calendar event drawn
 from it is attributed through its record -- is matched with its own
 telescope token: the token on the calendar event drawn from it (for
@@ -2192,8 +2194,9 @@ this fixed order, in one process:
    active watched proposal, and of every proposal code carried by a run
    that can hold an LCO/SOAR portal proposal (a run that came from the
    LCO or SOAR queue, or a run whose resolved site is one of the LCO
-   telescopes FOMO lists -- FTN, FTS and each listed LCO 1-metre telescope,
-   the obscodes in ``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` -- or
+   telescopes FOMO lists -- FTN, FTS and each listed LCO 1-metre and
+   0.4-metre telescope, the obscodes in
+   ``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` -- or
    SOAR), from the LCO Observation Portal
    (``timeallocation_set``) and stores it, one row per proposal code /
    semester / instrument type / allocation type, in
@@ -3202,13 +3205,23 @@ that has not yet been placed by the scheduler is not a set of owned
 nights), and an expired, cancelled, or failed observation record's
 window.
 
-**Site assignment for an observation.** An observation's own recorded
-observed site takes priority; failing that, the site of the
-``CampaignRun`` it is attributed to; failing that, the observation cannot
-be assigned to any site at all. That last case is reported on the page as
-a **claimed, site unknown** count -- listed, never silently dropped --
-and it closes no gap for any specific site, because the page cannot tell
-which site's gaps it would have closed.
+**Site assignment for an observation.** An observation is matched to a
+telescope by its own observed site and aperture class, not by the dome. The
+page looks the pair up in ``campaign_attribution.LCO_SITE_CLASS_OBSCODES``, the
+same list the attribution evidence reads, and counts the observation at every
+telescope of that class at that site: a COJ 1-metre observation closes the gap
+at both Q63 and Q64 and never at E10, the Siding Spring 2-metre, while a COJ
+2-metre observation closes it at E10 and not at Q63. FTN, FTS and SOAR are
+matched by their own obscodes. The order is: the observation's own observed
+site and aperture class first; failing that, the site of the ``CampaignRun``
+it is attributed to; failing that, the observation cannot be assigned to any
+site at all. A class-wide run (one with no site, such as an LCO 1-metre queue
+run) has no site to fall back on, so an observation of one is placed through
+its own observed site. The last case is reported on the page as a **claimed,
+site unknown** count -- listed, never silently dropped -- and it closes no gap
+for any specific site, because the page cannot tell which site's gaps it would
+have closed. The page caches its result for up to an hour, so after an upgrade
+it can show the old answer for that long.
 
 The page also carries forward the needs-review lists that predate this
 phase: runs with no date at all (**undated**), approved runs not
@@ -3747,26 +3760,24 @@ above). Nothing needs fixing for a non-LCO run. For a run that should be
 fetchable, check its ingest source and resolved site, as in "How do I run
 everything unattended?".
 
-The gap page and the attribution evidence disagree about E10
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+The gap page counts one observation at every telescope of its site
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The gap page ("How do I find nights that were observed but never claimed
-by any approved run?") still resolves a COJ 1-metre observation to the
-Siding Spring site E10, while the attribution evidence says E10 is not a
-COJ 1-metre telescope: a ``COJ-1m0`` event scored against a run at E10
-reads as a mismatch, and one scored against a run at Q63 or Q64 reads as a
-site-level match.
+The gap page ("How do I find nights that were observed but never claimed by
+any approved run?") closes the gap at more than one telescope for a single
+observation: a COJ 1-metre observation of 10P is counted at both Q63 and Q64,
+and a COJ 0.4-metre one at both Q58 and Q59. It never counts a COJ 1-metre or
+0.4-metre observation at E10, the Siding Spring 2-metre.
 
-**Cause:** this is known and accepted. Attribution reads the per-telescope
-list ``campaign_attribution.LCO_SITE_CLASS_OBSCODES``, in which E10 is the
-Faulkes Telescope South 2-metre. The gap page's first rung still reads the
-older one-obscode-per-site table ``LCO_SITE_CODE_TO_OBSCODE``
-(``coj`` -> E10), which was left alone so that the nights the gap page
-counts as claimed did not change in this release. The disagreement is
-recorded on SEED-261007-j63 and is closed by Phase 42's GAPB-01.
+**Cause:** this is the rule, not a fault. The gap page matches an observation
+to a telescope by site and aperture class through
+``campaign_attribution.LCO_SITE_CLASS_OBSCODES``, the same list the
+attribution evidence reads, and does not use the dome (Phase 42.1, D-19). Two
+telescopes of one class at one site are therefore not told apart, so one
+observation on either dome closes the gap at both.
 
-**Fix:** nothing to fix on this page. Do not edit either table by hand to
-make them agree.
+**Fix:** nothing to fix. Matching by dome is recorded as later work. Do not
+edit the list by hand to force a dome.
 
 See also
 -----------
