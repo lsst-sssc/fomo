@@ -3247,9 +3247,13 @@ observation's telescope could not be worked out; claimed at another telescope
 says it was worked out and is not one the list offers. An observation that
 resolves to at least one telescope the list does offer is not on the new line,
 because it shows on that telescope's own page. Neither line closes a gap on the
-page being read. To see such an observation's night, add a run of the campaign
-at that telescope (and an Observatory row for it, if it has none), and the
-telescope joins the list.
+page being read. The page cannot select such a telescope. Do not add a
+campaign run only to make a telescope selectable: a run is listed on the public
+campaign table, is offered as an attribution match for the campaign's
+unattributed observations, has its proposal code fetched from the portal when
+it sits at an LCO telescope and, once approved, claims its window's nights and
+is drawn on the calendar. If the campaign really does have a run at that
+telescope, record that run, and the telescope joins the list.
 
 The page also carries forward the needs-review lists that predate this
 phase: runs with no date at all (**undated**), approved runs not
@@ -3815,8 +3819,13 @@ sits at it and an Observatory row exists for it, so the telescopes an
 observation is counted at are not all ones you can select. An observation that
 resolves only to telescopes the list does not offer is shown on the **claimed
 at another telescope** line instead; it is not lost, and it is not site
-unknown. To bring its night up on a page, add a run of the campaign at one of
-its telescopes, with an Observatory row for it.
+unknown. The page cannot select such a telescope. Do not add a campaign run
+only to make a telescope selectable: a run is listed on the public campaign
+table, is offered as an attribution match for the campaign's unattributed
+observations, has its proposal code fetched from the portal when it sits at an
+LCO telescope and, once approved, claims its window's nights and is drawn on
+the calendar. If the campaign really does have a run at that telescope, record
+that run, and the telescope joins the list.
 
 See also
 -----------
