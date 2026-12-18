@@ -106,18 +106,25 @@ developer_reply: |
 ## Phase 37.1
 
 archived_dir: .planning/milestones/v2.4-phases/37.1-close-gap-alloc-06-exact-identity-system-links-on-ingest-int
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-superseded: pending
-gaps: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-inserted_42_1: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 176/177 must-haves verified
+verified: 2026-12-17T23:54:15Z
+trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+superseded: 16 split parts, all agreed: FIX-08 x5 (37.1-01's sweep-summary ending, now with 'links failed: N', a raised link write as a failed outcome, the unattended 'step discovery:' line, backfill_lco_observation_records' summary ending, and the runbook's wording of that line); Phase 40 CONTEXT decisions x3 (D-01 with D-04, D-06/D-08/D-10/D-11, D-11/D-13/D-14: the notebook scratch-database setup and the notebook guard); FIX-15 x4 (the [X] legend row, its runbook clause, and the took-data lookup in _resolve_took_data() with its second production caller); and the FIX-12/FIX-08/FIX-15 notebook counts x4 (backfill_lco_observations_demo.ipynb now 59 cells, 32 code cells, 31 PASS lines). All sixteen are split parts of truths whose remaining part is counted; 3 whole truths replaced within v2.4 by later Phase 37.1 plans or UAT decisions are out of the count and named in the report body
+gaps: G1 recorded: 37.1-17 truth 10 (IN-38) -- the runbook holds a real LCO request id, 4378036, in an example failing-tick log line (docs/runbooks/telescope_runs_calendar.rst:2724) -> recorded (verifier's record: wording in an example log line, not behaviour; a public portal request number, not a credential; the correction example IN-38 protects is fine)
+human_items_left_open: none
+finalise_dispatch: yes
+inserted_42_1: already
+fix_ids: none
+decided_at: 2026-12-17T23:53:21Z
+reply_collected: the developer typed each line in its own message on 2026-12-17; the orchestrating session read "verifier's record" as adopting the report's own `proposed_reason` for G1, told the developer that reading, and the developer did not correct it; `human 1: pass` came after the developer was shown the ten judgment-tier prohibition verdicts J1-J10 in a table
+developer_reply: |
+  superseded 1-16: agree
+  gap 1: record -- verifier's record
+  human 1: pass
+  decided_at: 2026-12-17T23:53:21Z
+  finalise_dispatch: yes
+  inserted_42_1: already
 
 ## Final
 
