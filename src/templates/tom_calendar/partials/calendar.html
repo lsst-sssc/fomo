@@ -145,6 +145,16 @@
     margin-right: 2px;
     vertical-align: middle;
   }
+  .cal-legend-ring {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 1px solid #ced4da;
+    border-radius: 3px;
+    background-color: #fff;
+    margin: 0 4px 0 3px;
+    vertical-align: middle;
+  }
   .cal-legend-swatch {
     cursor: pointer;
     user-select: none;
@@ -374,6 +384,14 @@
           <small class="text-secondary">{{ entry.marker }} {{ entry.label }}</small>
         </span>
         {% endif %}
+      {% endfor %}
+      {# FIX-19 (Phase 42.1): the status-ring legend, read from status_ring_legend() -- never a literal. #}
+      {% status_ring_legend as ring_legend %}
+      {% for ring in ring_legend %}
+        <span class="cal-legend-telescope me-3">
+          <span class="cal-legend-ring" style="{{ ring.css }}"></span>
+          <small class="text-secondary">{{ ring.caption }}</small>
+        </span>
       {% endfor %}
     </div>
     <select name="utc_offset"

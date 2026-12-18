@@ -44,6 +44,7 @@ from solsys_code.templatetags.attribution_display_extras import high_band_attrib
 from solsys_code.templatetags.calendar_display_extras import (
     observation_status_legend,
     proposal_color,
+    status_ring_legend,
     telescope_color,
     telescope_stripe_color,
 )
@@ -1484,6 +1485,25 @@ class CalendarStatusLegendRenderTest(TestCase):
             content,
             r'<span class="cal-legend-telescope me-3">\s*<small class="text-secondary">\[o\] Part observed</small>',
         )
+
+    def test_calendar_page_renders_the_status_ring_legend_after_the_markers(self):
+        # 42.1 FIX-19: the ring legend is fixed vocabulary, so it renders on an empty month too (this
+        # test database holds no events), after the last marker entry and grey before red.
+        response = self.client.get(reverse('calendar:calendar'), {'year': 2026, 'month': 9})
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        ring_legend = status_ring_legend()
+        positions = []
+        for entry in ring_legend:
+            with self.subTest(caption=entry['caption']):
+                swatch = f'<span class="cal-legend-ring" style="{entry["css"]}"></span>'
+                self.assertIn(swatch, content)
+                self.assertIn(f'<small class="text-secondary">{escape(entry["caption"])}</small>', content)
+                positions.append(content.index(swatch))
+        unused = content.index('<small class="text-secondary">[U] Unused awarded night</small>')
+        self.assertLess(unused, positions[0])
+        self.assertLess(positions[0], positions[1])
+        self.assertIn('[W] Weather/technical failure', ring_legend[1]['caption'])
 
 
 class EventModalSeriesDecorationTest(TestCase):

@@ -21,15 +21,18 @@ from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import observation_projector as op
+from solsys_code import status_vocabulary
 from solsys_code.models import CalendarEventMeta, CampaignRun
 from solsys_code.observation_projector import receiver_on_group_membership_changed, receiver_on_record_save
 from solsys_code.templatetags.calendar_display_extras import (
     NEUTRAL_SLOT_COLOR,
     NO_PROPOSAL_LABEL,
     PROPOSAL_PALETTE,
+    QUEUED_RING_CSS,
     STRIPE_OUTER_EDGE_COLOR,
     TELESCOPE_PALETTE,
     TELESCOPE_STRIPE_PALETTE,
+    TERMINAL_RING_CSS,
     _contrast_ratio,
     _relative_luminance,
     is_web_url,
@@ -39,6 +42,7 @@ from solsys_code.templatetags.calendar_display_extras import (
     proposal_color,
     run_tally,
     status_border_css,
+    status_ring_legend,
     telescope_color,
     telescope_stripe_color,
     text_color_for_bg,
@@ -497,6 +501,67 @@ class TestUnusedNightDashContrast(SimpleTestCase):
                 dash = self._over_white(text_color_for_bg(fill), alpha)
                 faded_fill = self._over_white(fill, alpha)
                 self.assertGreaterEqual(_contrast_ratio(dash, faded_fill), UNUSED_DASH_CONTRAST_FLOOR)
+
+
+class TestStatusRingLegend(SimpleTestCase):
+    """42.1 FIX-19 (D-13): status_ring_legend() explains the two status rings from the same two CSS
+    constants status_border_css() draws and the same vocabulary the marker legend reads, so the legend
+    cannot drift from the ring. It needs no database and never raises."""
+
+    @staticmethod
+    def _expected_caption(prefix: str, states: frozenset) -> str:
+        parts = [
+            f'{entry["marker"]} {entry["label"]}'
+            for entry in status_vocabulary.LEGEND
+            if any(status_vocabulary.MARKER[state] == entry['marker'] for state in states)
+        ]
+        return f'{prefix}: ' + ', '.join(parts)
+
+    def test_ring_constants_are_what_status_border_css_returns_and_the_test_pins(self):
+        self.assertEqual(QUEUED_RING_CSS, QUEUED_BOX_SHADOW)
+        self.assertEqual(TERMINAL_RING_CSS, TERMINAL_BOX_SHADOW)
+        self.assertEqual(status_border_css('[Q] x'), QUEUED_RING_CSS)
+        self.assertEqual(status_border_css('[QUEUED] x'), QUEUED_RING_CSS)
+        self.assertEqual(status_border_css('[X] x'), TERMINAL_RING_CSS)
+
+    def test_returns_the_grey_then_the_red_entry(self):
+        legend = status_ring_legend()
+        self.assertEqual([entry['css'] for entry in legend], [QUEUED_RING_CSS, TERMINAL_RING_CSS])
+        self.assertEqual(legend[0]['caption'], 'Grey ring: [Q] Queued')
+        self.assertEqual(
+            legend[1]['caption'],
+            'Red ring: [X] Window expired, [o] Part observed, [C] Cancelled, [F] Failed, '
+            '[W] Weather/technical failure, [?] Inconsistent record',
+        )
+
+    def test_captions_are_derived_from_the_vocabulary_in_legend_order(self):
+        legend = status_ring_legend()
+        self.assertEqual(
+            legend[0]['caption'], self._expected_caption('Grey ring', status_vocabulary.RING_QUEUED_STATES)
+        )
+        self.assertEqual(
+            legend[1]['caption'], self._expected_caption('Red ring', status_vocabulary.RING_TERMINAL_STATES)
+        )
+
+    def test_no_caption_starts_with_a_bracket(self):
+        # CalendarStatusLegendRenderTest counts '<small ...>[' between marker entries; a caption that
+        # began with a bracket could be mistaken for one.
+        for entry in status_ring_legend():
+            with self.subTest(caption=entry['caption']):
+                self.assertFalse(entry['caption'].startswith('['))
+
+    def test_no_dashed_and_no_unused_marker_in_either_entry(self):
+        for entry in status_ring_legend():
+            with self.subTest(caption=entry['caption']):
+                self.assertNotIn('dashed', entry['css'])
+                self.assertNotIn(status_vocabulary.MARKER[status_vocabulary.DisplayState.UNUSED], entry['caption'])
+
+    def test_calls_are_independent_and_need_no_database(self):
+        first = status_ring_legend()
+        first.append({'css': 'x', 'caption': 'y'})
+        first[0]['caption'] = 'changed'
+        self.assertEqual(len(status_ring_legend()), 2)
+        self.assertEqual(status_ring_legend()[0]['caption'], 'Grey ring: [Q] Queued')
 
 
 class TestProjectorMarkerRings(TestCase):

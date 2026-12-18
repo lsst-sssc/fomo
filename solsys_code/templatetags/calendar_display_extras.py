@@ -15,6 +15,8 @@ Provides simple_tags consumed by calendar.html (Plan 02):
   rendered from CalendarEventMeta.run at request time (ANNOT-02, Phase 33 D-10/D-11/D-13/D-14)
 - observation_status_legend: fixed, ordered observation-projector marker legend for
   calendar.html (PROJ-03, D-02, Phase 34 Plan 03)
+- status_ring_legend: fixed two-entry legend explaining the grey and red status rings, built
+  from the same two CSS constants status_border_css() returns (FIX-19, Phase 42.1)
 - observation_series_decoration: read-only "night n of N" series decoration for
   event_form.html, rendered from CalendarEventMeta.observation_group at request time
   (PROJ-04/PROJ-05, D-04, Phase 34 Plan 03)
@@ -184,6 +186,20 @@ def proposal_color(proposal: str) -> str:
     return PROPOSAL_PALETTE[int(digest, 16) % len(PROPOSAL_PALETTE)]
 
 
+# FIX-19 (Phase 42.1): the two status-ring CSS strings, named once so status_border_css() draws
+# them and status_ring_legend() shows them -- the legend swatch cannot drift from the ring.
+# Queued ring: a 2px grey ring (Phase 37 D-13 allows three ring colours only: this grey, the red
+# below, and no ring).
+QUEUED_RING_CSS = 'box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);'
+# Terminal ring (quick-260724-vb0): painted outside the chip's border box, so on a classical chip
+# its inner neighbour along the chip's left flank is the stripe's outward-facing edge
+# (STRIPE_OUTER_EDGE_COLOR). rgba(160, 0, 0, 0.55) composited over the white day cell is #cb7373
+# (3.37:1 vs white on its own); STRIPE_OUTER_EDGE_COLOR clears 3:1 against that composited color
+# (see TestTelescopeStripeContrast), which is what keeps the ring from merging into a bare stripe
+# entry (a bare entry there would measure ~1.87:1).
+TERMINAL_RING_CSS = 'box-shadow: 0 0 0 3px rgba(160, 0, 0, 0.55);'
+
+
 @register.simple_tag
 def status_border_css(title: str) -> str:
     """Return a CSS box-shadow fragment encoding the observation status (DISPLAY-06).
@@ -213,19 +229,12 @@ def status_border_css(title: str) -> str:
     """
     title = title or ''
     if title.startswith('[QUEUED] '):
-        return 'box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);'
+        return QUEUED_RING_CSS
     state = status_vocabulary.state_for_title(title)
     if state in status_vocabulary.RING_QUEUED_STATES:
-        return 'box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);'
+        return QUEUED_RING_CSS
     if state in status_vocabulary.RING_TERMINAL_STATES:
-        # quick-260724-vb0: this ring is painted outside the chip's border box, so on
-        # a classical chip its inner neighbour along the chip's left flank is the
-        # stripe's outward-facing edge (STRIPE_OUTER_EDGE_COLOR). rgba(160, 0, 0, 0.55)
-        # composited over the white day cell is #cb7373 (3.37:1 vs white on its own);
-        # STRIPE_OUTER_EDGE_COLOR clears 3:1 against that composited color (see
-        # TestTelescopeStripeContrast), which is what keeps the ring from merging into
-        # a bare stripe entry (a bare entry there would measure ~1.87:1).
-        return 'box-shadow: 0 0 0 3px rgba(160, 0, 0, 0.55);'
+        return TERMINAL_RING_CSS
     return ''
 
 
@@ -507,6 +516,40 @@ def observation_status_legend() -> list[dict]:
         ``entry.marker`` to a bare ``'[U]'`` literal.
     """
     return [dict(entry) for entry in status_vocabulary.LEGEND]
+
+
+@register.simple_tag
+def status_ring_legend() -> list[dict]:
+    """Return the fixed two-entry legend explaining the status rings (FIX-19, Phase 42.1).
+
+    One entry for the grey ring (``status_vocabulary.RING_QUEUED_STATES``) and one for the red ring
+    (``status_vocabulary.RING_TERMINAL_STATES``), in that order. Each ``css`` is the very string
+    ``status_border_css()`` returns for that ring (``QUEUED_RING_CSS`` / ``TERMINAL_RING_CSS``) and each
+    ``caption`` names the markers and labels of the states that take it, in ``status_vocabulary.LEGEND``
+    order, so the legend cannot drift from the ring. A caption starts with ``Grey ring:`` or ``Red ring:``,
+    never with a bracket, so the marker legend's adjacency checks are unaffected. The unused state has no
+    ring (Phase 37 D-13) and so is in neither caption.
+
+    Takes no arguments, reads nothing from the database, and never raises.
+
+    Returns:
+        list[dict]: ``[{'css': QUEUED_RING_CSS, 'caption': ...}, {'css': TERMINAL_RING_CSS, 'caption': ...}]``,
+        a fresh list on every call.
+    """
+    state_for_marker = {marker: state for state, marker in status_vocabulary.MARKER.items()}
+
+    def caption(prefix: str, ring_states: frozenset) -> str:
+        entries = [
+            f'{entry["marker"]} {entry["label"]}'
+            for entry in status_vocabulary.LEGEND
+            if state_for_marker.get(entry['marker']) in ring_states
+        ]
+        return f'{prefix}: ' + ', '.join(entries)
+
+    return [
+        {'css': QUEUED_RING_CSS, 'caption': caption('Grey ring', status_vocabulary.RING_QUEUED_STATES)},
+        {'css': TERMINAL_RING_CSS, 'caption': caption('Red ring', status_vocabulary.RING_TERMINAL_STATES)},
+    ]
 
 
 @register.simple_tag
