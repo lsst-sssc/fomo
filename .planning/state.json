@@ -237,12 +237,17 @@
       "number": "42",
       "name": "Re-verify the v2.4 Phases",
       "status": "in_progress"
+    },
+    {
+      "number": "42.1",
+      "name": "Re-verification Fixes (INSERTED)",
+      "status": "pending"
     }
   ],
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 7 of 8 · 95% · executing"
+    "reason": "Phase 8 of 8 · 87% · executing"
   },
-  "updated_at": "2026-12-17T21:46:24.530Z"
+  "updated_at": "2026-12-18T04:38:18.024Z"
 }
