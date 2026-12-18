@@ -18,6 +18,7 @@ from django.db import InterfaceError, OperationalError
 from tom_alertstreams.alertstreams.alertstream import AlertStream
 
 from solsys_code.fink_ingest import ingest_alert, load_filters
+from solsys_code.fink_upstream import QuietStreamCheck
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +130,8 @@ class FinkRubinSSOAlertStream(AlertStream):
         """Read alerts until MAX_ALERTS have been handled, or for ever if it is not set.
 
         What has been read and stored, in total and for each filter, is logged every `REFRESH_SECONDS` and
-        again in full when the stream stops, however it stops.
+        again in full when the stream stops, however it stops. While nothing is arriving, Fink's nightly
+        statistics are checked for a night when Rubin's association with known objects failed.
         """
         if not self.group_id:
             raise ImproperlyConfigured(
@@ -141,6 +143,7 @@ class FinkRubinSSOAlertStream(AlertStream):
         tally = Tally()
         alert_filters = []
         refreshed = None
+        upstream = QuietStreamCheck()
         try:
             while limit is None or tally.read < limit:
                 if refreshed is None or time.monotonic() - refreshed > REFRESH_SECONDS:
@@ -149,10 +152,12 @@ class FinkRubinSSOAlertStream(AlertStream):
                     logger.info('%s: %s', self.topic, tally.one_line(alert_filters))
                 message = consumer.poll(POLL_SECONDS)
                 if message is None:
+                    upstream.stream_is_idle(self.topic)
                     continue
                 if message.error():
                     logger.error('%s: %s', self.topic, message.error())
                     continue
+                upstream.alert_read()
                 try:
                     alert = decode_alert(message.key(), message.value())
                     ingested = ingest_alert(alert, alert_filters)

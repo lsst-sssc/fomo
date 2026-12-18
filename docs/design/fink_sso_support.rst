@@ -667,6 +667,21 @@ What the stream does with each alert:
 * **Failures.**  An alert that cannot be decoded or stored is logged and
   skipped.  If the database is unavailable the stream stops without storing
   the offset, so nothing is skipped.
+* **Upstream failures.**  The topic carries only alerts that Rubin associated
+  with a known object.  When that association fails, as it did on the night of
+  2026-12-17, Rubin still issues alerts but none is associated, and the stream
+  is as silent as on a cloudy night.  So once nothing has arrived for ten
+  minutes, the stream asks Fink's ``/api/v1/statistics``, at most once an hour,
+  for the last three nights, and logs a warning, once for each night, where
+  Fink received at least 1,000 alerts and none for a solar system object:
+
+  .. code-block:: text
+
+      fink_is_solar_system_lsst: Fink received 62321 alerts for the night of 2026-12-17 and none of them was for a known solar system object. Rubin's association with known objects probably failed that night, so its detections of them will not come through this stream.
+
+  It catches a night that failed outright, not one where the association
+  worked for part of the night.  Failing to reach Fink's API is logged and does
+  not stop the stream.
 * **Log.**  Every minute the stream logs one line with the alerts read, the
   alerts stored, the targets they were stored against and how many of those
   it created, and the alerts stored for each filter.  When it stops, however

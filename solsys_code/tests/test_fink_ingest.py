@@ -432,6 +432,16 @@ class AlertStreamListenTest(IngestTestCase):
         log_error.assert_called_once()
         self.assertEqual(consumer.store_offsets.call_count, 1)
 
+    def test_upstream_check_hears_of_each_alert_and_each_empty_poll(self, consumer_class, decode):
+        """It is what tells a quiet stream from one whose source has failed; see ``fink_upstream``."""
+        consumer_class.return_value.poll.side_effect = [None, FakeMessage(0, error='broker gone'), FakeMessage(1)]
+        decode.return_value = BASELINE
+        with mock.patch.object(fink_alertstream, 'QuietStreamCheck') as check_class:
+            make_stream(MAX_ALERTS=1).listen()
+        check = check_class.return_value
+        check.stream_is_idle.assert_called_once_with('topic')
+        check.alert_read.assert_called_once_with()
+
     def test_database_failure_stops_the_stream_without_storing_the_offset(self, consumer_class, decode):
         consumer = consumer_class.return_value
         consumer.poll.side_effect = [FakeMessage(0)]
