@@ -2390,8 +2390,8 @@ Setting it up on a fresh host
    suppression-state directories exist and are writable (this
    suppression-state check is a setup-time preflight only: it catches an
    unwritable ``FOMO_STATE_DIR`` before an operator ever installs the
-   cron line, but it cannot see that directory going bad afterwards -- a
-   full ``/var/lock`` tmpfs is the realistic trigger; that case is
+   cron line, but it cannot see that directory going bad afterwards (its
+   filesystem filling up, or its permissions changing); that case is
    handled at runtime instead: a tick that cannot write ``FOMO_STATE_DIR``
    writes its suppression state to a fallback file in the system temp
    directory (typically ``/tmp``), readable only by the cron account, and
