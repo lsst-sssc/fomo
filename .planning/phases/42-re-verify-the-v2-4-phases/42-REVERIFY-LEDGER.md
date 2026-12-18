@@ -126,6 +126,90 @@ developer_reply: |
   finalise_dispatch: yes
   inserted_42_1: already
 
+## Phase 42.1 re-runs
+
+One subsection per re-run, filled by plans 42.1-06 to 42.1-10 when the verifier has reported and the developer has decided; the order 34, 35, 36, 37, 37.1 is Phase 42's D-12. A value of `pending` means not yet decided.
+
+### Phase 34 (42.1 re-run)
+
+mode: full
+outcome_status: pending
+outcome_score: pending
+verified: pending
+trigger_sha: pending
+gaps_closed: pending
+gaps: pending
+superseded: pending
+human_items_left_open: pending
+finalise_dispatch: pending
+fix_ids: pending
+decided_at: pending
+developer_reply: pending
+
+### Phase 35 (42.1 re-run)
+
+mode: delta
+outcome_status: pending
+outcome_score: pending
+verified: pending
+trigger_sha: pending
+gaps_closed: pending
+gaps: pending
+superseded: pending
+human_items_left_open: pending
+finalise_dispatch: pending
+fix_ids: pending
+decided_at: pending
+developer_reply: pending
+
+### Phase 36 (42.1 re-run)
+
+mode: full
+outcome_status: pending
+outcome_score: pending
+verified: pending
+trigger_sha: pending
+gaps_closed: pending
+gaps: pending
+superseded: pending
+human_items_left_open: pending
+finalise_dispatch: pending
+fix_ids: pending
+decided_at: pending
+developer_reply: pending
+
+### Phase 37 (42.1 re-run)
+
+mode: full
+outcome_status: pending
+outcome_score: pending
+verified: pending
+trigger_sha: pending
+gaps_closed: pending
+gaps: pending
+superseded: pending
+human_items_left_open: pending
+finalise_dispatch: pending
+fix_ids: pending
+decided_at: pending
+developer_reply: pending
+
+### Phase 37.1 (42.1 re-run)
+
+mode: delta
+outcome_status: pending
+outcome_score: pending
+verified: pending
+trigger_sha: pending
+gaps_closed: pending
+gaps: pending
+superseded: pending
+human_items_left_open: pending
+finalise_dispatch: pending
+fix_ids: pending
+decided_at: pending
+developer_reply: pending
+
 ## Final
 
 final_head: pending
