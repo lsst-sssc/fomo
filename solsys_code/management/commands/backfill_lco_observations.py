@@ -96,8 +96,12 @@ def _iter_request_groups(facility: LCOFacility, proposal: str, created_after: st
             portal, regardless of whether it passes the client-side created-window check.
 
     Raises:
-        requests.exceptions.ReadTimeout: when a page does not answer within 30 seconds
-            (``_LISTING_TIMEOUT_SECONDS``); ``sweep_watched_rows()`` records it as that proposal's failure.
+        requests.exceptions.Timeout: when a page does not answer within 30 seconds
+            (``_LISTING_TIMEOUT_SECONDS``): ``ReadTimeout`` for a stall before the response headers,
+            ``ConnectTimeout`` for a connect stall.
+        requests.exceptions.ConnectionError: when a page stalls while its body is read (``requests``
+            reports that case as ``ConnectionError``, not as a timeout). ``sweep_watched_rows()`` records
+            any of the three as that proposal's failure, by class name only.
     """
     params: dict[str, Any] = {'proposal': proposal, 'limit': 100}
     if created_after:

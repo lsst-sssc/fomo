@@ -1301,6 +1301,31 @@ class TestPortalTimeoutSteps(UnattendedTestBase):
         self.assertIsNone(created.scheduled_start)
         self.assertIsNone(created.scheduled_end)
 
+    def test_a_body_read_stall_is_reported_as_connection_error_by_class_name_only(self):
+        """WR-03 (42.1-REVIEW.md): ``requests`` turns a stall while the body is read into ``ConnectionError``.
+
+        The message of that error holds the host and "Read timed out"; the step line, the row summary
+        and the failure text must name the class and nothing else, as they do for ``ReadTimeout``.
+        """
+        stall = requests.exceptions.ConnectionError(self.TIMEOUT_MESSAGE)
+        self._pending_lco_record()
+        self._watched_pair()
+
+        with patch('solsys_code.observation_blocks.make_request', side_effect=stall):
+            refresh = unattended.step_status_refresh(dry_run=False)
+        with patch('solsys_code.management.commands.backfill_lco_observations.make_request', side_effect=stall):
+            discovery = unattended.step_discovery(dry_run=False)
+
+        self.assertTrue(refresh.failed)
+        self.assertIn('ConnectionError', refresh.summary)
+        self.assertTrue(discovery.failed)
+        rows = list(WatchedProposal.objects.order_by('proposal_code'))
+        self.assertEqual([row.last_run_summary for row in rows], ['failed: ConnectionError'] * 2)
+        for text in (refresh.summary, discovery.summary, *(row.last_run_summary for row in rows)):
+            self.assertNotIn('observe.lco.global', text)
+            self.assertNotIn('Read timed out', text)
+            self.assertNotIn('read timeout=', text)
+
     def test_a_timed_out_tick_never_raises_out_of_run_tick(self):
         self._pending_lco_record()
         self._watched_pair()

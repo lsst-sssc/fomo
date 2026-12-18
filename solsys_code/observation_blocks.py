@@ -239,8 +239,10 @@ def select_schedule_block(blocks: Any, *, request_finished: bool = False) -> dic
 
 # FIX-16 / 42.1 D-22: an explicit timeout on each per-request portal read, single attempt, no retry or backoff.
 # Before this a stalled portal read held the cron lock for days (seen 2026-10-10, 2026-10-16 and 2026-12-16). A read
-# that does not answer in time raises ``requests.exceptions.ReadTimeout`` like any other ``make_request`` failure, so
-# every caller's existing failure handling applies. The timeout bounds each socket wait, not the whole tick.
+# that does not answer in time raises a ``requests`` exception like any other ``make_request`` failure
+# (``ReadTimeout`` before the response headers, ``ConnectTimeout`` for a connect stall, ``ConnectionError`` for a
+# stall while the body is read), so every caller's existing failure handling applies. The timeout bounds each
+# socket wait, not the whole tick.
 _API_TIMEOUT_SECONDS = 10
 
 
@@ -255,10 +257,11 @@ class ScheduleBlockRuleMixin:
         """Return the request state and the chosen block's start and end.
 
         Makes the same two portal GETs TOM's own implementation makes, each with a 10-second timeout
-        (``_API_TIMEOUT_SECONDS``); ``make_request``'s exceptions, a ``requests.exceptions.ReadTimeout``
-        included, propagate exactly as TOM's do. An empty block list still means "no block"; a block
-        list that is not a list at all is a failed lookup. The rule is told whether the request is finished
-        from the state the first GET returns (:func:`is_request_finished`, review WR-20).
+        (``_API_TIMEOUT_SECONDS``); ``make_request``'s exceptions, a ``requests.exceptions.Timeout`` or a
+        ``requests.exceptions.ConnectionError`` (a stall while the body is read) included, propagate exactly as
+        TOM's do. An empty block list still means "no block"; a block list that is not a list at all
+        is a failed lookup. The rule is told whether the request is finished from the state the first GET
+        returns (:func:`is_request_finished`, review WR-20).
 
         Args:
             observation_id: the LCO request id.

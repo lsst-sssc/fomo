@@ -2245,11 +2245,17 @@ known".
 Every request a tick sends to the LCO portal has a timeout on each wait for
 the portal (Phase 42.1): 10 seconds for a per-request read and 30 seconds for a
 page of a request-group listing. A wait that gets no answer in that time raises
-``ReadTimeout``, so one stalled read no longer holds the cron lock for days.
+an exception, so one stalled read no longer holds the cron lock for days. Which
+class it is depends on where the stall happens: ``ConnectTimeout`` while
+connecting, ``ReadTimeout`` while waiting for the reply to start, and
+``ConnectionError`` while the body of a reply is being read (``requests`` reports
+that last case as a connection error, not as a timeout). The log, the summaries
+and the email show whichever class it was, so search for all three.
 What a timeout does depends on where it happens. A timed-out **status_refresh**
 read fails that step, and the existing failure email names it. A timed-out
 listing page in **discovery** fails that one proposal (its row's last-run
-summary reads ``failed: ReadTimeout``) and the step, while the other watched
+summary reads ``failed: ReadTimeout``, ``failed: ConnectTimeout`` or
+``failed: ConnectionError``) and the step, while the other watched
 proposals still run. A timed-out per-request block lookup in **discovery** is
 counted under ``block lookups failed`` in that proposal's summary, keeps any
 time the record already holds, is retried on the next tick and does not fail
