@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 42
 current_phase_name: Re-verify the v2.4 Phases
 status: executing
-stopped_at: Completed 42-05-PLAN.md
-last_updated: "2026-12-17T23:03:23.767Z"
+stopped_at: Completed 42-06-PLAN.md
+last_updated: "2026-12-18T00:01:42.564Z"
 last_activity: 2026-12-17
-last_activity_desc: Plan 42-05 complete
-state_head: 3d13f2965da27d78a9cab87b5354ddff3bee25ef
+last_activity_desc: Plan 42-06 complete (42-07 waits for Phase 42.1)
+state_head: 3d1cd5a640e97942cce4b5834faf6370eb610f84
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 74
-  completed_plans: 72
-  percent: 97
+  completed_plans: 73
+  percent: 99
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42 (Re-verify the v2.4 Phases) — EXECUTING
-Plan: 42-05 complete (5 of 7 complete, 6 of 7 next)
-Status: Plan 42-05 complete; ready to execute 42-06
-Last activity: 2026-12-17 — Plan 42-05 complete (Phase 37 re-verified: gaps_found 92/95, 6 superseded split parts agreed, 3 gaps: G1 LCO site resolution in the gap analysis fix-now as FIX-18, G2 part-observed nights claim no night recorded, G3 unused-night border on filled bars and no status-ring legend entry fix-now as FIX-19; human item 1 failed into G3; FIX-18 and FIX-19 added to the existing Phase 42.1)
+Plan: 42-06 complete (6 of 7 complete, 7 of 7 next, waiting on Phase 42.1)
+Status: Plan 42-06 complete; plan 42-07 (the milestone record) waits for Phase 42.1 to land and the affected reports to be re-run (D-15)
+Last activity: 2026-12-17 — Plan 42-06 complete (Phase 37.1 re-verified: gaps_found 176/177, 16 superseded split parts agreed, 1 gap: G1, a real request id in an example log line of the runbook, recorded; human item 1 passed; no fix-now gap, no new FIX id). Across the five re-runs four gaps are fix-now (FIX-16, FIX-17, FIX-18, FIX-19), all in Phase 42.1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch) is still open.
 
-Progress: [█████████░] 72/74 plans (97%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (5 of 7 plans complete); Phase 42.1 inserted (FIX-16..FIX-19), not yet planned
+Progress: [██████████] 73/74 plans (99%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete); Phase 42.1 inserted (FIX-16..FIX-19), not yet planned
 
 ## Performance Metrics
 
@@ -113,6 +113,7 @@ Progress: [█████████░] 72/74 plans (97%) — Phases 38, 39, 
 | Phase 42 P03 | 25 min | 3 tasks | 4 files |
 | Phase 42 P04 | 20min | 3 tasks | 8 files |
 | Phase 42 P05 | 25 min | 3 tasks | 7 files |
+| Phase 42 P06 | 20 min | 3 tasks | 5 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -236,6 +237,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: Phase 35 re-verified: passed 247/247, 6 superseded entries agreed, D-17 check found 0 trigger rows (CR-05 todo stays parked), human item 1 passed, no Phase 42.1
 - [Phase 42]: 42-04: Phase 36 re-verified (gaps_found 82/85, WR-22 override carried); both gaps fix-now as FIX-16 (portal request timeouts) and FIX-17 (fresh-host step 1 cut to about 10 lines); Phase 42.1 inserted and 42-07 waits for it
 - [Phase 42]: Phase 37 re-verified (gaps_found 92/95): six split parts superseded and agreed; G1 (LCO site resolution in the gap analysis) fix-now as FIX-18, G2 (part-observed nights claim no night) recorded, G3 (unused-night border on filled bars and no status-ring legend entry) fix-now as FIX-19; FIX-18 and FIX-19 added to Phase 42.1
+- [Phase 42]: Plan 42-06: Phase 37.1 re-verified (gaps_found 176/177, 16 superseded split parts agreed); G1 (a real request id in an example log line) recorded, human item 1 passed; no fix-now gap. Plan 42-07 waits for Phase 42.1 (FIX-16..FIX-19 from Phases 36 and 37).
 
 ### Pending Todos
 
@@ -314,12 +316,13 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-17T23:03:23.368Z
-**Stopped at:** Completed 42-05-PLAN.md
+**Last session:** 2026-12-18T00:01:42.160Z
+**Stopped at:** Completed 42-06-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
 
+- Next command: `/gsd-plan-phase 42.1`. Plan 42-07 waits until Phase 42.1 (FIX-16..FIX-19) has landed and every v2.4 report whose covered files it touches has been re-run (at least Phases 34, 36, 37 and 37.1, and Phase 35 for the runbook), then `/gsd-execute-phase 42 --wave 7`. Phase 34's human item 1 (the live [Q] to [S] to [O] watch of record 4472599) is still open; the final status sweep should say so.
 - Discuss Phase 42 with /gsd-discuss-phase 42 (Re-verify the v2.4 Phases: re-run the five stale v2.4 verification reports against the final HEAD, refresh them in their archived directories, and make the v2.4 milestone record state the real per-phase outcome instead of an override). Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
