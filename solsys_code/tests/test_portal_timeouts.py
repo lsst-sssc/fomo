@@ -8,6 +8,11 @@ call cannot reintroduce the stall. There is no exemption list (42.1 D-20).
 
 ``solsys_code/views.py``'s JPL Small-Body Database request is out of scope: it is a ``requests.get`` call to JPL,
 not a ``make_request`` portal call, and D-20 leaves it alone.
+
+The scan also fails on the ways round a plain ``make_request(...)`` call (WR-04, 42.1-REVIEW.md): an import alias,
+``functools.partial(make_request, ...)`` or any other use of the name that is not a call,
+``getattr(module, 'make_request')``, and a direct ``requests`` call with no ``timeout`` keyword. One test feeds a
+snippet holding each form to the same function, so a change that blinds the guard fails there.
 """
 
 import ast
@@ -29,23 +34,85 @@ EXPECTED_CALLS = {
 }
 
 
-def _make_request_calls():
-    """Return ``{relative path: [ast.Call, ...]}`` for every ``make_request`` call outside tests and migrations."""
+# The ``requests`` module functions that send a request. One called with no ``timeout`` keyword waits forever.
+_REQUESTS_VERBS = frozenset({'request', 'get', 'post', 'put', 'patch', 'delete', 'head', 'options'})
+# D-20: the JPL Small-Body Database request is not a portal request and is left alone.
+_REQUESTS_EXEMPT_FILES = frozenset({'views.py'})
+
+
+def _source_trees():
+    """Return ``{relative path: ast.Module}`` for every ``solsys_code`` file outside tests and migrations."""
     package_root = Path(__file__).resolve().parents[1]
-    found = {}
+    trees = {}
     for path in sorted(package_root.rglob('*.py')):
         relative = path.relative_to(package_root)
         if 'tests' in relative.parts or 'migrations' in relative.parts:
             continue
-        tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+        trees[relative.as_posix()] = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+    return trees
+
+
+def _make_request_calls():
+    """Return ``{relative path: [ast.Call, ...]}`` for every ``make_request`` call outside tests and migrations."""
+    found = {}
+    for relative, tree in _source_trees().items():
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             function = node.func
             name = function.id if isinstance(function, ast.Name) else getattr(function, 'attr', None)
             if name == 'make_request':
-                found.setdefault(relative.as_posix(), []).append(node)
+                found.setdefault(relative, []).append(node)
     return found
+
+
+def _ways_round_the_call_scan(tree, relative):
+    """Return ``['path:line reason', ...]`` for each way ``tree`` could send a portal request unseen by the call scan.
+
+    ``_make_request_calls()`` only sees a call whose function is literally named ``make_request``. These forms
+    reach the same function, or the same network, without being one:
+
+    * an import with an ``as`` alias (``from ... import make_request as portal_get``), or ``import requests as rq``
+      or ``from requests import get``, so a later call no longer carries the name;
+    * ``functools.partial(make_request, ...)``, or any other use of the name that is not the function of a call;
+    * ``getattr(module, 'make_request')``, a string holding the name;
+    * a ``requests.get(...)`` style call with no ``timeout`` keyword, except in the exempt JPL file.
+    """
+    reasons = []
+    call_functions = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    for node in ast.walk(tree):
+        where = f'{relative}:{getattr(node, "lineno", 0)}'
+        if isinstance(node, ast.alias) and node.name == 'make_request' and node.asname:
+            reasons.append(f'{where} imports make_request under another name')
+        if isinstance(node, ast.Import):
+            reasons.extend(
+                f'{where} imports requests under another name'
+                for alias in node.names
+                if alias.name == 'requests' and alias.asname
+            )
+        if isinstance(node, ast.ImportFrom) and node.module == 'requests':
+            reasons.extend(
+                f'{where} imports requests.{alias.name} directly'
+                for alias in node.names
+                if alias.name in _REQUESTS_VERBS
+            )
+        is_name = isinstance(node, ast.Name) and node.id == 'make_request'
+        is_attribute = isinstance(node, ast.Attribute) and node.attr == 'make_request'
+        if (is_name or is_attribute) and id(node) not in call_functions:
+            reasons.append(f'{where} uses make_request without calling it')
+        if isinstance(node, ast.Constant) and node.value == 'make_request':
+            reasons.append(f'{where} names make_request in a string')
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == 'requests'
+            and node.func.attr in _REQUESTS_VERBS
+            and relative not in _REQUESTS_EXEMPT_FILES
+            and 'timeout' not in {keyword.arg for keyword in node.keywords}
+        ):
+            reasons.append(f'{where} calls requests.{node.func.attr} with no timeout')
+    return reasons
 
 
 class PortalTimeoutGuardTest(SimpleTestCase):
@@ -73,10 +140,66 @@ class PortalTimeoutGuardTest(SimpleTestCase):
                 keywords = {keyword.arg: keyword.value for keyword in call.keywords}
                 self.assertEqual(getattr(keywords['timeout'], 'id', None), constant, f'{relative}:{call.lineno}')
 
+    def test_nothing_gets_round_the_make_request_scan(self):
+        trees = _source_trees()
+        # A scan that reads no files must fail, not pass (a moved directory would otherwise hide everything).
+        self.assertGreaterEqual(len(trees), 20, f'only {len(trees)} source files scanned')
+        reasons = [reason for relative, tree in trees.items() for reason in _ways_round_the_call_scan(tree, relative)]
+        self.assertEqual(reasons, [])
+
+    def test_the_guard_sees_each_known_way_round_it(self):
+        """WR-04: the same function, run over a snippet holding every form, reports each of them."""
+        snippet = ast.parse(
+            'import functools\n'
+            'import requests\n'
+            'import requests as rq\n'
+            'from requests import get\n'
+            'from tom_observations.facilities.ocs import make_request as portal_get\n'
+            'functools.partial(make_request, "GET", "u")\n'
+            'getattr(ocs, "make_request")("GET", "u")\n'
+            'requests.get("https://example.org")\n'
+            'requests.post("https://example.org", timeout=5)\n'
+            'make_request("GET", "u", timeout=TIMEOUT)\n'
+        )
+        reasons = _ways_round_the_call_scan(snippet, 'snippet.py')
+        for expected in (
+            'snippet.py:3 imports requests under another name',
+            'snippet.py:4 imports requests.get directly',
+            'snippet.py:5 imports make_request under another name',
+            'snippet.py:6 uses make_request without calling it',
+            'snippet.py:7 names make_request in a string',
+            'snippet.py:8 calls requests.get with no timeout',
+        ):
+            self.assertIn(expected, reasons)
+        # Neither the call that carries a timeout nor the ordinary make_request call is reported.
+        self.assertEqual(len(reasons), 6, reasons)
+
     def test_the_timeout_constants_hold_the_decided_values(self):
         self.assertEqual(observation_blocks._API_TIMEOUT_SECONDS, 10)
         self.assertEqual(backfill_lco_observations._LISTING_TIMEOUT_SECONDS, 30)
-        # D-20: the manual command shares the per-request constant, it does not hold a copy.
-        self.assertIs(backfill_lco_observation_records._API_TIMEOUT_SECONDS, observation_blocks._API_TIMEOUT_SECONDS)
         self.assertEqual(calendar_utils._API_TIMEOUT_SECONDS, 10)
         self.assertEqual(proposal_allocation._API_TIMEOUT_SECONDS, 10)
+
+    def test_the_manual_command_imports_the_per_request_timeout_and_holds_no_copy(self):
+        """D-20, by its source: small integers are cached, so ``assertIs`` would pass for a local ``= 10`` too."""
+        tree = ast.parse(Path(backfill_lco_observation_records.__file__).read_text(encoding='utf-8'))
+        assigned = {
+            target.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        assigned |= {
+            node.target.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+        }
+        imported = {
+            alias.asname or alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+        }
+        self.assertNotIn('_API_TIMEOUT_SECONDS', assigned)
+        self.assertIn('_API_TIMEOUT_SECONDS', imported)
