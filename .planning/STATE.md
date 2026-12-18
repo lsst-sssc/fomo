@@ -251,6 +251,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: FIX-18: the gap analysis matches an observation on its (site, aperture class) pair through LCO_SITE_CLASS_OBSCODES (13 pairs, 26 obscodes, six developer-confirmed 0.4-metre pairs added); a COJ 1-metre night claims at Q63 and Q64, never E10; the one-entry site table is retired; dome-exact matching is a todo (D-18, D-19)
 - [Phase 42.1]: Plan 42.1-05 pinned code_head 0d8fa71b after a six-round pre-freeze review (17 findings, all fix-now, 16 fix commits); suites and the django-test hook recorded green in 42.1-BASELINE.md
 - [Phase 42.1]: 42-check.sh V0 cannot print OK for reports whose Phase 42 status is gaps_found (verification.status reports stale only for a passed report); 42.1-BASELINE.md records the real status_before, and the V0 preconditions of plans 42.1-08 to 42.1-10 need the orchestrator's attention
+- [Phase 42.1]: wave 5 ui.safety-gate block carried under the wave 3 override, as an orchestrator judgment (2026-12-18): the one further UI change is the 'Claimed at another telescope' line in campaignrun_gap_analysis.html (12 lines), which the developer chose at the pre-freeze review (WR-01, option b) and which was reviewed in rounds 2 to 6; the code head is pinned at 0d8fa71b, so a design contract that changed a template would repeat plan 42.1-05 Task 3 and all five re-runs
 
 ### Pending Todos
 
