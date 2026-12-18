@@ -15,6 +15,7 @@ from django import forms
 from django.urls import reverse_lazy
 from tom_targets.models import Target, TargetList
 
+from solsys_code.campaign_gap import selectable_sites
 from solsys_code.campaign_utils import parse_obs_window
 from solsys_code.solsys_code_observatory.models import Observatory
 
@@ -245,8 +246,8 @@ class CampaignGapAnalysisForm(forms.Form):
             # campaign; required when there's more than one target to disambiguate.
             self.fields['target'].queryset = campaign.targets.all()
             self.fields['target'].required = campaign.targets.count() > 1
-            # D-13: only Observatory records actually used by this campaign's CampaignRuns.
-            self.fields['site'].queryset = Observatory.objects.filter(campaign_runs__campaign=campaign).distinct()
+            # D-13: only Observatory records actually used by this campaign's CampaignRuns (the one shared query).
+            self.fields['site'].queryset = selectable_sites(campaign)
         self.helper = FormHelper()
         self.helper.form_method = 'get'  # D-09: gap analysis is a plain GET, not an htmx POST
         self.helper.layout = Layout(

@@ -45,7 +45,7 @@ from solsys_code.solsys_code_observatory.models import Observatory
 from . import campaign_attribution, campaign_forms, campaign_tally
 from .campaign_filters import CampaignRunFilterSet
 from .campaign_forms import CampaignGapAnalysisForm, CampaignRunSubmissionForm
-from .campaign_gap import clamp_date_range, get_or_compute_gap
+from .campaign_gap import clamp_date_range, get_or_compute_gap, selectable_sites
 from .campaign_reconciler import reconcile_run
 from .campaign_tables import (
     CONFIRMED_TABLE_PREFIX,
@@ -1201,12 +1201,12 @@ class CampaignGapAnalysisView(TemplateView):
                 context['idor_error'] = True
                 return self.render_to_response(context, status=400)
 
-        # D-13: re-derive the campaign's allowed site set server-side (same query the form
-        # uses) and validate the submitted site pk is a member before using it anywhere.
+        # D-13: re-derive the campaign's allowed site set server-side (the same `selectable_sites()` query the
+        # form uses) and validate the submitted site pk is a member before using it anywhere.
         site_pk_raw = request.GET.get('site')
         if not site_pk_raw:
             return self.render_to_response(context)
-        allowed_sites = Observatory.objects.filter(campaign_runs__campaign=campaign).distinct()
+        allowed_sites = selectable_sites(campaign)
         # CR-01/WR-04: guard the non-numeric-pk case the same way as `target` above, and
         # collapse the `.exists()` + `.get()` pair into a single `.filter(...).first()`
         # query to close the TOCTOU window between the existence check and the fetch.

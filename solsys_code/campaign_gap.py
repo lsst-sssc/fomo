@@ -203,13 +203,29 @@ def observation_site_obscodes(record, attributed_site_obscode: str | None) -> fr
     return frozenset()
 
 
-def selectable_site_obscodes(campaign) -> set[str]:
-    """The obscodes the gap page's site picker offers for ``campaign`` (WR-01, 42.1-REVIEW.md).
+def selectable_sites(campaign):
+    """The Observatory queryset the gap page may select for ``campaign`` (D-13, IN-06 of 42.1-REVIEW.md).
 
-    The picker offers an Observatory only when a run of the campaign sits at it
-    (``CampaignRun.site``), so a telescope with no run of its own, however many observations
-    resolved to it, cannot be selected. This is the same query ``CampaignGapAnalysisForm`` and
-    ``CampaignGapAnalysisView`` use (D-13); a test pins that the three agree.
+    An Observatory is selectable only when a run of the campaign sits at it (``CampaignRun.site``), so a
+    telescope with no run of its own, however many observations resolved to it, cannot be selected. This is
+    the one copy of that query: ``CampaignGapAnalysisForm`` uses it for the site picker,
+    ``CampaignGapAnalysisView`` for the set of site pks it accepts, and ``selectable_site_obscodes()`` for the
+    set the elsewhere count compares against.
+
+    Args:
+        campaign: the campaign TargetList.
+
+    Returns:
+        QuerySet: the Observatory rows with at least one run of the campaign, each once.
+    """
+    return Observatory.objects.filter(campaign_runs__campaign=campaign).distinct()
+
+
+def selectable_site_obscodes(campaign) -> set[str]:
+    """The obscodes of the Observatory rows ``selectable_sites()`` returns for ``campaign`` (WR-01, 42.1-REVIEW.md).
+
+    The form, the view and this function all read ``selectable_sites()``, so the "offered" set the claimed
+    elsewhere count uses cannot differ from what the page lets an operator select.
 
     Args:
         campaign: the campaign TargetList.
@@ -217,9 +233,7 @@ def selectable_site_obscodes(campaign) -> set[str]:
     Returns:
         set[str]: the obscodes of the Observatory rows the picker offers.
     """
-    return set(
-        Observatory.objects.filter(campaign_runs__campaign=campaign).distinct().values_list('obscode', flat=True)
-    )
+    return set(selectable_sites(campaign).values_list('obscode', flat=True))
 
 
 def _claiming_observations(campaign, target):

@@ -971,6 +971,14 @@ class TestObservationSiteResolutionByTelescopeClass(TestCase):
         offered_by_form = set(form.fields['site'].queryset.values_list('obscode', flat=True))
         self.assertEqual(offered_by_form, {'W85'})
         self.assertEqual(set(campaign_gap.selectable_site_obscodes(self.campaign)), offered_by_form)
+        # IN-06: they are one query, so the form's queryset holds the same rows in the same order.
+        self.assertEqual(list(form.fields['site'].queryset), list(campaign_gap.selectable_sites(self.campaign)))
+
+    def test_the_form_asks_the_shared_helper_for_its_site_queryset(self):
+        """IN-06: a different answer from the helper changes the form, so the form holds no copy of the query."""
+        with mock.patch('solsys_code.campaign_forms.selectable_sites', return_value=Observatory.objects.none()):
+            form = CampaignGapAnalysisForm(campaign=self.campaign)
+        self.assertEqual(list(form.fields['site'].queryset), [])
 
     def test_nothing_claimed_elsewhere_counts_zero(self):
         self.assertEqual(self._elsewhere(), 0)
@@ -1111,6 +1119,30 @@ class TestGapAnalysisViewClassWideCampaign(TestCase):
         response = self._get_e10_page()
         self.assertEqual(response.context['result']['claimed_elsewhere_count'], 0)
         self.assertNotContains(response, 'claimed at another telescope')
+
+    # IN-06 (42.1-REVIEW.md): the view's allowed set is the helper's set, covered from the view's side.
+
+    def _site_status(self, site_pk):
+        url = reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk})
+        params = {'site': site_pk, 'start_date': '2026-08-10', 'end_date': '2026-08-20'}
+        with mock.patch('solsys_code.campaign_gap.sun_event', return_value=None):
+            return self.client.get(url, params).status_code
+
+    def test_the_view_accepts_every_site_the_helper_offers_and_no_other(self):
+        outside = Observatory.objects.create(
+            obscode='W85', name='LCO LSC 1m', short_name='LSC1', timezone='America/Santiago'
+        )
+        offered = campaign_gap.selectable_sites(self.campaign)
+        self.assertEqual(list(offered), [self.e10])
+        for site in offered:
+            with self.subTest(obscode=site.obscode):
+                self.assertEqual(self._site_status(site.pk), 200)
+        self.assertEqual(self._site_status(outside.pk), 400)
+
+    def test_the_view_asks_the_shared_helper_for_its_allowed_sites(self):
+        """A different answer from the helper changes what the view accepts, so the view holds no copy."""
+        with mock.patch('solsys_code.campaign_views.selectable_sites', return_value=Observatory.objects.none()):
+            self.assertEqual(self._site_status(self.e10.pk), 400)
 
 
 @override_settings(CACHES=TEST_CACHES)
