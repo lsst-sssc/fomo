@@ -91,8 +91,9 @@ _PROPOSAL_CODE_RE = re.compile(r'^[A-Za-z0-9._-]{1,100}$')
 # The rule is run provenance, not code shape: a run's code is fetchable when the run came from the
 # LCO/SOAR queue, or its resolved site is an LCO telescope ``campaign_attribution`` lists: any (site,
 # class) telescope in ``LCO_SITE_CLASS_OBSCODES`` (41.1-18, FIX-12: the FTN/FTS 2-metres and each LCO
-# 1-metre) or one of the FTN/FTS/SOAR label obscodes in ``OBSERVED_TELESCOPE_OBSCODES``. The set grows
-# when those tables grow, so it is derived from them and never re-listed here. A code shape regex was
+# 1-metre and, since 42.1 D-18, each LCO 0.4-metre) or one of the FTN/FTS/SOAR label obscodes in
+# ``OBSERVED_TELESCOPE_OBSCODES``. The set grows when those tables grow, so it is derived from them and
+# never re-listed here. A code shape regex was
 # rejected: nothing records the portal's naming, so it would be a guess (see also WR-07 above, which
 # keeps the charset guard a charset guard only).
 # ``telescope_class`` is deliberately NOT a branch: operators set it by hand with a different meaning
