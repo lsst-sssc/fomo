@@ -27,16 +27,21 @@ is a ``requests.get`` call to JPL, not a ``make_request`` portal call (``_REQUES
 
 What a static scan cannot see, and so does not promise to catch:
 
-* a session kept on an attribute or passed in (``self.session.get``), because ``request.session`` is Django's session
-  store and matching on the attribute name would report it;
+* a session kept on an attribute (``self.session.get``), because ``request.session`` is Django's session store and
+  matching on the attribute name would report it, and a session passed in or held under a name other than
+  ``session`` or ``*_session`` (a parameter named ``session`` is reported);
 * a session or sender reached by a name only known at run time: ``getattr(requests, 'get')``,
   ``importlib.import_module('requests')``, ``__import__('requests')``;
 * a ``timeout`` whose value is a name, a call or any other expression that happens to be ``None`` at run time (only a
   literal ``None``, or a tuple or list literal holding one, is seen);
 * ``Session.send()`` of a prepared request, and any HTTP client other than ``requests`` (``urllib``, ``http.client``).
 
-One test feeds a snippet holding each reported form (and each compliant or unseen one) to the same function, so a
-change that blinds the guard fails there.
+One test feeds a snippet to the same function, so a change that blinds the guard to a reported form fails there. The
+snippet holds each form listed above as reported (each of the eight verbs, a ``*_session`` variable, a variable and a
+parameter named ``session``, ``**kwargs`` with no ``timeout``, each import form, ``make_request`` used as a name and as
+an attribute without a call), the compliant ``timeout=(5, 10)`` and the unseen ``self.session.get``. No snippet holds
+the other unseen forms (``getattr(requests, 'get')``, ``importlib.import_module``, ``__import__``, a ``timeout`` that
+is a name, ``Session.send()``, ``urllib`` and ``http.client``), so nothing pins that they stay unreported.
 """
 
 import ast
@@ -268,6 +273,17 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             'requests.session().get("https://example.org", timeout=(5, 10))\n'
             'self.session.get("key")\n'
             'from requests.exceptions import ReadTimeout\n'
+            'api_session.get("https://example.org")\n'
+            'from requests import adapters\n'
+            'requests.get("https://example.org", **options)\n'
+            'def fetch(session): return session.get("https://example.org")\n'
+            'requests.request("GET", "https://example.org")\n'
+            'requests.put("https://example.org")\n'
+            'requests.patch("https://example.org")\n'
+            'requests.delete("https://example.org")\n'
+            'requests.head("https://example.org")\n'
+            'requests.options("https://example.org")\n'
+            'functools.partial(ocs.make_request, "GET", "u")\n'
         )
         reasons = _ways_round_the_call_scan(snippet, 'snippet.py')
         expected = [
@@ -300,6 +316,18 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             'snippet.py:27 calls requests.get with a None read or connect timeout',
             'snippet.py:28 calls requests.get with a None read or connect timeout',
             'snippet.py:30 uses requests.session',
+            # IN-09: the forms the module docstring reports that no earlier line held.
+            'snippet.py:33 calls api_session.get with no timeout',
+            'snippet.py:34 imports requests.adapters, a requests submodule',
+            'snippet.py:35 calls requests.get with no timeout',
+            'snippet.py:36 calls session.get with no timeout',
+            'snippet.py:37 calls requests.request with no timeout',
+            'snippet.py:38 calls requests.put with no timeout',
+            'snippet.py:39 calls requests.patch with no timeout',
+            'snippet.py:40 calls requests.delete with no timeout',
+            'snippet.py:41 calls requests.head with no timeout',
+            'snippet.py:42 calls requests.options with no timeout',
+            'snippet.py:43 uses make_request without calling it',
         ]
         for reason in expected:
             self.assertIn(reason, reasons)
