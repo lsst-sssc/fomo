@@ -16,7 +16,7 @@ from solsys_code.campaign_system_links import (
     OUTCOME_WOULD_LINK,
     attempt_system_link,
 )
-from solsys_code.observation_blocks import FomoLCOFacility
+from solsys_code.observation_blocks import _API_TIMEOUT_SECONDS, FomoLCOFacility
 
 
 def _matching_request_groups(facility: LCOFacility, proposal: str, name_prefix: str):
@@ -37,7 +37,13 @@ def _matching_request_groups(facility: LCOFacility, proposal: str, name_prefix: 
     query = urlencode({'proposal': proposal, 'name': name_prefix, 'limit': 100})
     url = urljoin(facility.facility_settings.get_setting('portal_url'), f'/api/requestgroups/?{query}')
     while url:
-        response = make_request('GET', url, headers=facility._portal_headers())
+        # 42.1 D-20: the same timeout constant as the per-request reads in observation_blocks.
+        response = make_request(
+            'GET',
+            url,
+            headers=facility._portal_headers(),
+            timeout=_API_TIMEOUT_SECONDS,
+        )
         payload = response.json()
         for request_group in payload.get('results', []):
             if request_group.get('name', '').startswith(name_prefix):

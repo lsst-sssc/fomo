@@ -1212,6 +1212,113 @@ class TestPortalTimeoutSteps(UnattendedTestBase):
         self.assertNotIn('observe.lco.global', result.summary)
         self.assertNotIn('read timeout=', result.summary)
 
+    def _watched_pair(self):
+        """Two active watched proposals, A before B (proposal_code order); B's listing has one new request."""
+        WatchedProposal.objects.create(proposal_code='LCO2026A-001')
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+
+    def _listing_that_times_out_for_a(self):
+        """A backfill ``make_request`` side effect: proposal A's listing times out, proposal B's answers."""
+
+        def _side_effect(method, url, **kwargs):
+            if 'proposal=LCO2026A-001' in url:
+                raise requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE)
+            return _page_response([_request_group(1, 'Didymos 2026 - ELP', proposal='LCO2026A-003')])
+
+        return _side_effect
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    def test_a_listing_timeout_fails_one_proposal_and_the_step_and_the_next_proposal_still_runs(
+        self, mock_get_observation_status
+    ):
+        mock_get_observation_status.return_value = {
+            'state': 'COMPLETED',
+            'scheduled_start': '2026-07-01T00:10:00+00:00',
+            'scheduled_end': '2026-07-01T00:20:00+00:00',
+        }
+        self._watched_pair()
+
+        with patch(
+            'solsys_code.management.commands.backfill_lco_observations.make_request',
+            side_effect=self._listing_that_times_out_for_a(),
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertTrue(result.failed)
+        self.assertIn('failed: 1 (LCO2026A-001)', result.summary)
+        row_a = WatchedProposal.objects.get(proposal_code='LCO2026A-001')
+        row_b = WatchedProposal.objects.get(proposal_code='LCO2026A-003')
+        self.assertEqual(row_a.last_run_summary, 'failed: ReadTimeout')
+        self.assertTrue(row_b.last_run_summary.startswith('requestgroups seen: 1'), row_b.last_run_summary)
+        # The second proposal ran to the end: its new record exists.
+        self.assertTrue(ObservationRecord.objects.filter(facility='LCO', observation_id='10').exists())
+        for text in (result.summary, row_a.last_run_summary, row_b.last_run_summary):
+            self.assertNotIn('observe.lco.global', text)
+            self.assertNotIn('read timeout=', text)
+
+    def test_a_block_lookup_timeout_is_counted_and_does_not_fail_the_step(self):
+        # D-24: a timed-out per-request block lookup is a counted failed lookup, never a failed step. Group 1 is
+        # an existing record holding stored times whose portal state changed (so a lookup is needed); group 2
+        # is a new record. Both lookups time out inside the real FomoLCOFacility.get_observation_status().
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+        stored_start = datetime(2026, 7, 1, 0, 10, tzinfo=dt_timezone.utc)
+        stored_end = datetime(2026, 7, 1, 0, 20, tzinfo=dt_timezone.utc)
+        existing = ObservationRecord.objects.create(
+            target=self.target,
+            facility='LCO',
+            observation_id='10',
+            status='PENDING',
+            scheduled_start=stored_start,
+            scheduled_end=stored_end,
+            parameters={'proposal': 'LCO2026A-003'},
+        )
+        page = _page_response(
+            [_request_group(1, 'Didymos 2026 - ELP'), _request_group(2, 'Didymos 2026 - LSC')],
+        )
+
+        with (
+            patch('solsys_code.management.commands.backfill_lco_observations.make_request', return_value=page),
+            patch(
+                'solsys_code.observation_blocks.make_request',
+                side_effect=requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE),
+            ),
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertFalse(result.failed, result.summary)
+        row = WatchedProposal.objects.get(proposal_code='LCO2026A-003')
+        self.assertIn('block lookups failed: 2', row.last_run_summary)
+        for text in (result.summary, row.last_run_summary):
+            self.assertNotIn('observe.lco.global', text)
+            self.assertNotIn('read timeout=', text)
+        # The stored times are kept and the status change is held back, never read as "no block".
+        existing.refresh_from_db()
+        self.assertEqual(existing.scheduled_start, stored_start)
+        self.assertEqual(existing.scheduled_end, stored_end)
+        self.assertEqual(existing.status, 'PENDING')
+        # The new record is created with no invented times.
+        created = ObservationRecord.objects.get(facility='LCO', observation_id='20')
+        self.assertIsNone(created.scheduled_start)
+        self.assertIsNone(created.scheduled_end)
+
+    def test_a_timed_out_tick_never_raises_out_of_run_tick(self):
+        self._pending_lco_record()
+        self._watched_pair()
+        timeout = requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE)
+
+        with patch('solsys_code.observation_blocks.make_request', side_effect=timeout):
+            refresh_tick = unattended.run_tick(only_step='status_refresh')
+        with patch('solsys_code.management.commands.backfill_lco_observations.make_request', side_effect=timeout):
+            discovery_tick = unattended.run_tick(only_step='discovery')
+
+        self.assertEqual(refresh_tick.exit_code, 1)
+        self.assertEqual([(r.name, r.failed) for r in refresh_tick.results], [('status_refresh', True)])
+        self.assertIn('ReadTimeout', refresh_tick.results[0].summary)
+        self.assertEqual(discovery_tick.exit_code, 1)
+        self.assertEqual([(r.name, r.failed) for r in discovery_tick.results], [('discovery', True)])
+        self.assertIn('LCO2026A-001', discovery_tick.results[0].summary)
+        self.assertIn('LCO2026A-003', discovery_tick.results[0].summary)
+
 
 class TestExceptionLabel(UnattendedTestBase):
     """Quick task 260927-eqs, Task 1: ``_exception_label()``'s scope and hygiene."""
@@ -1895,6 +2002,53 @@ class TestCredentialHygiene(UnattendedTestBase):
         ):
             log_output, stdout_value, stderr_value = self._run_tick_capturing()
 
+        self._assert_no_secrets_leaked(log_output, stdout_value, stderr_value)
+
+    def test_a_read_timeout_message_reaches_no_summary_log_or_email(self):
+        # FIX-16 / 42.1 D-24, Phase 36 D-17 (class names only), within the WR-22 override's scope: the shipped
+        # root logger emits INFO and above, which is what _run_tick_capturing() captures. The one DEBUG line on
+        # this path that interpolates a failed block lookup is a WR-22 override site and is not asserted here.
+        token = '0123456789abcdef0123456789abcdef'
+        message = (
+            f'HTTPSConnectionPool(host=observe.lco.global, port=443): Read timed out. (read timeout=10) Token {token}'
+        )
+        forbidden = ('observe.lco.global', 'read timeout=', token)
+        target = NonSiderealTargetFactory.create(name='Didymos')
+        ObservationRecord.objects.create(
+            target=target,
+            facility='LCO',
+            observation_id='4400001',
+            status='PENDING',
+            scheduled_start=datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc),
+            scheduled_end=datetime(2026, 7, 17, 14, 0, tzinfo=dt_timezone.utc),
+            parameters={'proposal': 'LCO2026A-003', 'instrument_type': '2M0-SCICAM-MUSCAT'},
+        )
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+        timeout = requests.exceptions.ReadTimeout(message)
+        with (
+            patch('solsys_code.observation_blocks.make_request', side_effect=timeout),
+            patch('solsys_code.management.commands.backfill_lco_observations.make_request', side_effect=timeout),
+            patch('solsys_code.unattended.FomoSOARFacility') as mock_soar_cls,
+            # The projector sweep must not look a site up through the portal, and the proposal_allocation step
+            # still builds TOM's own LCOFacility.
+            patch('solsys_code.unattended.resolve_observed_site', return_value=(None, None)),
+            patch('solsys_code.unattended.LCOFacility'),
+        ):
+            mock_soar_cls.return_value.update_all_observation_statuses.return_value = []
+            log_output, stdout_value, stderr_value = self._run_tick_capturing()
+
+        joined_logs = '\n'.join(log_output)
+        # The failure is reported by class name, so the timeout does reach the log and the email.
+        self.assertIn('ReadTimeout', joined_logs)
+        self.assertGreaterEqual(len(mail.outbox), 1)
+        summaries = [row.last_run_summary for row in WatchedProposal.objects.all()]
+        self.assertEqual(summaries, ['failed: ReadTimeout'])
+        surfaces = [joined_logs, stdout_value, stderr_value, *summaries]
+        for sent in mail.outbox:
+            surfaces.extend([sent.subject, sent.body])
+        for surface in surfaces:
+            for text in forbidden:
+                self.assertNotIn(text, surface)
         self._assert_no_secrets_leaked(log_output, stdout_value, stderr_value)
 
     def _make_record_for_sweep(self, observation_id: str):

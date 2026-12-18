@@ -54,6 +54,11 @@ logger = logging.getLogger(__name__)
 # _build_parameters() copies nothing from the portal payload into this key.
 SCHEDULE_LOOKUP_FAILED_KEY = 'schedule_lookup_failed'
 
+# FIX-16 / 42.1 D-22: an explicit timeout on each page of the request-group listing, single attempt, no retry. A
+# page carries up to 100 requests with their nested requests, so it gets longer than the 10-second per-request
+# reads in observation_blocks. The timeout bounds each socket wait, not the whole listing or the tick.
+_LISTING_TIMEOUT_SECONDS = 30
+
 # Portal wire key -> TOM Target field name, the inverse of OCSFacility._build_target_fields'
 # own field_mapping (tom_observations/facilities/ocs.py:843-850), verified at plan time (D-E).
 _ELEMENT_WIRE_TO_TOM_FIELD = {
@@ -89,6 +94,10 @@ def _iter_request_groups(facility: LCOFacility, proposal: str, created_after: st
     Yields:
         dict: each RequestGroup object (with its nested 'requests' list) returned by the
             portal, regardless of whether it passes the client-side created-window check.
+
+    Raises:
+        requests.exceptions.ReadTimeout: when a page does not answer within 30 seconds
+            (``_LISTING_TIMEOUT_SECONDS``); ``sweep_watched_rows()`` records it as that proposal's failure.
     """
     params: dict[str, Any] = {'proposal': proposal, 'limit': 100}
     if created_after:
@@ -98,7 +107,12 @@ def _iter_request_groups(facility: LCOFacility, proposal: str, created_after: st
     query = urlencode(params)
     url = urljoin(facility.facility_settings.get_setting('portal_url'), f'/api/requestgroups/?{query}')
     while url:
-        response = make_request('GET', url, headers=facility._portal_headers())
+        response = make_request(
+            'GET',
+            url,
+            headers=facility._portal_headers(),
+            timeout=_LISTING_TIMEOUT_SECONDS,
+        )
         payload = response.json()
         yield from payload.get('results', [])
         url = payload.get('next')

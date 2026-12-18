@@ -24,12 +24,14 @@ from solsys_code.management.commands.backfill_lco_observations import (
     _build_parameters,
     _changed_record_fields,
     _failed_lookup_needs_marker,
+    _iter_request_groups,
     _preserve_observed_site_keys,
     _schedule_lookup_is_needed,
     sweep_proposal,
     sweep_watched_rows,
 )
 from solsys_code.models import CalendarEventMeta, CampaignRun, CampaignRunObservation, WatchedProposal
+from solsys_code.observation_blocks import FomoLCOFacility
 from solsys_code.solsys_code_observatory.models import Observatory
 from solsys_code.telescope_runs import observing_night
 from solsys_code.tests.test_observation_blocks import REAL_FAILED_BLOCKS, failed_block, portal_side_effect
@@ -1066,6 +1068,24 @@ class TestBackfillLcoObservations(TestCase):
 
         self.assertTrue(ObservationRecord.objects.filter(facility='LCO', observation_id='10').exists())
         self.assertFalse(WatchedProposal.objects.exists())
+
+
+class TestRequestGroupListingTimeout(TestCase):
+    """FIX-16 / 42.1 D-22: every page of the request-group listing carries the 30-second timeout."""
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_every_listing_page_passes_the_thirty_second_timeout(self, mock_make_request):
+        mock_make_request.side_effect = [
+            _page_response([_request_group(1, 'Didymos 2026 - ELP')], next_url='https://observe.lco.global/next'),
+            _page_response([_request_group(2, 'Didymos 2026 - LSC')]),
+        ]
+
+        groups = list(_iter_request_groups(FomoLCOFacility(), 'LCO2026A-003', None, None))
+
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(mock_make_request.call_count, 2)
+        for call in mock_make_request.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], 30)
 
 
 class TestSweepProposalFunction(TestCase):
