@@ -433,7 +433,7 @@ def telescope_match_score(
        pair (``LCO_OBSCODE_SITE_CLASS``) gives ``TELESCOPE_MATCH_NONE``; a run whose obscode the
        table does not list at all (a new LCO dome, a non-LCO site) continues to steps 3-5 with the
        step-2 clause prefixed to their evidence, so an unlisted telescope costs precision, never a
-       wrong mismatch. A pair not in the table (``'COJ-0m4'``, ``'XYZ-1m0'``), ``'LCO-<class>'``
+       wrong mismatch. A pair not in the table (``'SOR-4m0'``, ``'XYZ-1m0'``), ``'LCO-<class>'``
        and a run with no site continue to steps 3-5 with no prefix. A label already resolved at
        step 1 never reaches this step.
     3. Otherwise, the orphan's telescope string is itself a classical-run-file nickname (a key
