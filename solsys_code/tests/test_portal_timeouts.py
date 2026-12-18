@@ -4,18 +4,39 @@ Three times in live use (2026-10-10, 2026-10-16 and 2026-12-16) one stalled port
 runner's cron lock for days, because ``make_request`` was called with no timeout and ``requests`` then waits
 forever. Each call now names a timeout constant. This module reads the source of every non-test, non-migration
 ``solsys_code`` file with ``ast`` and fails for any ``make_request`` call with no ``timeout`` keyword, so a future
-call cannot reintroduce the stall. There is no exemption for a ``make_request`` call, and one file exemption for
-``requests`` calls (42.1 D-20): ``solsys_code/views.py``, whose JPL Small-Body Database request is a ``requests.get``
-call to JPL, not a ``make_request`` portal call, is left alone (``_REQUESTS_EXEMPT_FILES``). Every other file is held
-to the rules below.
+call cannot reintroduce the stall. There is no exemption for a ``make_request`` call.
 
-The scan also fails on the ways round a plain ``make_request(...)`` call (WR-04 and IN-05, 42.1-REVIEW.md): an import
-alias, ``functools.partial(make_request, ...)`` or any other use of the name that is not a call,
-``getattr(module, 'make_request')``, a direct ``requests`` call (``requests.get``, ``requests.api.get``, a call on a
-``requests.Session`` or on a variable named ``session``) with no ``timeout`` keyword or with ``timeout=None``, which
-``requests`` reads as "wait forever", and any import of a ``requests`` submodule or of a ``requests`` verb or
-``Session``. One test feeds a snippet holding each form to the same function, so a change that blinds the guard fails
-there.
+The scan also fails on the ways round a plain ``make_request(...)`` call (WR-04, IN-05 and IN-07, 42.1-REVIEW.md). It
+reports:
+
+* an import of ``make_request`` under another name, ``functools.partial(make_request, ...)`` or any other use of the
+  name that is not a call, and ``getattr(module, 'make_request')`` (a string holding the name);
+* a ``requests`` send call (``request``, ``get``, ``post``, ``put``, ``patch``, ``delete``, ``head``, ``options``) on
+  ``requests``, on any ``requests.<name>`` chain (``requests.api.get``), on a call to ``requests.Session()``,
+  ``requests.session()`` or ``requests.sessions.Session()``, or on a variable named ``session`` or ending
+  ``_session``, with no ``timeout`` keyword (a call that passes ``timeout`` only through ``**kwargs`` counts as having
+  none), with ``timeout=None``, or with a tuple or list timeout holding ``None`` (``timeout=(5, None)``). ``requests``
+  reads each of these as "wait forever";
+* any reference to ``requests.Session``, ``requests.session`` or ``requests.sessions.Session``;
+* ``import requests as <name>``, ``import requests.<submodule>``, and ``from requests[.<submodule>] import <name>``
+  for a send verb, ``Session``, ``session``, ``api``, ``sessions``, ``adapters`` or ``*``.
+
+``solsys_code/views.py`` has one exemption, from the call rule only (42.1 D-20): its JPL Small-Body Database request
+is a ``requests.get`` call to JPL, not a ``make_request`` portal call (``_REQUESTS_EXEMPT_FILES``). The import,
+``Session`` and ``make_request`` rules apply to it as to every other file.
+
+What a static scan cannot see, and so does not promise to catch:
+
+* a session kept on an attribute or passed in (``self.session.get``), because ``request.session`` is Django's session
+  store and matching on the attribute name would report it;
+* a session or sender reached by a name only known at run time: ``getattr(requests, 'get')``,
+  ``importlib.import_module('requests')``, ``__import__('requests')``;
+* a ``timeout`` whose value is a name, a call or any other expression that happens to be ``None`` at run time (only a
+  literal ``None``, or a tuple or list literal holding one, is seen);
+* ``Session.send()`` of a prepared request, and any HTTP client other than ``requests`` (``urllib``, ``http.client``).
+
+One test feeds a snippet holding each reported form (and each compliant or unseen one) to the same function, so a
+change that blinds the guard fails there.
 """
 
 import ast
@@ -39,8 +60,12 @@ EXPECTED_CALLS = {
 
 # The ``requests`` module functions that send a request. One called with no ``timeout`` keyword waits forever.
 _REQUESTS_VERBS = frozenset({'request', 'get', 'post', 'put', 'patch', 'delete', 'head', 'options'})
-# D-20: the JPL Small-Body Database request is not a portal request and is left alone.
+# D-20: the JPL Small-Body Database request is not a portal request, so the call rule (only) skips this file.
 _REQUESTS_EXEMPT_FILES = frozenset({'views.py'})
+# The names whose import from ``requests`` hands out a sender or a module that holds one.
+_REQUESTS_SESSION_NAMES = frozenset({'Session', 'session'})
+_REQUESTS_SENDER_MODULES = frozenset({'api', 'sessions', 'adapters'})
+_REQUESTS_IMPORTED_NAMES = _REQUESTS_VERBS | _REQUESTS_SESSION_NAMES | _REQUESTS_SENDER_MODULES | {'*'}
 
 
 def _source_trees():
@@ -69,35 +94,49 @@ def _make_request_calls():
     return found
 
 
+def _requests_attribute_path(node):
+    """Return ``'requests.sessions.Session'``-style text for an attribute chain rooted at ``requests``, or ``None``."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if parts and isinstance(node, ast.Name) and node.id == 'requests':
+        return '.'.join(['requests', *reversed(parts)])
+    return None
+
+
 def _requests_call_name(function):
     """Return ``'requests.get'``-style text if ``function`` is a ``requests`` send call, else ``None``.
 
-    Recognised receivers: the bare name ``requests``, ``requests.api``, a call to ``requests.Session()``, and a
-    variable whose name is ``session`` or ends in ``_session`` (a ``requests.Session`` held in a variable; a bare
-    ``Session()`` from ``from requests import Session`` is reported by its import).
+    Recognised receivers: the bare name ``requests``, any ``requests.<name>`` chain (``requests.api``), a call to
+    ``requests.Session()``, ``requests.session()`` or ``requests.sessions.Session()``, and a variable whose name is
+    ``session`` or ends in ``_session`` (a ``requests.Session`` held in a variable; a bare ``Session()`` from
+    ``from requests import Session`` is reported by its import). An attribute such as ``self.session`` is not
+    matched: ``request.session`` is Django's session store.
     """
     if not (isinstance(function, ast.Attribute) and function.attr in _REQUESTS_VERBS):
         return None
+    path = _requests_attribute_path(function)
+    if path is not None:
+        return path
     receiver = function.value
-    if isinstance(receiver, ast.Name) and receiver.id == 'requests':
-        return f'requests.{function.attr}'
-    if (
-        isinstance(receiver, ast.Attribute)
-        and receiver.attr == 'api'
-        and isinstance(receiver.value, ast.Name)
-        and receiver.value.id == 'requests'
-    ):
-        return f'requests.api.{function.attr}'
     if isinstance(receiver, ast.Name) and (receiver.id == 'session' or receiver.id.endswith('_session')):
         return f'{receiver.id}.{function.attr}'
-    if (
-        isinstance(receiver, ast.Call)
-        and isinstance(receiver.func, ast.Attribute)
-        and receiver.func.attr == 'Session'
-        and isinstance(receiver.func.value, ast.Name)
-        and receiver.func.value.id == 'requests'
+    if isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Attribute):
+        factory = _requests_attribute_path(receiver.func)
+        if factory is not None and receiver.func.attr in _REQUESTS_SESSION_NAMES:
+            return f'{factory}().{function.attr}'
+    return None
+
+
+def _timeout_problem(value):
+    """Return the reason text if the ``timeout`` keyword ``value`` is a literal ``None`` or holds one, else ``None``."""
+    if isinstance(value, ast.Constant) and value.value is None:
+        return 'with timeout=None'
+    if isinstance(value, (ast.Tuple, ast.List)) and any(
+        isinstance(element, ast.Constant) and element.value is None for element in value.elts
     ):
-        return f'requests.Session().{function.attr}'
+        return 'with a None read or connect timeout'
     return None
 
 
@@ -105,16 +144,19 @@ def _ways_round_the_call_scan(tree, relative):
     """Return ``['path:line reason', ...]`` for each way ``tree`` could send a portal request unseen by the call scan.
 
     ``_make_request_calls()`` only sees a call whose function is literally named ``make_request``. These forms
-    reach the same function, or the same network, without being one:
+    reach the same function, or the same network, without being one (the module docstring lists them, and what a
+    static scan cannot see):
 
-    * an import with an ``as`` alias (``from ... import make_request as portal_get``), or ``import requests as rq``
-      or ``from requests import get``, so a later call no longer carries the name;
+    * an import with an ``as`` alias (``from ... import make_request as portal_get``), or ``import requests as rq``,
+      so a later call no longer carries the name;
     * ``functools.partial(make_request, ...)``, or any other use of the name that is not the function of a call;
     * ``getattr(module, 'make_request')``, a string holding the name;
-    * a ``requests.get(...)``, ``requests.api.get(...)`` or ``session.get(...)`` style call with no ``timeout``
-      keyword, or with ``timeout=None`` (``requests``' own "wait forever"), except in the exempt JPL file;
-    * ``requests.Session``, ``from requests import Session`` and ``import requests.api`` (any ``requests``
-      submodule), which hand out a sender whose calls the checks above cannot always trace.
+    * a ``requests.get(...)``, ``requests.api.get(...)``, ``requests.session().get(...)`` or ``session.get(...)``
+      style call with no ``timeout`` keyword, with ``timeout=None`` (``requests``' own "wait forever") or with a
+      tuple or list timeout holding ``None``. The call rule skips the exempt JPL file; no other rule does;
+    * ``requests.Session``, ``requests.session``, ``requests.sessions.Session``, ``import requests.<submodule>`` and
+      ``from requests import <verb, Session, session, api, sessions, adapters or *>``, which hand out a sender
+      whose calls the checks above cannot always trace.
     """
     reasons = []
     call_functions = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
@@ -131,18 +173,15 @@ def _ways_round_the_call_scan(tree, relative):
         if isinstance(node, ast.ImportFrom) and (
             node.module == 'requests' or (node.module or '').startswith('requests.')
         ):
-            reasons.extend(
-                f'{where} imports {node.module}.{alias.name} directly'
-                for alias in node.names
-                if alias.name in _REQUESTS_VERBS or alias.name == 'Session'
-            )
-        if (
-            isinstance(node, ast.Attribute)
-            and node.attr == 'Session'
-            and isinstance(node.value, ast.Name)
-            and node.value.id == 'requests'
-        ):
-            reasons.append(f'{where} uses requests.Session')
+            for alias in node.names:
+                if alias.name in _REQUESTS_SENDER_MODULES and node.module == 'requests':
+                    reasons.append(f'{where} imports {node.module}.{alias.name}, a requests submodule')
+                elif alias.name in _REQUESTS_IMPORTED_NAMES:
+                    reasons.append(f'{where} imports {node.module}.{alias.name} directly')
+        if isinstance(node, ast.Attribute) and node.attr in _REQUESTS_SESSION_NAMES:
+            session_path = _requests_attribute_path(node)
+            if session_path is not None:
+                reasons.append(f'{where} uses {session_path}')
         is_name = isinstance(node, ast.Name) and node.id == 'make_request'
         is_attribute = isinstance(node, ast.Attribute) and node.attr == 'make_request'
         if (is_name or is_attribute) and id(node) not in call_functions:
@@ -155,8 +194,10 @@ def _ways_round_the_call_scan(tree, relative):
                 timeouts = [keyword.value for keyword in node.keywords if keyword.arg == 'timeout']
                 if not timeouts:
                     reasons.append(f'{where} calls {sender} with no timeout')
-                elif any(isinstance(value, ast.Constant) and value.value is None for value in timeouts):
-                    reasons.append(f'{where} calls {sender} with timeout=None')
+                for value in timeouts:
+                    problem = _timeout_problem(value)
+                    if problem is not None:
+                        reasons.append(f'{where} calls {sender} {problem}')
     return reasons
 
 
@@ -214,6 +255,19 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             'requests.api.get("https://example.org")\n'
             'session.post("https://example.org", timeout=5)\n'
             'session.post("https://example.org", timeout=None)\n'
+            'from requests import api\n'
+            'from requests import sessions\n'
+            'from requests import session\n'
+            'from requests.sessions import Session as S\n'
+            'from requests import *\n'
+            'requests.session().get("https://example.org")\n'
+            'requests.sessions.Session().get("https://example.org")\n'
+            'requests.get("https://example.org", timeout=(5, None))\n'
+            'requests.get("https://example.org", timeout=[None, 5])\n'
+            'requests.get("https://example.org", timeout=(5, 10))\n'
+            'requests.session().get("https://example.org", timeout=(5, 10))\n'
+            'self.session.get("key")\n'
+            'from requests.exceptions import ReadTimeout\n'
         )
         reasons = _ways_round_the_call_scan(snippet, 'snippet.py')
         expected = [
@@ -232,10 +286,26 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             'snippet.py:16 calls session.get with no timeout',
             'snippet.py:17 calls requests.api.get with no timeout',
             'snippet.py:19 calls session.post with timeout=None',
+            # IN-07: the submodule imports, the lowercase factory, requests.sessions.Session and a None inside a
+            # tuple or list timeout. The compliant timeout=(5, 10) lines (24, 25) add only the factory reference.
+            'snippet.py:20 imports requests.api, a requests submodule',
+            'snippet.py:21 imports requests.sessions, a requests submodule',
+            'snippet.py:22 imports requests.session directly',
+            'snippet.py:23 imports requests.sessions.Session directly',
+            'snippet.py:24 imports requests.* directly',
+            'snippet.py:25 uses requests.session',
+            'snippet.py:25 calls requests.session().get with no timeout',
+            'snippet.py:26 uses requests.sessions.Session',
+            'snippet.py:26 calls requests.sessions.Session().get with no timeout',
+            'snippet.py:27 calls requests.get with a None read or connect timeout',
+            'snippet.py:28 calls requests.get with a None read or connect timeout',
+            'snippet.py:30 uses requests.session',
         ]
         for reason in expected:
             self.assertIn(reason, reasons)
-        # Neither a call that carries a finite timeout nor the ordinary make_request call is reported.
+        # Not reported: a call with a finite timeout, timeout=(5, 10) included, the ordinary make_request call,
+        # ``self.session.get`` (``request.session`` is Django's session store, so an attribute is not matched) and
+        # an import of a requests name that sends nothing.
         self.assertCountEqual(reasons, expected)
 
     def test_the_requests_exemption_covers_only_the_named_file(self):
@@ -245,6 +315,26 @@ class PortalTimeoutGuardTest(SimpleTestCase):
         self.assertEqual(
             _ways_round_the_call_scan(snippet, 'other.py'), ['other.py:2 calls requests.get with no timeout']
         )
+
+    def test_the_requests_exemption_is_for_the_call_rule_only(self):
+        """IN-07: the import and ``Session`` rules still run on the exempt file, so the docstring may say so."""
+        snippet = ast.parse(
+            'import requests.api\n'
+            'from requests import Session\n'
+            'from requests import api\n'
+            'requests.get("https://example.org")\n'
+            'requests.session()\n'
+            'make_request("GET", "u")\n'
+            'functools.partial(make_request, "GET", "u")\n'
+        )
+        expected = [
+            'views.py:1 imports requests.api, a requests submodule',
+            'views.py:2 imports requests.Session directly',
+            'views.py:3 imports requests.api, a requests submodule',
+            'views.py:5 uses requests.session',
+            'views.py:7 uses make_request without calling it',
+        ]
+        self.assertCountEqual(_ways_round_the_call_scan(snippet, 'views.py'), expected)
 
     def test_the_timeout_constants_hold_the_decided_values(self):
         self.assertEqual(constants.PORTAL_REQUEST_TIMEOUT_SECONDS, 10)
