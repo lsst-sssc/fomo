@@ -631,7 +631,7 @@ Plans:
   5. An unused awarded night drawn as a filled bar shows a dashed border that can be seen on any proposal colour with no new ring colour, and the calendar legend has an entry explaining the status ring; tests for both, and the runbook describes them (FIX-19).
   6. The `django-test` hook's unit-suite command passes.
 
-**Plans**: 3/10 plans executed (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
+**Plans**: 4/10 plans executed (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
 
 Plans:
 
@@ -645,7 +645,7 @@ Plans:
 - [x] 42.1-03-PLAN.md — FIX-19 (tracer: `.cal-event-unused` drawn `2px dashed currentColor` with a 2.3:1 contrast floor over every palette fill, D-21): the status-ring legend from the same constants `status_border_css()` draws (no new ring colour, Phase 37 D-13), the runbook's marker table and ring paragraph
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 42.1-04-PLAN.md — FIX-18 (tracer: the gap ladder resolves an observation to its (site, aperture class) set and the one-entry site table is retired, D-19): the six developer-confirmed 0.4-metre sets (D-18), the four FIX-18 cases and an invariant test, the runbook's gap section and troubleshooting entry, `campaign_lifecycle_demo.ipynb` re-executed, the dome-exact todo; the last fix plan
+- [x] 42.1-04-PLAN.md — FIX-18 (tracer: the gap ladder resolves an observation to its (site, aperture class) set and the one-entry site table is retired, D-19): the six developer-confirmed 0.4-metre sets (D-18), the four FIX-18 cases and an invariant test, the runbook's gap section and troubleshooting entry, `campaign_lifecycle_demo.ipynb` re-executed, the dome-exact todo; the last fix plan
 
 **Wave 5** *(blocked on Wave 4 completion; developer checkpoint)*
 - [ ] 42.1-05-PLAN.md — Review and freeze (tracer: the 42.1 re-run addendum to the verifier brief with the docs-build rule, D-23, the ledger's 42.1 re-run scaffold, the corrected scope note): the pre-freeze `/gsd-code-review 42.1` with every fix-now finding fixed before the pin; then the code head pinned and the unit, functional, notebook guard and `django-test` hook runs recorded in `42.1-BASELINE.md` (SC 6) with the freeze rule
@@ -718,7 +718,7 @@ Plans:
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 6/7 | In Progress | - |
-| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 3/10 | In Progress | - |
+| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 4/10 | In Progress | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
