@@ -30,7 +30,6 @@ from solsys_code.campaign_attribution import (
     INSTRUMENT_FAMILY_ONLY_SIMILARITY,
     LCO_OBSCODE_SITE_CLASS,
     LCO_SITE_CLASS_OBSCODES,
-    LCO_SITE_CODE_TO_OBSCODE,
     MEDIUM_BAND_MIN,
     OBSERVED_TELESCOPE_OBSCODES,
     TELESCOPE_MATCH_APERTURE_ONLY,
@@ -217,14 +216,12 @@ class TestScoringAndBanding(TestCase):
         self.assertEqual(score, TELESCOPE_MATCH_NONE)
 
     def test_telescope_match_ogg_0m4_orphan_degrades_to_aperture_only_not_none(self):
-        """'ogg' hosts two telescopes (FTN 2m0 and the OGG-0m4), so it cannot be a key in
-        the site-keyed LCO_SITE_CODE_TO_OBSCODE table -- only the label-keyed
-        OBSERVED_TELESCOPE_OBSCODES table may bridge one of its telescopes to an obscode,
-        and only for FTN, the one label that names a single telescope. An 'OGG-0m4' orphan
-        (a different telescope, no obscode of its own resolvable in this table) must fall
-        through to the aperture-only signal against a run whose site is Haleakala but whose
-        obscode differs from FTN's -- never score TELESCOPE_MATCH_NONE, which would read as
-        a positive disconfirmation the evidence does not support."""
+        """'ogg' hosts two telescopes (FTN 2m0 and the OGG-0m4), so only the label-keyed
+        OBSERVED_TELESCOPE_OBSCODES table may bridge one of its telescopes to an obscode, and
+        only for FTN, the one label that names a single telescope. An 'OGG-0m4' orphan scored
+        against a run at an obscode LCO_SITE_CLASS_OBSCODES does not list (here 'XX1') must
+        fall through to the aperture-only signal -- never score TELESCOPE_MATCH_NONE, which would
+        read as a positive disconfirmation the evidence does not support."""
         ogg_0m4_site = Observatory.objects.create(obscode='XX1', name='Haleakala 0.4m', short_name='OGG-0m4')
         run = CampaignRun.objects.create(
             campaign=self.campaign,
@@ -1238,9 +1235,6 @@ class TestLcoTelescopeTable(TestCase):
 
     def test_soar_is_not_an_lco_site_and_is_not_listed(self):
         self.assertNotIn(OBSERVED_TELESCOPE_OBSCODES['SOAR'], LCO_OBSCODE_SITE_CLASS)
-
-    def test_the_legacy_site_table_is_unchanged_for_gap_analysis(self):
-        self.assertEqual(LCO_SITE_CODE_TO_OBSCODE, {'coj': 'E10'})
 
 
 class TestRecordTelescopeToken(TestCase):

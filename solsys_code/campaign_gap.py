@@ -24,9 +24,9 @@ from tom_observations.models import ObservationRecord
 
 from solsys_code.calendar_utils import derive_telescope, record_time_window
 from solsys_code.campaign_attribution import (
-    LCO_SITE_CODE_TO_OBSCODE,
+    LCO_SITE_CLASS_OBSCODES,
     OBSERVED_TELESCOPE_OBSCODES,
-    _extract_lco_site_code,
+    _lco_site_and_class,
 )
 from solsys_code.models import CampaignRun
 from solsys_code.observation_projector import facility_for_or_none
@@ -151,21 +151,25 @@ def observable_dates(site, start: date, end: date) -> set[date]:
     return observable
 
 
-def observation_site_obscode(record, attributed_site_obscode: str | None) -> str | None:
-    """D-17 site-resolution ladder for one observation event.
+def observation_site_obscodes(record, attributed_site_obscode: str | None) -> frozenset[str]:
+    """D-17 site-resolution ladder for one observation event, now set-valued (42.1 FIX-18, D-19).
 
     Resolution order: (1) the record's own ``parameters['observed_site']``/
     ``['observed_telescope']`` (the observation projector's one-time observed-site lookup,
     Phase 34 D-09), mapped through ``calendar_utils.derive_telescope()`` to a verified
-    telescope label and then to an obscode via ``campaign_attribution``'s label-keyed
-    ``OBSERVED_TELESCOPE_OBSCODES`` (the three renamed 2m0/4m0 telescopes) or, for a
-    SITECODE-CLASS label, its site-keyed ``LCO_SITE_CODE_TO_OBSCODE``; (2) failing that, the
-    obscode of the site of the CampaignRun this event is attributed to (``attributed_site_obscode``,
-    read from the caller's own ``CalendarEventMeta.run.site`` annotation); (3) otherwise
-    ``None`` -- the event is not assignable to any site.
+    telescope label. A label that names one telescope (FTN, FTS, SOAR) resolves to its own
+    obscode through ``campaign_attribution.OBSERVED_TELESCOPE_OBSCODES``; a ``<SITE>-<class>``
+    label resolves to every telescope of that site and aperture class, the whole set
+    ``campaign_attribution.LCO_SITE_CLASS_OBSCODES[(site, class)]`` (a COJ 1-metre observation
+    gives Q63 and Q64, never E10 -- the 2-metre). The match is on the (site, aperture class)
+    pair, not the dome: the stored enclosure is not used (42.1 D-19). (2) Failing that, the
+    obscode of the site of the CampaignRun this event is attributed to
+    (``attributed_site_obscode``, read from the caller's own ``CalendarEventMeta.run.site``
+    annotation); a class-wide run has no site, so an observation of one resolves through
+    rung 1 only. (3) Otherwise the empty set -- the event is not assignable to any site.
 
-    A ``None`` result must be reported by the caller as claimed-but-site-unknown and must
-    never be treated as a match for the caller's selected site.
+    An empty result must be reported by the caller as claimed-but-site-unknown and must never
+    be treated as a match for the caller's selected site.
 
     Args:
         record: the ObservationRecord being resolved (reads ``parameters`` only).
@@ -174,21 +178,29 @@ def observation_site_obscode(record, attributed_site_obscode: str | None) -> str
             run's own site is unset.
 
     Returns:
-        str | None: the resolved Observatory obscode, or None. Never raises: a missing
-            parameter key, an unmapped (site, telescope) pair and an unknown site code all
-            fall through to the next rung rather than raising.
+        frozenset[str]: the resolved Observatory obscodes, or an empty set. Never raises: a
+            missing parameter key, a value that is not a non-empty string, an unmapped
+            (site, telescope) pair and an unknown site code all fall through to the next rung
+            rather than raising.
     """
     parameters = record.parameters or {}
-    label = derive_telescope(parameters.get('observed_site'), parameters.get('observed_telescope'))
+    site = parameters.get('observed_site')
+    telescope = parameters.get('observed_telescope')
+    # aperture_class_from_telescope_code() calls len() on its argument, so a stored value that
+    # is not a non-empty string counts as missing rather than being passed on.
+    site = site if isinstance(site, str) and site else None
+    telescope = telescope if isinstance(telescope, str) and telescope else None
+    label = derive_telescope(site, telescope)
     if label:
         obscode = OBSERVED_TELESCOPE_OBSCODES.get(label)
-        if obscode is None:
-            lco_site_code = _extract_lco_site_code(label)
-            if lco_site_code:
-                obscode = LCO_SITE_CODE_TO_OBSCODE.get(lco_site_code)
         if obscode is not None:
-            return obscode
-    return attributed_site_obscode
+            return frozenset({obscode})
+        pair = _lco_site_and_class(label)
+        if pair is not None and pair in LCO_SITE_CLASS_OBSCODES:
+            return LCO_SITE_CLASS_OBSCODES[pair]
+    if isinstance(attributed_site_obscode, str) and attributed_site_obscode:
+        return frozenset({attributed_site_obscode})
+    return frozenset()
 
 
 def observation_claimed_dates(campaign, target, site) -> tuple[set[date], int]:
@@ -249,11 +261,11 @@ def observation_claimed_dates(campaign, target, site) -> tuple[set[date], int]:
             continue
         if classify_record(record, facility) not in _CLAIMING_DISPLAY_STATES:
             continue
-        obscode = observation_site_obscode(record, record.attributed_site_obscode)
-        if obscode is None:
+        obscodes = observation_site_obscodes(record, record.attributed_site_obscode)
+        if not obscodes:
             site_unknown_count += 1
             continue
-        if obscode != site.obscode:
+        if site.obscode not in obscodes:
             continue
         try:
             start_time, _end_time = record_time_window(record)

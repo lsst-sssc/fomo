@@ -16,6 +16,7 @@ targets).
 import inspect
 from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
+from types import SimpleNamespace
 from unittest import mock
 
 from django.core.cache import cache
@@ -441,9 +442,9 @@ class TestObservationClaimedDates(TestCase):
             altitude=3055.0,
             timezone='Pacific/Honolulu',
         )
-        # Siding Spring/FTS -- a real, verified rung-1 SITECODE-CLASS resolution target:
-        # derive_telescope('coj', '1m0a') -> 'COJ-1m0' -> LCO_SITE_CODE_TO_OBSCODE['coj'] ->
-        # 'E10'. Used as the "resolves to a DIFFERENT observatory" fixture below.
+        # Siding Spring/FTS -- a real rung-1 label resolution target: derive_telescope('coj',
+        # '2m0a') -> 'FTS' -> campaign_attribution.OBSERVED_TELESCOPE_OBSCODES['FTS'] -> 'E10'.
+        # Used as the "resolves to a DIFFERENT observatory" fixture below.
         cls.other_site = Observatory.objects.create(
             obscode='E10',
             name='Siding Spring (FTS)',
@@ -538,12 +539,13 @@ class TestObservationClaimedDates(TestCase):
             status='COMPLETED',
             scheduled_start=datetime(2026, 8, 15, 22, 0, tzinfo=dt_timezone.utc),
             scheduled_end=datetime(2026, 8, 16, 4, 0, tzinfo=dt_timezone.utc),
-            parameters={'observed_site': 'coj', 'observed_telescope': '1m0a'},
+            parameters={'observed_site': 'coj', 'observed_telescope': '2m0a'},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
         self.assertEqual(observation_claimed, set())
         self.assertEqual(site_unknown, 0)
-        # Sanity: the SAME record does claim its night for the site it actually resolves to.
+        # Sanity: the SAME record (a COJ 2-metre, the FTS) does claim its night at E10, the
+        # telescope it actually resolves to.
         other_claimed, _ = observation_claimed_dates(self.campaign, self.target, self.other_site)
         self.assertEqual(other_claimed, {date(2026, 8, 15)})
 
@@ -747,6 +749,78 @@ class TestObservationClaimedDates(TestCase):
         # gap_dates must still be computed from the UNBOUNDED claimed set -- the
         # out-of-range run does not resurrect the in-range night as a "gap".
         self.assertEqual(result['gap_dates'], [])
+
+
+@override_settings(CACHES=TEST_CACHES)
+class TestObservationSiteResolutionByTelescopeClass(TestCase):
+    """42.1 FIX-18 (D-18, D-19): the gap analysis resolves an observation to the set of LCO
+    telescopes of its (site, aperture class) pair -- never one obscode per site, and never the
+    dome -- so a COJ 1-metre observation is counted at Q63 and Q64, never at E10 (the 2-metre).
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        # Every site carries a usable timezone: observation_claimed_dates() returns an empty set
+        # for a site without one (research Pitfall 8), which would let a negative test pass for
+        # the wrong reason.
+        cls.sites = {
+            obscode: Observatory.objects.create(
+                obscode=obscode, name=f'Gap fixture {obscode}', short_name=obscode, timezone=zone
+            )
+            for obscode, zone in (
+                ('E10', 'Australia/Sydney'),
+                ('Q63', 'Australia/Sydney'),
+                ('Q64', 'Australia/Sydney'),
+            )
+        }
+        cls.campaign = TargetList.objects.create(name='Telescope Class Resolution Campaign')
+        cls.target = NonSiderealTargetFactory.create()
+        cls.campaign.targets.add(cls.target)
+
+    def setUp(self):
+        cache.clear()
+
+    def _make_record(self, observation_id, night, parameters):
+        """A COMPLETED record with a scheduled block on the UTC evening of ``night``."""
+        return _create_observation_record_without_projection(
+            target=self.target,
+            facility='LCO',
+            status='COMPLETED',
+            observation_id=observation_id,
+            scheduled_start=datetime(night.year, night.month, night.day, 22, 0, tzinfo=dt_timezone.utc),
+            scheduled_end=datetime(night.year, night.month, night.day, 23, 59, tzinfo=dt_timezone.utc),
+            parameters=parameters,
+        )
+
+    def _claimed_at(self, obscode):
+        return observation_claimed_dates(self.campaign, self.target, self.sites[obscode])
+
+    def test_the_resolution_is_a_set_of_obscodes_for_the_listed_pair(self):
+        """The ladder's rung 1 and its fall-through, asserted directly on the function."""
+        resolve = campaign_gap.observation_site_obscodes
+        coj_1m = SimpleNamespace(parameters={'observed_site': 'coj', 'observed_telescope': '1m0a'})
+        coj_2m = SimpleNamespace(parameters={'observed_site': 'coj', 'observed_telescope': '2m0a'})
+        ogg_2m = SimpleNamespace(parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'})
+        bare = SimpleNamespace(parameters={})
+        self.assertEqual(resolve(coj_1m, None), frozenset({'Q63', 'Q64'}))
+        self.assertEqual(resolve(coj_2m, None), frozenset({'E10'}))
+        self.assertEqual(resolve(ogg_2m, None), frozenset({'F65'}))
+        self.assertEqual(resolve(bare, 'W85'), frozenset({'W85'}))
+        self.assertEqual(resolve(bare, None), frozenset())
+        # The record's own observed site wins over the attributed run's site.
+        self.assertEqual(resolve(coj_1m, 'W85'), frozenset({'Q63', 'Q64'}))
+
+    def test_a_coj_one_metre_observation_claims_at_q63_and_q64_never_at_e10(self):
+        night = date(2026, 8, 15)
+        self._make_record('GAPCLASS-COJ-1M', night, {'observed_site': 'coj', 'observed_telescope': '1m0a'})
+        for obscode in ('Q63', 'Q64'):
+            with self.subTest(obscode=obscode):
+                claimed, site_unknown = self._claimed_at(obscode)
+                self.assertEqual(claimed, {night})
+                self.assertEqual(site_unknown, 0)
+        claimed_e10, site_unknown_e10 = self._claimed_at('E10')
+        self.assertEqual(claimed_e10, set())
+        self.assertEqual(site_unknown_e10, 0)
 
 
 @override_settings(CACHES=TEST_CACHES)

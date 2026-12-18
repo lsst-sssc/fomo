@@ -563,7 +563,6 @@ class TestTallyNightSiteTimezones(TestCase):
         self.assertIn('_NIGHT_SITE_TIMEZONES', inspect.getsource(campaign_tally))
         for module in (campaign_attribution, campaign_gap, proposal_allocation):
             self.assertNotIn('_NIGHT_SITE_TIMEZONES', inspect.getsource(module), module.__name__)
-        self.assertEqual(campaign_attribution.LCO_SITE_CODE_TO_OBSCODE, {'coj': 'E10'})
 
 
 class TestTallyForRun(CampaignTallyTestBase):

@@ -45,76 +45,44 @@ from solsys_code.telescope_runs import SITES as CLASSICAL_TELESCOPE_SITES
 
 logger = logging.getLogger(__name__)
 
-# --- Alias table: Observatory.obscode (MPC vocabulary) <-> LCO 3-letter site code ---------
+# --- Alias tables: Observatory.obscode (MPC vocabulary) <-> LCO telescope vocabulary ------
 #
 # D-11's telescope-match signal needs a bridge between Observatory.obscode (e.g. 'E10') and
-# the LCO 3-letter site codes calendar_utils.SITE_TELESCOPE_MAP uses (e.g. 'coj'). No
-# existing code bridges these two vocabularies (RESEARCH.md Pattern 2) -- this table IS that
-# bridge, seeded only from entries verified against a real source, mirroring
-# observer_codes.HORIZONS_OBSERVER_TO_OBSCODE's extension-rule discipline: verify against the
-# live Observatory table or the MPC Obscodes API before adding a row, never infer a mapping
+# the LCO 3-letter site codes and aperture classes calendar_utils.SITE_TELESCOPE_MAP uses (e.g.
+# 'coj', '2m0'). No existing code bridges these two vocabularies (RESEARCH.md Pattern 2) -- the
+# two tables below ARE that bridge, seeded only from entries verified against a real source,
+# mirroring observer_codes.HORIZONS_OBSERVER_TO_OBSCODE's extension-rule discipline: verify against
+# the live Observatory table or the MPC Obscodes API before adding a row, never infer a mapping
 # from the site name alone. A missing entry degrades the telescope signal to
-# TELESCOPE_MATCH_INDETERMINATE, never to TELESCOPE_MATCH_NONE (see telescope_match_score) --
-# an unverified site costs score precision, not correctness.
+# TELESCOPE_MATCH_INDETERMINATE or the aperture-only signal, never to TELESCOPE_MATCH_NONE (see
+# telescope_match_score) -- an unverified site costs score precision, not correctness.
 #
-# Verified 2026-08-01 against RESEARCH.md's live-DB query (CampaignRun pk=1's resolved
-# site): Observatory(obscode='E10', short_name='Siding Spring-Faulkes Telescope South') is
-# the real, already-resolved site for the 'coj' (Siding Spring) LCO site code.
-#
-# This table is keyed on a SITE code, which only gives a correct answer for a site that
-# hosts exactly one telescope. 'coj' is kept here on that basis, matching the RESEARCH.md
-# verification above. It must never be extended to a site that hosts more than one aperture
-# (SITE_TELESCOPE_MAP records that directly -- a site with more than one entry there is
-# multi-telescope) -- 'ogg' (FTN 2m0 + OGG-0m4) and the four still-unseeded codes below are
-# exactly that case, which is why they are not here.
-#
-# The other five LCO/SOAR site codes ('ogg', 'elp', 'lsc', 'cpt', 'tfn') stay deliberately
-# NOT added here: this worktree's local dev database is empty (a fresh checkout -- no
-# Observatory rows exist to verify against), and the public MPC bulk Obscodes API returns
-# MULTIPLE obscodes per LCO site (e.g. Cerro Tololo/'lsc' alone has W85/W86/W87/W89/I02/807
-# -- one per physical dome/instrument, not one per site), so there is no way to pick "the"
-# canonical obscode for a whole LCO site from that bulk list alone -- it must be read off
-# whichever specific Observatory row this codebase's CampaignRun.site actually resolves to
-# for that site, which requires the live application database. Leaving these five unseeded
-# is this table's own extension rule working as designed, not an oversight -- see
-# 28-02-SUMMARY.md for the original verification record on the first four; 'ogg' joined this
-# list rather than being seeded here specifically because a site-keyed entry cannot
-# distinguish its two telescopes (see OBSERVED_TELESCOPE_OBSCODES below for how 'ogg's one
-# unambiguous telescope, FTN, is still scored).
-#
-# 41.1-17 (FIX-12): attribution no longer reads this table -- telescope_match_score() step 2 keys
-# on LCO_SITE_CLASS_OBSCODES below. It is kept, unchanged, only for gap-analysis rung 1
-# (campaign_gap.observation_site_obscode()), its only reader (proposal allocation reads
-# LCO_SITE_CLASS_OBSCODES since 41.1-18). 'coj' -> 'E10'
-# names the FTS 2m0, so a COJ 1m0 observation still resolves to E10 there: a known approximation,
-# the gap-analysis half of SEED-261007-j63, left for the next change to gap-analysis site
-# resolution (Phase 42's GAPB-01 is the expected trigger). Do not add a site here.
-LCO_SITE_CODE_TO_OBSCODE: dict[str, str] = {
-    'coj': 'E10',
-}
+# A table keyed on a SITE code gives a correct answer only for a site that hosts exactly one
+# telescope, and every LCO site hosts more than one (SITE_TELESCOPE_MAP records that directly),
+# so no table here is keyed on a bare site code. Phase 42.1 (FIX-18) retired the last one, a
+# one-entry table that sent every Siding Spring ('coj') observation to E10, the 2-metre.
 
 # 34-02 Task 3's D-07 telescope-label rename retired the SITECODE-CLASS form for the three
 # telescopes each the sole 2m0/4m0 aperture at its site (SITE_TELESCOPE_MAP's ('ogg','2m0'),
 # ('sor','4m0') and the equivalent 'coj' 2m0 entry are now 'FTN'/'SOAR'/'FTS'), so those
 # labels carry no 3-letter site-code prefix a plain string-split can recover. This table
 # bridges them straight to an obscode -- LABEL-keyed, not site-keyed, which is what makes it
-# safe for 'ogg' and 'sor' even though LCO_SITE_CODE_TO_OBSCODE above cannot host 'ogg': a
-# label like 'FTN' names exactly one physical telescope, so it can never be confused with
-# 'OGG-0m4', the site's other aperture, the way a bare site code 'ogg' would be. Verified
-# against this codebase's own already-committed, independently-sourced Observatory fixtures:
-# 'F65' for FTN (Faulkes Telescope North, Haleakala) appears across
+# safe for 'ogg' and 'sor': a label like 'FTN' names exactly one physical telescope, so it can
+# never be confused with 'OGG-0m4', the site's other aperture, the way a bare site code 'ogg'
+# would be. Verified against this codebase's own already-committed, independently-sourced
+# Observatory fixtures: 'F65' for FTN (Faulkes Telescope North, Haleakala) appears across
 # test_import_campaign_csv.py/test_canonical_record_migration.py/test_campaign_approval.py/
 # test_reconcile_campaign_runs.py; 'I33' for SOAR (Cerro Pachon) appears in
-# test_campaign_gap.py; 'E10' for FTS matches the 'coj' entry above (RESEARCH.md) -- none
+# test_campaign_gap.py; 'E10' for FTS is the Siding Spring 2-metre (RESEARCH.md) -- none
 # inferred from the telescope name alone. 41.1-17: FTN's and FTS's obscodes also sit in
 # LCO_SITE_CLASS_OBSCODES below at their pairs ('ogg','2m0') and ('coj','2m0'); TestLcoTelescopeTable
 # pins that, so the two tables cannot drift apart.
 OBSERVED_TELESCOPE_OBSCODES: dict[str, str] = {'FTN': 'F65', 'FTS': 'E10', 'SOAR': 'I33'}
 
-# 41.1-17 (FIX-12): the (site, aperture class) telescope sets the attribution site tier keys on.
-# One entry per LCO (site, class) pair: the set of that pair's MPC obscodes. LCO_SITE_CODE_TO_OBSCODE
-# above keys one obscode per SITE and so cannot hold a site with more than one telescope, which is
-# every LCO site; this table is the seed's own form (SEED-261007-j63).
+# 41.1-17 (FIX-12): the (site, aperture class) telescope sets. One entry per LCO (site, class) pair:
+# the set of that pair's MPC obscodes. Since Phase 42.1 (FIX-18) this is the one LCO telescope table
+# that all three readers share: attribution's site tier (telescope_match_score step 2), proposal
+# allocation's fetchable set and the coverage-gap analysis (campaign_gap.observation_site_obscodes()).
 #
 # What is verified, and by whom: MPC confirms each obscode exists, with the name and longitude
 # recorded in .planning/phases/41.1-triage-fixes/41.1-LCO-TELESCOPES.md. Which site and aperture
