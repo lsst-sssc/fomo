@@ -34,7 +34,7 @@ Plan: 4 of 10
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 42.1 execution started
 
-Progress: 76/84 plans ([█████████░] 90%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (3 of 10 plans complete)
+Progress: [█████████░] 76/84 plans (90%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (3 of 10 plans complete)
 
 ## Performance Metrics
 
