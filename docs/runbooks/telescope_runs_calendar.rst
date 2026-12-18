@@ -2235,6 +2235,25 @@ rather than a blank page or a stale figure -- a portal outage is never
 visible to a public visitor as missing content, only as an honest "not yet
 known".
 
+Every request a tick sends to the LCO portal has a timeout (Phase 42.1):
+10 seconds for each per-request read and 30 seconds for each page of a
+request-group listing. A request that gets no answer in that time raises
+``ReadTimeout``, so one stalled read no longer holds the cron lock for days.
+What a timeout does depends on where it happens. A timed-out **status_refresh**
+read fails that step, and the existing failure email names it. A timed-out
+listing page in **discovery** fails that one proposal (its row's last-run
+summary reads ``failed: ReadTimeout``) and the step, while the other watched
+proposals still run. A timed-out per-request block lookup in **discovery** is
+counted under ``block lookups failed`` in that proposal's summary, keeps any
+time the record already holds, is retried on the next tick and does not fail
+the step. The **project_sweep** and **proposal_allocation** steps already had
+10-second timeouts. The log, the summaries and the email name the exception by
+its class only, never its message, a host or a URL. The timeout bounds each
+request, not the tick: a portal that answers every request slowly can still
+hold a tick past its slot, and such a tick does not end by itself. The
+"Repeated 'lock held' lines in the unattended log" entry below says how to
+end one.
+
 A proposal code on any other run is never sent to the portal -- for
 example an ESO code bracketed onto an NTT line of a classical schedule
 file. The step counts it under ``not fetchable: N`` in its log line, and
@@ -2845,9 +2864,9 @@ Work through these in order:
    the cron guard, trailing in parentheses for the runner. Only the cron
    guard's line above is what this checklist item means. One occurrence
    is normal (an overrunning tick colliding with the next scheduled one);
-   several in a row means a previous tick is stuck and needs
+   several in a row means a previous tick is still running and needs
    investigating -- see "Repeated 'lock held' lines in the unattended
-   log" below.
+   log" below, which says how to end a tick that does not finish by itself.
 
 Running it by hand
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -3607,6 +3626,21 @@ preventing an overlap. The heartbeat's alert window (expected interval +
 grace; see "The two failure signals" in :ref:`unattended-operation`
 above) is the structural backstop for exactly this case -- a permanently
 contended lock eventually alerts there too.
+
+Since Phase 42.1 every portal request a tick makes gives up after 10 seconds
+(30 seconds for a page of a request-group listing), so one stalled read now
+fails its step instead of holding the lock. That timeout bounds each request,
+not the tick: a portal that answers every request slowly can still keep a tick
+running past the next one, and such a tick does not end by itself. To end it,
+run ``pgrep -af run_unattended``. It lists two processes: the ``flock``
+wrapper from the crontab line and the Python process it started. End the
+Python process with ``kill <pid>``, and use ``kill -9 <pid>`` only if it is
+still there a minute later. Killing only the ``flock`` wrapper leaves the
+Python process running and the lock held. Once the Python process has exited,
+the kernel releases both the cron lock and the runner's own lock, and the next
+cron tick (at most 15 minutes later) runs normally. A tick ended this way
+writes no END banner and sends no completion ping, so the heartbeat stays late
+until the next good tick; that is expected.
 
 A status_refresh failure names an HTTP status code
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
