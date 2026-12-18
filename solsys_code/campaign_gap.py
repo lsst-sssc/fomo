@@ -203,6 +203,67 @@ def observation_site_obscodes(record, attributed_site_obscode: str | None) -> fr
     return frozenset()
 
 
+def selectable_site_obscodes(campaign) -> set[str]:
+    """The obscodes the gap page's site picker offers for ``campaign`` (WR-01, 42.1-REVIEW.md).
+
+    The picker offers an Observatory only when a run of the campaign sits at it
+    (``CampaignRun.site``), so a telescope with no run of its own, however many observations
+    resolved to it, cannot be selected. This is the same query ``CampaignGapAnalysisForm`` and
+    ``CampaignGapAnalysisView`` use (D-13); a test pins that the three agree.
+
+    Args:
+        campaign: the campaign TargetList.
+
+    Returns:
+        set[str]: the obscodes of the Observatory rows the picker offers.
+    """
+    return set(
+        Observatory.objects.filter(campaign_runs__campaign=campaign).distinct().values_list('obscode', flat=True)
+    )
+
+
+def _claiming_observations(campaign, target):
+    """Yield ``(record, obscodes)`` for each observation event on the campaign calendar that claims a night.
+
+    The one place D-16/D-17/D-18 are applied, shared by ``observation_claimed_dates()`` and
+    ``observation_claimed_elsewhere_count()`` so the two cannot disagree about which events
+    count. A record with no resolvable facility is yielded with an empty set (site unknown, the
+    same bucket an unresolvable site falls into -- never a 500, CR-03 of 37-REVIEW.md). A
+    record that is not OBSERVED or SCHEDULED claims nothing and is not yielded (D-16).
+
+    T-37-09: the queryset carries its own explicit ``.only()`` field restriction and never
+    eagerly joins the whole attributed-run row into memory -- a wide eager join could later
+    be widened to pull ``CampaignRun.contact_person``/``.contact_email`` onto a page that is
+    public. The attributed run's site obscode is read instead as a single annotated scalar
+    column.
+
+    Args:
+        campaign: the campaign TargetList.
+        target: the selected Target, or None.
+
+    Yields:
+        tuple[ObservationRecord, frozenset[str]]: a claiming record and its resolved obscodes
+            (empty when its site is not known).
+    """
+    qs = ObservationRecord.objects.filter(
+        Q(calendar_event_meta__run__campaign=campaign) | Q(target__in=campaign.targets.all())
+    )
+    if campaign.targets.count() != 1:
+        # Multi-target campaign: the same target rule claimed_dates() uses above.
+        qs = qs.filter(target=target)
+    qs = qs.annotate(attributed_site_obscode=F('calendar_event_meta__run__site__obscode'))
+    qs = qs.only('pk', 'status', 'facility', 'scheduled_start', 'scheduled_end', 'parameters')
+
+    for record in qs:
+        facility = facility_for_or_none(record)
+        if facility is None:
+            yield record, frozenset()
+            continue
+        if classify_record(record, facility) not in _CLAIMING_DISPLAY_STATES:
+            continue
+        yield record, observation_site_obscodes(record, record.attributed_site_obscode)
+
+
 def observation_claimed_dates(campaign, target, site) -> tuple[set[date], int]:
     """The second GAPB-01 claim source: observed/scheduled events on the campaign calendar.
 
@@ -213,13 +274,9 @@ def observation_claimed_dates(campaign, target, site) -> tuple[set[date], int]:
     OBSERVED- or SCHEDULED-classified record's placed block claims a night; a queued
     request's window claims nothing, and an expired/cancelled/failed/inconsistent record
     claims nothing. D-17: an event whose site cannot be resolved increments the
-    site-unknown counter and closes no gap.
-
-    T-37-09: this queryset carries its own explicit ``.only()`` field restriction and never
-    eagerly joins the whole attributed-run row into memory -- a wide eager join could later
-    be widened to pull ``CampaignRun.contact_person``/``.contact_email`` onto a page that is
-    public. The attributed run's site obscode is read instead as a single annotated scalar
-    column.
+    site-unknown counter and closes no gap. An event whose site is known but is not the
+    selected one is skipped here; one that resolves to no telescope the picker offers is
+    counted by ``observation_claimed_elsewhere_count()`` instead (WR-01).
 
     Args:
         campaign: the campaign TargetList.
@@ -239,29 +296,9 @@ def observation_claimed_dates(campaign, target, site) -> tuple[set[date], int]:
         logger.debug('observation_claimed_dates: site pk=%s has no usable timezone; skipping.', site.pk)
         return set(), 0
 
-    qs = ObservationRecord.objects.filter(
-        Q(calendar_event_meta__run__campaign=campaign) | Q(target__in=campaign.targets.all())
-    )
-    if campaign.targets.count() != 1:
-        # Multi-target campaign: the same target rule claimed_dates() uses above.
-        qs = qs.filter(target=target)
-    qs = qs.annotate(attributed_site_obscode=F('calendar_event_meta__run__site__obscode'))
-    qs = qs.only('pk', 'status', 'facility', 'scheduled_start', 'scheduled_end', 'parameters')
-
     observation_claimed: set[date] = set()
     site_unknown_count = 0
-    for record in qs:
-        # CR-03 (37-REVIEW.md): facility_for_or_none() never raises for a stale/
-        # unconfigured facility name. A record with no resolvable facility is counted as
-        # site-unknown, the same bucket a resolvable-but-unattributed site already falls
-        # into just below -- never a 500 on the gap-analysis page.
-        facility = facility_for_or_none(record)
-        if facility is None:
-            site_unknown_count += 1
-            continue
-        if classify_record(record, facility) not in _CLAIMING_DISPLAY_STATES:
-            continue
-        obscodes = observation_site_obscodes(record, record.attributed_site_obscode)
+    for record, obscodes in _claiming_observations(campaign, target):
         if not obscodes:
             site_unknown_count += 1
             continue
@@ -275,6 +312,34 @@ def observation_claimed_dates(campaign, target, site) -> tuple[set[date], int]:
         observation_claimed.add(observing_night(start_time, site_zone))
 
     return observation_claimed, site_unknown_count
+
+
+def observation_claimed_elsewhere_count(campaign, target) -> int:
+    """How many claiming observations resolve only to telescopes the site picker does not offer (WR-01).
+
+    An observation of a class-wide run resolves to every telescope of its (site, aperture class)
+    pair (FIX-18), but the picker offers an Observatory only when a run of the campaign sits at it,
+    and the twelve 0.4-metre obscodes have no Observatory row at all. An observation whose resolved
+    obscodes are non-empty and contain no obscode the picker offers is therefore visible on no
+    selectable page; it is counted here so it does not vanish. An observation that resolves to at
+    least one offered telescope is not counted (its night shows on that telescope's page), and one
+    whose site is not known stays in ``observation_claimed_dates()``'s site-unknown count.
+
+    The figure does not depend on the selected site: it is one count per campaign and target.
+
+    Args:
+        campaign: the campaign TargetList.
+        target: the selected Target, or None.
+
+    Returns:
+        int: the number of claiming observations counted once each.
+    """
+    selectable = selectable_site_obscodes(campaign)
+    return sum(
+        1
+        for _record, obscodes in _claiming_observations(campaign, target)
+        if obscodes and obscodes.isdisjoint(selectable)
+    )
 
 
 def claimed_dates(campaign, target, site) -> tuple[set[date], list, list, list, set[date], int]:
@@ -407,9 +472,12 @@ def _compute_gap(campaign, target, site, start: date, end: date) -> dict:
             sun_event() call raised, i.e. dates in range that are neither observable nor
             known-unavailable), and claimed_site_unknown_count (GAPB-01/D-17: number of
             observation events on the campaign calendar that could not be assigned to any
-            site -- counted, never silently dropped).
+            site -- counted, never silently dropped), and claimed_elsewhere_count (WR-01: number
+            of observation events whose site is known but is none of the telescopes the site
+            picker offers for this campaign -- counted, so they do not vanish).
     """
     obs = observable_dates(site, start, end)
+    elsewhere_count = observation_claimed_elsewhere_count(campaign, target)
     (
         claimed,
         undated_runs,
@@ -445,6 +513,7 @@ def _compute_gap(campaign, target, site, start: date, end: date) -> dict:
         'unknown_date_count': unknown_date_count,
         'observation_claimed_dates': sorted(d for d in observation_claimed if start <= d <= end),
         'claimed_site_unknown_count': site_unknown_count,
+        'claimed_elsewhere_count': elsewhere_count,
     }
 
 

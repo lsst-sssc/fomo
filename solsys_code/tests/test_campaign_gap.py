@@ -31,6 +31,7 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 from solsys_code import campaign_gap, campaign_utils
 from solsys_code.calendar_utils import SITE_TELESCOPE_MAP
 from solsys_code.campaign_attribution import LCO_SITE_CLASS_OBSCODES
+from solsys_code.campaign_forms import CampaignGapAnalysisForm
 from solsys_code.campaign_gap import (
     DEFAULT_WINDOW_DAYS,
     MAX_WINDOW_DAYS,
@@ -955,6 +956,161 @@ class TestObservationSiteResolutionByTelescopeClass(TestCase):
                 record = SimpleNamespace(parameters={'observed_site': site, 'observed_telescope': f'{aperture_class}a'})
                 self.assertEqual(resolve(record, None), LCO_SITE_CLASS_OBSCODES[(site, aperture_class)])
                 self.assertGreaterEqual(len(resolve(record, None)), 1)
+
+    # WR-01 (42.1-REVIEW.md): the "claimed at another telescope" figure. The picker offers an
+    # Observatory only when a run of the campaign sits at it, so here (a class-wide run and one run
+    # at W85) it offers W85 alone. An observation that resolves only to telescopes the picker does
+    # not offer used to vanish from every selectable page; it is now counted on its own line.
+
+    def _elsewhere(self):
+        return campaign_gap.observation_claimed_elsewhere_count(self.campaign, self.target)
+
+    def test_the_selectable_obscodes_are_the_ones_the_gap_form_offers(self):
+        """The count's idea of 'offered' must be the picker's: the form's own site queryset."""
+        form = CampaignGapAnalysisForm(campaign=self.campaign)
+        offered_by_form = set(form.fields['site'].queryset.values_list('obscode', flat=True))
+        self.assertEqual(offered_by_form, {'W85'})
+        self.assertEqual(set(campaign_gap.selectable_site_obscodes(self.campaign)), offered_by_form)
+
+    def test_nothing_claimed_elsewhere_counts_zero(self):
+        self.assertEqual(self._elsewhere(), 0)
+
+    def test_an_observation_at_a_telescope_the_picker_does_not_offer_is_counted_elsewhere(self):
+        record = self._make_record(
+            'GAPELSE-COJ-1M', date(2026, 8, 24), {'observed_site': 'coj', 'observed_telescope': '1m0a'}
+        )
+        self._attribute(record, self.class_wide_run)
+        self.assertEqual(self._elsewhere(), 1)
+        # It is not site-unknown: its site is known, only the picker cannot show it.
+        claimed, site_unknown = self._claimed_at('W85')
+        self.assertEqual(claimed, set())
+        self.assertEqual(site_unknown, 0)
+
+    def test_an_observation_visible_at_an_offered_telescope_is_not_counted_elsewhere(self):
+        """An LSC 1-metre record resolves to W85, W86 and W87; W85 is offered, so its page shows it."""
+        night = date(2026, 8, 25)
+        record = self._make_record('GAPELSE-LSC-1M', night, {'observed_site': 'lsc', 'observed_telescope': '1m0a'})
+        self._attribute(record, self.class_wide_run)
+        self.assertEqual(self._elsewhere(), 0)
+        claimed_w85, _ = self._claimed_at('W85')
+        self.assertEqual(claimed_w85, {night})
+
+    def test_a_site_unknown_observation_stays_site_unknown_and_is_not_counted_elsewhere(self):
+        record = self._make_record('GAPELSE-UNKNOWN', date(2026, 8, 26), {})
+        self._attribute(record, self.class_wide_run)
+        self.assertEqual(self._elsewhere(), 0)
+        _claimed, site_unknown = self._claimed_at('W85')
+        self.assertEqual(site_unknown, 1)
+
+    def test_only_claiming_observations_are_counted_elsewhere(self):
+        """A queued request window or a cancelled record claims no night, so it is claimed nowhere."""
+        for observation_id, status in (('GAPELSE-QUEUED', 'PENDING'), ('GAPELSE-CANCELED', 'CANCELED')):
+            _create_observation_record_without_projection(
+                target=self.target,
+                facility='LCO',
+                status=status,
+                observation_id=observation_id,
+                parameters={
+                    'observed_site': 'coj',
+                    'observed_telescope': '1m0a',
+                    'start': '2026-08-27T22:00:00',
+                    'end': '2026-08-28T04:00:00',
+                },
+            )
+        self.assertEqual(self._elsewhere(), 0)
+        # Positive control: the same parameters on a COMPLETED record with a block are counted.
+        self._make_record('GAPELSE-CONTROL', date(2026, 8, 27), {'observed_site': 'coj', 'observed_telescope': '1m0a'})
+        self.assertEqual(self._elsewhere(), 1)
+
+    def test_each_observation_is_counted_once_however_many_telescopes_it_resolves_to(self):
+        for index, hour in enumerate((10, 12)):
+            self._make_record(
+                f'GAPELSE-TWICE-{index}',
+                date(2026, 8, 28),
+                {'observed_site': 'coj', 'observed_telescope': '1m0a'},
+                hour=hour,
+            )
+        self.assertEqual(self._elsewhere(), 2)
+
+
+@override_settings(CACHES=TEST_CACHES)
+class TestGapAnalysisViewClassWideCampaign(TestCase):
+    """WR-01 (42.1-REVIEW.md): the gap page of a campaign with a class-wide run and a sited run.
+
+    A COMPLETED LSC 1-metre record attributed to the class-wide run resolves to W85, W86 and W87.
+    The picker offers E10 only (the one place a run of the campaign sits), so the record cannot be
+    seen on any selectable page. It used to be reported as site unknown; it must not vanish, and
+    it must not be reported as site unknown either.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.e10 = Observatory.objects.create(
+            obscode='E10', name='Siding Spring (FTS)', short_name='FTS', timezone='Australia/Sydney'
+        )
+        cls.target = NonSiderealTargetFactory.create()
+        cls.campaign = TargetList.objects.create(name='Class-wide And Sited Campaign')
+        cls.campaign.targets.add(cls.target)
+        cls.class_wide_run = CampaignRun.objects.create(
+            campaign=cls.campaign,
+            telescope_instrument='LCO 1m0 network',
+            site=None,
+            telescope_class='1m0',
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        CampaignRun.objects.create(
+            campaign=cls.campaign,
+            telescope_instrument='FTS MuSCAT4',
+            site=cls.e10,
+            window_start=date(2026, 8, 1),
+            window_end=date(2026, 8, 1),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+
+    def setUp(self):
+        cache.clear()
+
+    def _record_at_lsc(self, observation_id='GAPVIEW-LSC-1M'):
+        start = datetime(2026, 8, 17, 4, 0, tzinfo=dt_timezone.utc)
+        record = _create_observation_record_without_projection(
+            target=self.target,
+            facility='LCO',
+            status='COMPLETED',
+            observation_id=observation_id,
+            scheduled_start=start,
+            scheduled_end=start + timedelta(hours=1),
+            parameters={'observed_site': 'lsc', 'observed_telescope': '1m0a'},
+        )
+        event = CalendarEvent.objects.create(
+            title=f'Attributed {observation_id}', start_time=record.scheduled_start, end_time=record.scheduled_end
+        )
+        CalendarEventMeta.objects.create(event=event, run=self.class_wide_run, observation_record=record)
+        return record
+
+    def _get_e10_page(self):
+        url = reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk})
+        params = {'site': self.e10.pk, 'start_date': '2026-08-10', 'end_date': '2026-08-20'}
+        with mock.patch('solsys_code.campaign_gap.sun_event', return_value=None):
+            return self.client.get(url, params)
+
+    def test_the_picker_offers_the_sited_run_telescope_only(self):
+        response = self.client.get(reverse('campaigns:gap_analysis', kwargs={'pk': self.campaign.pk}))
+        self.assertEqual(list(response.context['form'].fields['site'].queryset), [self.e10])
+
+    def test_a_class_wide_observation_at_an_unselectable_telescope_is_claimed_elsewhere_not_site_unknown(self):
+        self._record_at_lsc()
+        response = self._get_e10_page()
+        self.assertEqual(response.status_code, 200)
+        result = response.context['result']
+        self.assertEqual(result['claimed_elsewhere_count'], 1)
+        self.assertEqual(result['claimed_site_unknown_count'], 0)
+        self.assertContains(response, 'claimed at another telescope')
+        self.assertNotContains(response, 'could not\n    be assigned to a site')
+
+    def test_a_page_with_nothing_claimed_elsewhere_does_not_show_the_line(self):
+        response = self._get_e10_page()
+        self.assertEqual(response.context['result']['claimed_elsewhere_count'], 0)
+        self.assertNotContains(response, 'claimed at another telescope')
 
 
 @override_settings(CACHES=TEST_CACHES)

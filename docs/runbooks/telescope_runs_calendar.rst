@@ -3223,6 +3223,25 @@ for any specific site, because the page cannot tell which site's gaps it would
 have closed. The page caches its result for up to an hour, so after an upgrade
 it can show the old answer for that long.
 
+**Which telescopes the site list offers, and the "claimed at another
+telescope" line.** The site list on the gap page is unchanged: a telescope
+appears in it only when a run of the campaign sits at it and an Observatory
+row exists for it. A campaign with one class-wide 1-metre run and one run at
+E10 therefore offers E10 and nothing else, and the twelve 0.4-metre
+telescopes, which have no Observatory row, cannot be selected at all. An
+observation can resolve only to telescopes the list does not offer, such as
+an LSC 1-metre observation of a campaign that has no run at W85, W86 or W87.
+Its night cannot appear on any page that can be selected, so the page counts
+it on a separate line, **claimed at another telescope**, beside the **claimed,
+site unknown** line. The two lines mean different things: site unknown says the
+observation's telescope could not be worked out; claimed at another telescope
+says it was worked out and is not one the list offers. An observation that
+resolves to at least one telescope the list does offer is not on the new line,
+because it shows on that telescope's own page. Neither line closes a gap on the
+page being read. To see such an observation's night, add a run of the campaign
+at that telescope (and an Observatory row for it, if it has none), and the
+telescope joins the list.
+
 The page also carries forward the needs-review lists that predate this
 phase: runs with no date at all (**undated**), approved runs not
 attributed to either campaign target on a multi-target campaign
@@ -3778,6 +3797,14 @@ observation on either dome closes the gap at both.
 
 **Fix:** nothing to fix. Matching by dome is recorded as later work. Do not
 edit the list by hand to force a dome.
+
+A telescope appears in the page's site list only when a run of the campaign
+sits at it and an Observatory row exists for it, so the telescopes an
+observation is counted at are not all ones you can select. An observation that
+resolves only to telescopes the list does not offer is shown on the **claimed
+at another telescope** line instead; it is not lost, and it is not site
+unknown. To bring its night up on a page, add a run of the campaign at one of
+its telescopes, with an Observatory row for it.
 
 See also
 -----------

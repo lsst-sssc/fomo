@@ -74,6 +74,18 @@
 </div>
 {% endif %}
 
+{% if result.claimed_elsewhere_count > 0 %}
+<div class="alert alert-secondary mb-4">
+  <h5 class="fw-bold mb-1"><i class="fa fa-map-marker me-2"></i>Claimed at another telescope</h5>
+  <p class="mb-0">
+    {{ result.claimed_elsewhere_count }} observation(s) on this campaign's calendar were
+    claimed at another telescope, one this page cannot select. A telescope is offered in the site list
+    only when a run of this campaign sits at it and it has an observatory record. They are counted here,
+    not ignored, and close no gap on this page.
+  </p>
+</div>
+{% endif %}
+
 {% if result.unknown_date_count > 0 %}
 <p class="text-muted mb-4">
   <small>{{ result.unknown_date_count }} date(s) could not be evaluated for this site and are excluded from this list.</small>
