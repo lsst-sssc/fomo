@@ -775,6 +775,18 @@ class MonthCellUnusedNightRenderTest(TestCase):
         self.assertNotIn('data-unused="1"', content)
         self.assertNotIn('[U] NTT/EFOSC2', content)
 
+    def test_the_unused_rule_declares_a_two_pixel_dash_in_the_text_colour(self):
+        # 42.1 D-21 (FIX-19): the dash is drawn in the chip's own text colour at 2px so it shows on a
+        # filled all-day bar in any proposal colour, and both class strings are still rendered.
+        content = self._get_calendar(2026, 8).content.decode()
+        rule = re.search(r'\.cal-event-unused\s*\{([^}]*)\}', content)
+        self.assertIsNotNone(rule)
+        self.assertIn('border: 2px dashed currentColor;', rule.group(1))
+        self.assertIn('opacity: 0.55;', rule.group(1))
+        self.assertNotIn('box-shadow', rule.group(1))
+        self.assertIn('cal-event-classical cal-event-unused', content)
+        self.assertIn('cal-event-timed cal-event-unused', content)
+
     def test_rendering_the_month_view_leaves_stored_titles_byte_identical(self):
         before_all_day_title = self.elapsed_all_day_event.title
         before_timed_title = self.elapsed_timed_event.title

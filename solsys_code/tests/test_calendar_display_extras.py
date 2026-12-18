@@ -5,8 +5,10 @@ public tags: proposal_color (DISPLAY-04, D-04/D-05), status_border_css (DISPLAY-
 D-08/D-09), and visible_proposals (DISPLAY-07, D-02/D-04/D-06).
 """
 
+import re
 from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 from django.db.models.signals import m2m_changed, post_save
@@ -43,6 +45,15 @@ from solsys_code.templatetags.calendar_display_extras import (
     unused_night_decoration,
     visible_classical_telescopes,
     visible_proposals,
+)
+
+# 42.1 D-21 (FIX-19): the lowest contrast the unused-night dash may reach against its own fill, both
+# composited at the rule's opacity over the white day cell. NEUTRAL_SLOT_COLOR is the weakest palette
+# entry at about 2.37:1; a later palette or opacity change that drops below this makes the dash invisible.
+UNUSED_DASH_CONTRAST_FLOOR = 2.3
+
+CALENDAR_TEMPLATE = (
+    Path(__file__).resolve().parents[2] / 'src' / 'templates' / 'tom_calendar' / 'partials' / 'calendar.html'
 )
 
 QUEUED_BOX_SHADOW = 'box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);'
@@ -447,6 +458,45 @@ class TestTelescopeStripeContrast(TestCase):
         max_l_for_neutral_darker_side = (l_neutral + 0.05) / 3 - 0.05
         l_pure_blue = _relative_luminance('#0000ff')
         self.assertGreater(l_pure_blue, max_l_for_neutral_darker_side)
+
+
+class TestUnusedNightDashContrast(SimpleTestCase):
+    """42.1 D-21 (FIX-19): the unused awarded night's dashed border, drawn as ``currentColor`` (the text
+    colour ``text_color_for_bg`` picked from the fill's luminance), stays visible on a filled all-day bar
+    in every proposal colour. The rule is read from calendar.html itself, so a later palette or opacity
+    change that makes the dash invisible fails here."""
+
+    @staticmethod
+    def _unused_rule_body() -> str:
+        matches = re.findall(r'\.cal-event-unused\s*\{([^}]*)\}', CALENDAR_TEMPLATE.read_text())
+        assert len(matches) == 1, (
+            f'expected exactly one .cal-event-unused rule in {CALENDAR_TEMPLATE}, found {len(matches)}'
+        )
+        return matches[0]
+
+    @staticmethod
+    def _over_white(hex_color: str, alpha: float) -> str:
+        """Composite a '#rrggbb' colour at ``alpha`` opacity over white, as the day cell shows it."""
+        h = hex_color.lstrip('#')
+        if len(h) == 3:
+            h = ''.join(ch * 2 for ch in h)
+        channels = [round(alpha * int(h[i : i + 2], 16) + (1 - alpha) * 255) for i in (0, 2, 4)]
+        return '#{:02x}{:02x}{:02x}'.format(*channels)
+
+    def test_the_rule_declares_two_pixel_dash_in_the_text_colour_and_no_shadow(self):
+        body = self._unused_rule_body()
+        self.assertIn('opacity: 0.55;', body)
+        self.assertIn('border: 2px dashed currentColor;', body)
+        self.assertNotIn('box-shadow', body)
+
+    def test_dash_clears_the_contrast_floor_on_every_palette_fill(self):
+        body = self._unused_rule_body()
+        alpha = float(re.search(r'opacity:\s*([0-9.]+);', body).group(1))
+        for fill in [*PROPOSAL_PALETTE, NEUTRAL_SLOT_COLOR]:
+            with self.subTest(fill=fill):
+                dash = self._over_white(text_color_for_bg(fill), alpha)
+                faded_fill = self._over_white(fill, alpha)
+                self.assertGreaterEqual(_contrast_ratio(dash, faded_fill), UNUSED_DASH_CONTRAST_FLOOR)
 
 
 class TestProjectorMarkerRings(TestCase):

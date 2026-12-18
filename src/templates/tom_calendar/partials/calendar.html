@@ -180,11 +180,14 @@
   /* D-13 (Phase 37 Plan 06, UNUSED-01): style-only channel for an unused awarded night --
      reduced opacity plus a dashed border, distinct at a glance from a realised night. The
      [U] text token (prepended to the title below) is the OTHER channel; this rule never
-     replaces it, and D-13 explicitly forbids a fourth status_border_css() ring colour for
-     this state, so no box-shadow is added here. */
+     replaces it. 42.1 D-21 (FIX-19): the dash is 2px and drawn in the element's own text
+     colour, which text_color_for_bg already chose from the fill's luminance, so it shows on a
+     filled bar in any proposal colour (TestUnusedNightDashContrast pins a 2.3:1 floor over
+     every palette fill). D-13 still forbids a fourth status_border_css() ring colour for this
+     state, so this rule draws no box-shadow ring. */
   .cal-event-unused {
     opacity: 0.55;
-    border: 1px dashed rgba(0, 0, 0, 0.45);
+    border: 2px dashed currentColor;
   }
 </style>
 
