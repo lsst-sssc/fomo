@@ -309,20 +309,24 @@ every state, final as of this phase:
        nothing scheduled or observed on it. Never stored in a title: it is
        added only when the calendar page is rendered, on a muted chip, so
        an operator reading a stored ``CalendarEvent.title`` directly (in
-       the admin, say) never sees it. See "What does a run's or a
+       the admin, say) never sees it. The muted chip has a dashed outline
+       drawn in the chip's own text colour, so the outline shows on a
+       filled all-day bar in any proposal colour as well as on a timed chip;
+       it still has no ring of its own. See "What does a run's or a
        campaign's public tally show?" below.
 
 You do not need to come back to this runbook to decode a marker on the
 calendar page itself: the calendar carries its own status **legend** row,
 listing every marker above beside its meaning, so an operator reading a
-month cell can decode it at a glance. The ring drawn around a month cell
-follows the same vocabulary: a Queued or an Inconsistent record entry is
-ringed, a Scheduled or Observed entry is not, and an expired (``[X]``),
-part-observed (``[o]``), cancelled, failed or weathered entry carries the
-terminal ring. The unused marker
-(``[U]``) adds no ring of its own -- it is shown only by that muted chip
-and its ``[U]`` text token, precisely so the signal never depends on
-colour alone.
+month cell can decode it at a glance. The legend row also explains the
+ring drawn around a month cell, with one entry for each ring. A grey ring
+marks a Queued (``[Q]``) entry. A red ring marks an expired (``[X]``),
+part-observed (``[o]``), cancelled (``[C]``), failed (``[F]``), weathered
+(``[W]``) or inconsistent (``[?]``) entry, so an Inconsistent record has
+the red ring, not the grey one. A Scheduled or Observed entry has no
+ring. The unused marker (``[U]``) adds no ring of its own -- it is shown
+only by its muted chip with the dashed outline and its ``[U]`` text token,
+precisely so the signal never depends on colour alone.
 
 **The telescope token.** The word between the marker and the target -- also
 stored in the event's ``telescope`` field -- names where the request runs,
