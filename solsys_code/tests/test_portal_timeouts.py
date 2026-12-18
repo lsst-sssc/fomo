@@ -39,9 +39,10 @@ What a static scan cannot see, and so does not promise to catch:
 One test feeds a snippet to the same function, so a change that blinds the guard to a reported form fails there. The
 snippet holds each form listed above as reported (each of the eight verbs, a ``*_session`` variable, a variable and a
 parameter named ``session``, ``**kwargs`` with no ``timeout``, each import form, ``make_request`` used as a name and as
-an attribute without a call), the compliant ``timeout=(5, 10)`` and the unseen ``self.session.get``. No snippet holds
-the other unseen forms (``getattr(requests, 'get')``, ``importlib.import_module``, ``__import__``, a ``timeout`` that
-is a name, ``Session.send()``, ``urllib`` and ``http.client``), so nothing pins that they stay unreported.
+an attribute without a call), the compliant ``timeout=(5, 10)``, the unseen ``self.session.get`` and a ``requests`` call
+whose ``timeout`` is a name. No snippet holds the other unseen forms (``getattr(requests, 'get')``,
+``importlib.import_module``, ``__import__``, ``Session.send()``, ``urllib`` and ``http.client``), so nothing pins that
+they stay unreported.
 """
 
 import ast
@@ -284,6 +285,7 @@ class PortalTimeoutGuardTest(SimpleTestCase):
             'requests.head("https://example.org")\n'
             'requests.options("https://example.org")\n'
             'functools.partial(ocs.make_request, "GET", "u")\n'
+            'requests.get("https://example.org", timeout=TIMEOUT)\n'
         )
         reasons = _ways_round_the_call_scan(snippet, 'snippet.py')
         expected = [
@@ -332,8 +334,8 @@ class PortalTimeoutGuardTest(SimpleTestCase):
         for reason in expected:
             self.assertIn(reason, reasons)
         # Not reported: a call with a finite timeout, timeout=(5, 10) included, the ordinary make_request call,
-        # ``self.session.get`` (``request.session`` is Django's session store, so an attribute is not matched) and
-        # an import of a requests name that sends nothing.
+        # ``self.session.get`` (``request.session`` is Django's session store, so an attribute is not matched), a
+        # ``requests`` call whose timeout is a name (line 44) and an import of a requests name that sends nothing.
         self.assertCountEqual(reasons, expected)
 
     def test_the_requests_exemption_covers_only_the_named_file(self):
