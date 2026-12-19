@@ -349,28 +349,44 @@ From ``/api/v1/statistics``:
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 35 35
+   :widths: 20 20 30 30
 
-   * - Night
+   * - Fink night
+     - Rubin ``dayObs``
      - Alerts
      - Of which ``is_sso``
-   * - 2026-11-12
+   * - 20261112
+     - 2026-11-11
      - 235,039
      - 68,919
-   * - 2026-12-08
+   * - 20261208
+     - 2026-12-07
      - 247,454
      - 49,163
-   * - 2026-12-15
+   * - 20261215
+     - 2026-12-14
      - 196,522
      - 55,942
+
+**Fink and Rubin date a night a day apart.**  Fink labels a night with the UTC
+date on which its processing run starts, at 00:01 UTC; the run stops at 20:00
+UTC.  In Chile that is the morning the night ends.  Rubin's ``dayObs``, which
+the scheduler reports and other Rubin tools use, is the date in UTC-12 and so
+the evening the night starts.  Rubin's ``dayObs`` is therefore Fink's night
+less one day: the night that began in Chile on the evening of 2026-12-16 is
+``dayObs`` 2026-12-16 and Fink's night 20261217.  FOMO gives both, each in the
+form its own system writes it.  The one place the rule can slip is the first
+minutes of a southern-winter night, when observing can start before 00:01 UTC;
+Fink recovers those alerts in a separate catch-up run.  The schedule is in
+``chart/values.yaml`` in ``fink-broker``.
 
 Many nights are far smaller, and there are gaps of several nights.  A consumer
 of ``fink_is_solar_system_lsst`` should expect tens of thousands of alerts on a
 full night and must discard nearly all of them to follow a short target list.
 
 The Kafka topic agrees with these figures.  The 60,047 alerts retained in
-``fink_is_solar_system_lsst`` equal the ``is_sso`` counts for the nights of
-2026-12-14 to 2026-12-16 added together.  At 194 kB an alert, a 56,000-alert
+``fink_is_solar_system_lsst`` equal the ``is_sso`` counts for Fink's nights
+20261214 to 20261216 (``dayObs`` 2026-12-13 to 2026-12-15) added together.  At 194 kB an alert, a 56,000-alert
 night is about 11 GB to read in full.
 
 Access Routes
@@ -676,16 +692,17 @@ What the stream does with each alert:
   storing the offset, so that nothing is skipped.  Nothing restarts a stopped
   stream; that is for whatever runs ``readstreams`` to do.
 * **Upstream failures.**  The topic carries only alerts that Rubin associated
-  with a known object.  When that association fails, as it did on the night of
-  2026-12-17, Rubin still issues alerts but none is associated, and the stream
-  is as silent as on a cloudy night.  So once nothing has arrived for ten
+  with a known object.  When that association fails, as it did on Fink's night
+  20261217 (``dayObs`` 2026-12-16), Rubin still issues alerts but none is
+  associated, and the stream is as silent as on a cloudy night.  So once
+  nothing has arrived for ten
   minutes, the stream asks Fink's ``/api/v1/statistics``, at most once an hour,
   for the last three nights, and logs a warning, once for each night, where
   Fink received at least 1,000 alerts and none for a solar system object:
 
   .. code-block:: text
 
-      fink_is_solar_system_lsst: Fink received 62321 alerts for the night of 2026-12-17 and none of them was for a known solar system object. Rubin's association with known objects probably failed that night, so its detections of them will not come through this stream.
+      fink_is_solar_system_lsst: Fink received 62321 alerts on its night 20261217 (Rubin dayObs 2026-12-16) and none of them was for a known solar system object. Rubin's association with known objects probably failed that night, so its detections of them will not come through this stream.
 
   It catches a night that failed outright, not one where the association
   worked for part of the night.  Failing to reach Fink's API is logged and does
@@ -716,7 +733,8 @@ The first full run
 
 On 2026-12-17 the stream was run into a development database with the three
 starting filters, from the oldest alert the topic retained to the newest:
-60,047 alerts from the nights of 14 to 16 December.  It took 86 minutes, 11.7
+60,047 alerts from Fink's nights 20261214 to 20261216 (``dayObs`` 2026-12-13
+to 2026-12-15).  It took 86 minutes, 11.7
 alerts a second, and no alert failed to decode or store.  248 alerts matched a
 filter, for six objects, none of which FOMO held.  The run predates the
 per-filter lines in the log, so the counts by filter below, and in the example

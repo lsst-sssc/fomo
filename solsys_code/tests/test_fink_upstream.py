@@ -10,10 +10,20 @@ import requests
 from django.test import SimpleTestCase
 
 from solsys_code import fink_upstream
-from solsys_code.fink_upstream import QuietStreamCheck, night_counts, nights_without_sso
+from solsys_code.fink_upstream import QuietStreamCheck, day_obs, night_counts, nights_without_sso
 
 TODAY = datetime.date(2026, 12, 18)
 FAILED_NIGHT = ('20261217', 62321)
+
+
+class DayObsTest(SimpleTestCase):
+    def test_rubin_day_obs_is_the_day_before_fink_night(self):
+        """The mpSky outage: Fink's night 20261217 is the night that began in Chile on 2026-12-16."""
+        self.assertEqual(day_obs('20261217'), '2026-12-16')
+
+    def test_across_the_start_of_a_month_and_a_year(self):
+        self.assertEqual(day_obs('20261201'), '2026-11-30')
+        self.assertEqual(day_obs('20270101'), '2026-12-31')
 
 
 class NightCountsTest(SimpleTestCase):
@@ -91,7 +101,9 @@ class QuietStreamCheckTest(SimpleTestCase):
     def test_failed_night_is_reported_once_the_stream_is_quiet(self):
         self.idle_at(fink_upstream.QUIET_SECONDS)
         (warning,) = self.warnings()
-        self.assertIn('topic: Fink received 62321 alerts for the night of 2026-12-17 and none', warning)
+        self.assertIn(
+            'topic: Fink received 62321 alerts on its night 20261217 (Rubin dayObs 2026-12-16) and none', warning
+        )
 
     def test_an_alert_ends_the_quiet(self):
         self.clock.return_value = fink_upstream.QUIET_SECONDS - 1
@@ -111,7 +123,7 @@ class QuietStreamCheckTest(SimpleTestCase):
         self.nights.return_value = [FAILED_NIGHT, ('20261218', 5000)]
         self.idle_at(fink_upstream.QUIET_SECONDS + fink_upstream.CHECK_SECONDS)
         self.assertEqual(len(self.warnings()), 2)
-        self.assertIn('2026-12-18', self.warnings()[1])
+        self.assertIn('night 20261218 (Rubin dayObs 2026-12-17)', self.warnings()[1])
 
     def test_nothing_is_said_when_nothing_is_wrong(self):
         self.nights.return_value = []

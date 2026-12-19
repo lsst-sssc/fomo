@@ -26,6 +26,21 @@ QUIET_SECONDS = 600
 CHECK_SECONDS = 3600
 
 
+def day_obs(night):
+    """Return Rubin's ``dayObs`` for a Fink night, as ``YYYY-MM-DD``, the form the Rubin scheduler reports use.
+
+    Fink labels a night with the UTC date on which its processing run starts, at 00:01 UTC, which in Chile is the
+    morning the night ends. Rubin's ``dayObs`` is the date in UTC-12, which is the evening the night starts: one
+    day earlier.
+
+    Parameters
+    ----------
+    night : str
+        Fink's night, as ``YYYYMMDD``.
+    """
+    return (datetime.datetime.strptime(night, '%Y%m%d').date() - datetime.timedelta(days=1)).isoformat()
+
+
 def night_counts(month):
     """Return Fink's alert counts for each night it has statistics for in a month.
 
@@ -116,12 +131,11 @@ class QuietStreamCheck:
                 continue
             self._reported.add(night)
             logger.warning(
-                '%s: Fink received %s alerts for the night of %s-%s-%s and none of them was for a known solar '
-                "system object. Rubin's association with known objects probably failed that night, so its "
+                '%s: Fink received %s alerts on its night %s (Rubin dayObs %s) and none of them was for a known '
+                "solar system object. Rubin's association with known objects probably failed that night, so its "
                 'detections of them will not come through this stream.',
                 self._topic,
                 alerts,
-                night[:4],
-                night[4:6],
-                night[6:],
+                night,
+                day_obs(night),
             )
