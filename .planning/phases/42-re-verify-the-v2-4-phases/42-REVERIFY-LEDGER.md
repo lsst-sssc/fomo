@@ -12,11 +12,12 @@ score_rule: "superseded truths, and truths replaced within v2.4 by a later plan 
 archived_dir: .planning/milestones/v2.4-phases/34-the-observation-projector-trigger
 outcome_status: gaps_found
 outcome_score: 91/94 must-haves verified
-verified: 2026-12-16T23:18:54Z
-trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+verified: 2026-12-18T23:20:00Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+phase_42_outcome: gaps_found; 91/94 must-haves verified; 2026-12-16T23:18:54Z; 1003b8d301535f510f8095277fd9b395cc493486; human 1 (SC 4 / SCHED-06 live narrowing [Q] -> [S] -> [O] with the unattended runner as the only actor; record 4472599 first) -- open: forward watch of a queued record on the branch calendar; the keys above are the Phase 42.1 re-run's (see "### Phase 34 (42.1 re-run)"); superseded, gaps and the reply below are the Phase 42 checkpoint's
 superseded: FIX-14 (34 SC 1, a CANCELED record with no stored block has no event); FIX-14 (34-01 truth 1, saving such a record removes its event); FIX-14 (34-01 truth 3, the marked-never-dropped rule for that one case); FIX-15 (34-01 truth 3, [o] instead of [X] for an expired record that took data); FIX-12 (34-02 truth 11, request token instead of coarse aperture token); FIX-12 (34-02 truth 13, request token kept under [O]); Phase 40 D-03/D-04 (34-04 truth 2, takeover shown by the notebook); Phase 40 D-03/D-04 (34-04 truth 5, first and second sweep lines differ); Phase 40 D-03/D-04 (34-07 truth 1, takeover cell shows real work); Phase 40 D-03/D-04 (34-07 truth 2, first sweep non-zero, second zero); Phase 40 D-03/D-04 (34-07 truth 3, empty takeover fails loudly); Phase 40 D-03/D-04 (34-07 truth 4, notebook quotes the observed re-titled pair)
 gaps: G1: demo notebook calls the committed 2026-09-15 baseline JSON the SCHED-06 closure evidence (34-04 truth 6, 34-07 truth 4) -> recorded (wording in a demo notebook, not wrong behaviour; no operator decision in live use is known to have rested on it)
-human_items_left_open: human 1 (SC 4 / SCHED-06 live narrowing [Q] -> [S] -> [O] with the unattended runner as the only actor; record 4472599 first) -- open: forward watch of a queued record on the branch calendar
+human_items_left_open: human 1 (SC 4 / SCHED-06 live narrowing [Q] -> [S] -> [O] with the unattended runner as the only actor) -- open: the forward watch continues (record 4463881 reached [S] in a logged tick on 2026-12-18; its [O] step can be read after 2026-12-24; record 4472599 is still [Q])
 finalise_dispatch: yes
 inserted_42_1: no
 fix_ids: none
@@ -133,18 +134,35 @@ One subsection per re-run, filled by plans 42.1-06 to 42.1-10 when the verifier 
 ### Phase 34 (42.1 re-run)
 
 mode: full
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-gaps_closed: pending
-gaps: pending
-superseded: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 91/94 must-haves verified
+verified: 2026-12-18T23:20:00Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+gaps_closed: none
+gaps: G-34-R1: the demo notebook calls the committed 2026-09-15 baseline JSON the SCHED-06 closure evidence (34-04 truth 6, 34-07 truth 4), carried unchanged from Phase 42 -> recorded (wording in a demo notebook, not wrong behaviour; no operator decision in live use is known to have rested on it); no new gap
+superseded: 12 (ids 1-12 of the Phase 42 list, all re-checked and agreed again; no new supersession from FIX-16 to FIX-19); 1 deferred to Phase 37 (34-03 truth 2), out of the count
+human_items_left_open: human 1 (SC 4 / SCHED-06 live narrowing [Q] -> [S] -> [O]) -- open: the forward watch continues (record 4463881 reached [S] in a logged tick on 2026-12-18; its [O] step can be read after 2026-12-24)
+finalise_dispatch: no
+fix_ids: none
+decided_at: 2026-12-19T00:39:23Z
+developer_reply: |
+  superseded 1: agree
+  superseded 2: agree
+  superseded 3: agree
+  superseded 4: agree
+  superseded 5: agree
+  superseded 6: agree
+  superseded 7: agree
+  superseded 8: agree
+  superseded 9: agree
+  superseded 10: agree
+  superseded 11: agree
+  superseded 12: agree
+  gap 1: record -- wording in a demo notebook, not wrong behaviour; no operator decision in live use is known to have rested on it
+  human 1: open -- the forward watch continues (4463881 reached [S]; read its [O] step after 2026-12-24)
+  decided_at: 2026-12-19T00:39:23Z
+  finalise_dispatch: no
+  inserted_phase: no
 
 ### Phase 35 (42.1 re-run)
 
