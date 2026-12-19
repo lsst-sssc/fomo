@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Completed 42.1-07-PLAN.md
-last_updated: "2026-12-19T01:02:21.323Z"
+stopped_at: Completed 42.1-08-PLAN.md
+last_updated: "2026-12-19T06:24:18.366Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 42.1 execution started
-state_head: 79b5e847d834adaa4a96e2158b496e1b67f66d71
+state_head: e1dd4b3614544aa73147d745c51e453f42d537d7
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 80
-  percent: 95
+  completed_plans: 81
+  percent: 96
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
-Plan: 8 of 10
+Plan: 9 of 10
 Status: Ready to execute
-Last activity: 2026-12-19 — Phase 42.1 plan 07 complete (Phase 35 delta re-run: passed 247/247, 42 re-derived and 205 carried, no gap)
+Last activity: 2026-12-19 — Phase 42.1 plan 08 complete (Phase 36 full re-run: passed 86/86, G1 FIX-16 and G2 FIX-17 closed, WR-22 override carried, both readings passed, no new gap)
 
-Progress: [█████████░] 80/84 plans (95%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (7 of 10 plans complete)
+Progress: [█████████░] 81/84 plans (96%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (8 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -121,6 +121,7 @@ Progress: [█████████░] 80/84 plans (95%) — Phases 38, 39, 
 | Phase 42.1 P05 | 40 min (executor), about 7 h elapsed | 3 tasks | 23 files |
 | Phase 42.1 P06 | 95 min | 3 tasks | 4 files |
 | Phase 42.1 P07 | about 2 hours | 3 tasks | 4 files |
+| Phase 42.1 P08 | 5h 20m | 3 tasks | 4 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -256,6 +257,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: wave 5 ui.safety-gate block carried under the wave 3 override, as an orchestrator judgment (2026-12-18): the one further UI change is the 'Claimed at another telescope' line in campaignrun_gap_analysis.html (12 lines), which the developer chose at the pre-freeze review (WR-01, option b) and which was reviewed in rounds 2 to 6; the code head is pinned at 0d8fa71b, so a design contract that changed a template would repeat plan 42.1-05 Task 3 and all five re-runs
 - [Phase 42.1]: 42.1-06: Phase 34 re-run (full mode) is gaps_found 91/94 with no new gap; G-34-R1 recorded again; human item 1 stays open (forward watch on record 4463881, read after 2026-12-24)
 - [Phase 42.1]: 42.1-07: Phase 35 delta re-run (D-23) is passed 247/247 with no gap and no new supersession; 42 truths re-derived and 205 carried on two git diff --quiet checks; the delta was two covered files (the runbook and campaign_views.py), not the runbook alone
+- [Phase 42.1]: Phase 36 42.1 re-run: passed 86/86; G1 (FIX-16) and G2 (FIX-17) closed with the developer's agreement; WR-22 override carried; both runbook readings passed (research assumption A1 still untested on a live stall; advisories 7 and 8 open)
 
 ### Pending Todos
 
@@ -334,8 +336,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-19T01:02:04.198Z
-**Stopped at:** Completed 42.1-07-PLAN.md
+**Last session:** 2026-12-19T06:24:17.870Z
+**Stopped at:** Completed 42.1-08-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
