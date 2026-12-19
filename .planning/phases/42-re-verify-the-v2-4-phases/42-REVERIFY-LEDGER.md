@@ -84,9 +84,10 @@ developer_reply: |
 
 archived_dir: .planning/milestones/v2.4-phases/37-status-vocabulary-public-tallies-provenance-blind-gaps
 outcome_status: gaps_found
-outcome_score: 92/95 must-haves verified
-verified: 2026-12-17T22:54:23Z
-trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+outcome_score: 94/95 must-haves verified
+verified: 2026-12-19T18:56:00Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+phase_42_outcome: gaps_found; 92/95 must-haves verified; 2026-12-17T22:54:23Z; 1003b8d301535f510f8095277fd9b395cc493486; none; the keys above are the Phase 42.1 re-run's (see "### Phase 37 (42.1 re-run)"); superseded, gaps and the reply below are the Phase 42 checkpoint's
 superseded: FIX-15 (37-01 truth 3, the nine-entry legend order now ten with [o] Part observed); FIX-14 (37-01 truth 4, the portal-cancelled record clause: a CANCELED request that never held a block has no event); FIX-15 (37-07 truth 1, the runbook's "nine markers" now ten); FIX-10 (37-05 truth 1, the unused-so-far clause for a run whose figure is its proposal's estimate); FIX-10 (37-10 truth 1, the row reading "[U] not yet known" now a proposal line above the table); FIX-10 (37-10 truth 4, render_progress() drops the [U] segment for a run with a proposal line). All six are split parts of truths whose remaining part is counted; 1 whole truth and 3 split parts replaced within v2.4 are out of the count and named in the report body, a classification the developer agreed
 gaps: G1: the gap analysis resolves LCO sites through the one-entry table {'coj': 'E10'}, so a COJ 1-metre or 0.4-metre observation claims the 2-metre's night at E10 and a 1-metre observation of a class-wide run at another site is left unplaced (SC 5, 37-03 truth 1) -> fix-now FIX-18; G2: a part-observed [o] night claims no night in the gap analysis (SC 5; Didymos July 2026 records 48, 51 and 54) -> recorded (a part-observed night does not count as covered); G3: an unused awarded night drawn as a filled bar shows no dashed border that can be made out, and the legend does not explain the status ring (SC 4, 37-06 truth 2; from failed human item 1) -> fix-now FIX-19
 human_items_left_open: none
@@ -224,18 +225,34 @@ developer_reply: |
 ### Phase 37 (42.1 re-run)
 
 mode: full
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-gaps_closed: pending
-gaps: pending
-superseded: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 94/95 must-haves verified
+verified: 2026-12-19T18:56:00Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+gaps_closed: G1 (FIX-18), G3 (FIX-19)
+closures: G1 (FIX-18) closed; G3 (FIX-19) closed
+gaps: G2: a part-observed [o] night claims no night in the gap analysis (SC 5; Didymos July 2026 records 48, 51 and 54), carried unchanged from Phase 42 -> recorded (part-observed nights should not count as covered; FOMO and the calendar cannot know whether the partial data satisfies the original science goals; a future upgrade could count it as "partially covered", pending additional DQC, with a way for the user to say later whether it was good enough)
+superseded: 6 split parts (FIX-15 x2: 37-01 truth 3 and 37-07 truth 1; FIX-14: 37-01 truth 4; FIX-10 x3: 37-05 truth 1 and 37-10 truths 1 and 4); all re-checked and agreed again; no new supersession from FIX-18 or FIX-19); 1 whole truth and 3 split parts replaced within v2.4 are out of the count (classification agreed at the Phase 42 checkpoint)
+human_items_left_open: none
+finalise_dispatch: yes
+fix_ids: none
+decided_at: 2026-12-19T18:54:08Z
+notes: human items 1 and 2 passed on the developer's look at the July 2026 calendar on this checkout's dev server (13 July: the dashed border of the filled bar [U] NTT EFOSC2 against the timed chip [U] FTS MuSCAT4; the ring entries of the legend), so SC 4 counts as verified; advisories 5 to 8 are new and stay open as advisories, not gaps: 5 campaign 8 (KEY2026B-004_targets) has no run with a site, so it has no gap page and FIX-18's result, with the new "Claimed at another telescope" line, shows on no live page today; 6 the "site unknown" and "elsewhere" counts cover the whole campaign calendar, not the window analysed; 7 on a chip whose is_verified is False the unverified-label inline dash overrides the new dash (no such row today); 8 the runbook says the ring is drawn "around a month cell" where it is drawn around an entry's chip
+developer_reply: |
+  closed G1: agree
+  closed G3: agree
+  gap 1: record -- part-observed nights should not count as covered. FOMO and the calendar have no way of knowing whether the partial data taken satisfies the original science goals of the observations. A future upgrade could be to count it as 'partially covered', pending additional DQC, with a way for the user to indicate later if it was good enough and therefore counts as 'covered' or not
+  superseded 1: agree
+  superseded 2: agree
+  superseded 3: agree
+  superseded 4: agree
+  superseded 5: agree
+  superseded 6: agree
+  human 1: pass
+  human 2: pass
+  decided_at: 2026-12-19T18:54:08Z
+  finalise_dispatch: yes
+  inserted_phase: no
 
 ### Phase 37.1 (42.1 re-run)
 
