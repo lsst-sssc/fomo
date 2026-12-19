@@ -112,8 +112,9 @@ developer_reply: |
 archived_dir: .planning/milestones/v2.4-phases/37.1-close-gap-alloc-06-exact-identity-system-links-on-ingest-int
 outcome_status: gaps_found
 outcome_score: 176/177 must-haves verified
-verified: 2026-12-17T23:54:15Z
-trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+verified: 2026-12-19T19:18:08Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+phase_42_outcome: gaps_found; 176/177 must-haves verified; 2026-12-17T23:54:15Z; 1003b8d301535f510f8095277fd9b395cc493486; none; the keys above are the Phase 42.1 re-run's (see "### Phase 37.1 (42.1 re-run)"); superseded, gaps and the reply below are the Phase 42 checkpoint's
 superseded: 16 split parts, all agreed: FIX-08 x5 (37.1-01's sweep-summary ending, now with 'links failed: N', a raised link write as a failed outcome, the unattended 'step discovery:' line, backfill_lco_observation_records' summary ending, and the runbook's wording of that line); Phase 40 CONTEXT decisions x3 (D-01 with D-04, D-06/D-08/D-10/D-11, D-11/D-13/D-14: the notebook scratch-database setup and the notebook guard); FIX-15 x4 (the [X] legend row, its runbook clause, and the took-data lookup in _resolve_took_data() with its second production caller); and the FIX-12/FIX-08/FIX-15 notebook counts x4 (backfill_lco_observations_demo.ipynb now 59 cells, 32 code cells, 31 PASS lines). All sixteen are split parts of truths whose remaining part is counted; 3 whole truths replaced within v2.4 by later Phase 37.1 plans or UAT decisions are out of the count and named in the report body
 gaps: G1 recorded: 37.1-17 truth 10 (IN-38) -- the runbook holds a real LCO request id, 4378036, in an example failing-tick log line (docs/runbooks/telescope_runs_calendar.rst:2724) -> recorded (verifier's record: wording in an example log line, not behaviour; a public portal request number, not a credential; the correction example IN-38 protects is fine)
 human_items_left_open: none
@@ -257,18 +258,42 @@ developer_reply: |
 ### Phase 37.1 (42.1 re-run)
 
 mode: delta
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-gaps_closed: pending
-gaps: pending
-superseded: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: gaps_found
+outcome_score: 176/177 must-haves verified
+verified: 2026-12-19T19:18:08Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+delta_split: 142 re-derived, 35 carried with git diff evidence
+gaps_closed: none
+gaps: G1: 37.1-17 truth 10 (IN-38), the runbook holds a real LCO request id in the example failing-tick log line under "Walking through a first tick" (now telescope_runs_calendar.rst:2679, was :2724), untouched by Phase 42.1, carried unchanged from Phase 42 -> recorded (verifier's record: wording in an example log line, not behaviour; the id is a public portal request number, not a credential; the correction example IN-38 protects is fine); no new gap
+superseded: 16 split parts (ids 1-16 of the Phase 42 list: FIX-08 x5, Phase 40 decisions x3, FIX-15 x4, and the four backfill-notebook count parts, now recounted at the code head as 61 cells, 33 code cells, 33 PASS lines with FIX-16's two new cells cited beside FIX-12, FIX-08 and FIX-15); all re-checked and agreed again; no truth newly superseded by FIX-16 to FIX-19; 3 whole truths replaced within v2.4 are out of the count
+human_items_left_open: none
+finalise_dispatch: no
+fix_ids: none
+decided_at: 2026-12-19T19:34:00Z
+notes: no human item this round; the ten judgment-tier prohibitions J1-J10 (human 1 passed at Phase 42) were re-assessed for J1, J2, J3, J5, J6 and J7 at the code head and all still hold, J4, J8, J9 and J10 are carried; three advisories carried (the six v2.5 review-warning closings, the 84-character runbook line, the stale IN-46 and IN-47 bookkeeping in 37.1-REVIEW-DISPOSITION.md); full_mode_redispatch: no; inserted_phase: no
+developer_reply: |
+  delta: agree
+  superseded 1: agree
+  superseded 2: agree
+  superseded 3: agree
+  superseded 4: agree
+  superseded 5: agree
+  superseded 6: agree
+  superseded 7: agree
+  superseded 8: agree
+  superseded 9: agree
+  superseded 10: agree
+  superseded 11: agree
+  superseded 12: agree
+  superseded 13: agree
+  superseded 14: agree
+  superseded 15: agree
+  superseded 16: agree
+  gap 1: record -- verifier's record -- the developer adopted the report's proposed reason: wording in an example log line, not behaviour; the id is a public portal request number, not a credential; the correction example IN-38 protects is fine
+  decided_at: 2026-12-19T19:34:00Z
+  finalise_dispatch: no
+  full_mode_redispatch: no
+  inserted_phase: no
 
 ## Final
 
