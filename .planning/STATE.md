@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Completed 42.1-08-PLAN.md
-last_updated: "2026-12-19T06:24:18.366Z"
+stopped_at: Completed 42.1-09-PLAN.md
+last_updated: "2026-12-19T19:02:21.948Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 42.1 execution started
-state_head: e1dd4b3614544aa73147d745c51e453f42d537d7
+state_head: 00ef87e8c02b0d3c796226560bc585b2fbf72adc
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 81
-  percent: 96
+  completed_plans: 82
+  percent: 98
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
-Plan: 9 of 10
+Plan: 10 of 10
 Status: Ready to execute
-Last activity: 2026-12-19 — Phase 42.1 plan 08 complete (Phase 36 full re-run: passed 86/86, G1 FIX-16 and G2 FIX-17 closed, WR-22 override carried, both readings passed, no new gap)
+Last activity: 2026-12-19 — Phase 42.1 plan 09 complete (Phase 37 full re-run: gaps_found 94/95, G1 FIX-18 and G3 FIX-19 closed, G2 recorded again, the 13 July look and the ring legend passed, no new gap)
 
-Progress: [█████████░] 81/84 plans (96%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (8 of 10 plans complete)
+Progress: [█████████░] 82/84 plans (98%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (9 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -122,6 +122,7 @@ Progress: [█████████░] 81/84 plans (96%) — Phases 38, 39, 
 | Phase 42.1 P06 | 95 min | 3 tasks | 4 files |
 | Phase 42.1 P07 | about 2 hours | 3 tasks | 4 files |
 | Phase 42.1 P08 | 5h 20m | 3 tasks | 4 files |
+| Phase 42.1 P09 | 12h 30m | 3 tasks | 4 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -258,6 +259,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: 42.1-06: Phase 34 re-run (full mode) is gaps_found 91/94 with no new gap; G-34-R1 recorded again; human item 1 stays open (forward watch on record 4463881, read after 2026-12-24)
 - [Phase 42.1]: 42.1-07: Phase 35 delta re-run (D-23) is passed 247/247 with no gap and no new supersession; 42 truths re-derived and 205 carried on two git diff --quiet checks; the delta was two covered files (the runbook and campaign_views.py), not the runbook alone
 - [Phase 42.1]: Phase 36 42.1 re-run: passed 86/86; G1 (FIX-16) and G2 (FIX-17) closed with the developer's agreement; WR-22 override carried; both runbook readings passed (research assumption A1 still untested on a live stall; advisories 7 and 8 open)
+- [Phase 42.1]: Phase 37 42.1 re-run: gaps_found 94/95; G1 (FIX-18) and G3 (FIX-19) closed and agreed; G2 (part-observed nights) recorded again; 13 July look and ring legend passed
 
 ### Pending Todos
 
@@ -336,8 +338,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-19T06:24:17.870Z
-**Stopped at:** Completed 42.1-08-PLAN.md
+**Last session:** 2026-12-19T19:02:21.443Z
+**Stopped at:** Completed 42.1-09-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

@@ -631,7 +631,7 @@ Plans:
   5. An unused awarded night drawn as a filled bar shows a dashed border that can be seen on any proposal colour with no new ring colour, and the calendar legend has an entry explaining the status ring; tests for both, and the runbook describes them (FIX-19).
   6. The `django-test` hook's unit-suite command passes.
 
-**Plans**: 8/10 plans executed (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
+**Plans**: 9/10 plans executed (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
 
 Plans:
 
@@ -660,7 +660,7 @@ Plans:
 - [x] 42.1-08-PLAN.md — Phase 36 re-run, full (tracer: the packet with the WR-22 premise at HEAD): G1 (FIX-16) and G2 (FIX-17) shown closed; the developer reads step 1 and the stuck-tick recipe
 
 **Wave 9** *(blocked on Wave 8 completion; developer checkpoint)*
-- [ ] 42.1-09-PLAN.md — Phase 37 re-run, full (tracer: the packet): G1 (FIX-18) and G3 (FIX-19) shown closed, G2 carried; the developer looks at the 13 July 2026 cell
+- [x] 42.1-09-PLAN.md — Phase 37 re-run, full (tracer: the packet): G1 (FIX-18) and G3 (FIX-19) shown closed, G2 carried; the developer looks at the 13 July 2026 cell
 
 **Wave 10** *(blocked on Wave 9 completion; developer checkpoint)*
 - [ ] 42.1-10-PLAN.md — Phase 37.1 re-run, delta (tracer: the packet): G1 carried; then the closing check, `42-check.sh V7` prints `OK V7` with every closed gap gone (SC 3)
@@ -718,7 +718,7 @@ Plans:
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 6/7 | In Progress | - |
-| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 8/10 | In Progress | - |
+| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 9/10 | In Progress | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
