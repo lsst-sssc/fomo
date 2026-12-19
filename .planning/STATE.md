@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
 status: executing
-stopped_at: Completed 42.1-05-PLAN.md
-last_updated: "2026-12-18T23:01:48.479Z"
-last_activity: 2026-12-17
+stopped_at: Completed 42.1-06-PLAN.md
+last_updated: "2026-12-19T00:41:53.160Z"
+last_activity: 2026-12-18
 last_activity_desc: Phase 42.1 execution started
-state_head: 016349b3538a9a07d0499a67bdaea89a3ba24c79
+state_head: fb640d6ed88791da7048715c1448bf74c6a93017
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 78
-  percent: 93
+  completed_plans: 79
+  percent: 94
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 ## Current Position
 
 Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
-Plan: 6 of 10
+Plan: 7 of 10
 Status: Ready to execute
-Last activity: 2026-12-18 — Phase 42.1 plan 05 complete (code head 0d8fa71b pinned)
+Last activity: 2026-12-18 — Phase 42.1 plan 06 complete (Phase 34 re-run: gaps_found 91/94, human item 1 still open)
 
-Progress: [█████████░] 78/84 plans (93%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (5 of 10 plans complete)
+Progress: [█████████░] 79/84 plans (94%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (6 of 10 plans complete)
 
 ## Performance Metrics
 
@@ -119,6 +119,7 @@ Progress: [█████████░] 78/84 plans (93%) — Phases 38, 39, 
 | Phase 42.1 P03 | 22 min | 3 tasks | 5 files |
 | Phase 42.1 P04 | 9 min | 3 tasks | 10 files |
 | Phase 42.1 P05 | 40 min (executor), about 7 h elapsed | 3 tasks | 23 files |
+| Phase 42.1 P06 | 95 min | 3 tasks | 4 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -252,6 +253,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: Plan 42.1-05 pinned code_head 0d8fa71b after a six-round pre-freeze review (17 findings, all fix-now, 16 fix commits); suites and the django-test hook recorded green in 42.1-BASELINE.md
 - [Phase 42.1]: 42-check.sh V0 cannot print OK for reports whose Phase 42 status is gaps_found (verification.status reports stale only for a passed report); 42.1-BASELINE.md records the real status_before, and the V0 preconditions of plans 42.1-08 to 42.1-10 need the orchestrator's attention
 - [Phase 42.1]: wave 5 ui.safety-gate block carried under the wave 3 override, as an orchestrator judgment (2026-12-18): the one further UI change is the 'Claimed at another telescope' line in campaignrun_gap_analysis.html (12 lines), which the developer chose at the pre-freeze review (WR-01, option b) and which was reviewed in rounds 2 to 6; the code head is pinned at 0d8fa71b, so a design contract that changed a template would repeat plan 42.1-05 Task 3 and all five re-runs
+- [Phase 42.1]: 42.1-06: Phase 34 re-run (full mode) is gaps_found 91/94 with no new gap; G-34-R1 recorded again; human item 1 stays open (forward watch on record 4463881, read after 2026-12-24)
 
 ### Pending Todos
 
@@ -330,8 +332,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-18T23:01:47.946Z
-**Stopped at:** Completed 42.1-05-PLAN.md
+**Last session:** 2026-12-19T00:41:52.651Z
+**Stopped at:** Completed 42.1-06-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
