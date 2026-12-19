@@ -2,6 +2,9 @@ from django.contrib import admin
 from tom_targets.admin import TargetAdmin
 from tom_targets.models import Target, TargetName
 
+from solsys_code.fink_sso_filters import CONSTRAINT_FIELDS
+from solsys_code.models import AlertFilter, TargetIngestion
+
 
 class TargetNameInline(admin.TabularInline):
     """Edit a Target's aliases alongside the Target itself."""
@@ -38,5 +41,41 @@ class SolsysTargetAdmin(TargetAdmin):
         return self.list_display
 
 
+class AlertFilterAdmin(admin.ModelAdmin):
+    """The alert filters, which staff define and adjust here."""
+
+    list_display = ('name', 'enabled', 'object_type', 'watch_list', 'constraints', 'modified')
+    list_filter = ('enabled', 'object_type')
+    search_fields = ('name', 'description')
+    readonly_fields = ('target_list', 'created', 'modified')
+    fieldsets = (
+        (None, {'fields': ('name', 'description', 'enabled')}),
+        (
+            'Conditions',
+            {
+                'description': 'An alert matches when it meets every condition set here. A watch list limits the '
+                'filter to the targets in that list, for as long as they stay in it. Constraints may use the '
+                f'fields {", ".join(CONSTRAINT_FIELDS)}: a, q and moid (Earth MOID) are in au, i in degrees, and '
+                'per and data_arc in days. They take the forms "q<1.3", "21.25<=H<=24.26" and "H is defined".',
+                'fields': ('object_type', 'watch_list', 'constraints'),
+            },
+        ),
+        ('Matches', {'fields': ('target_list',)}),
+        ('History', {'fields': ('created', 'modified')}),
+    )
+
+
+class TargetIngestionAdmin(admin.ModelAdmin):
+    """Where each target came from."""
+
+    list_display = ('target', 'source', 'survey', 'alert_filter', 'created_target', 'ingested_at')
+    list_filter = ('source', 'survey', 'created_target', 'alert_filter')
+    search_fields = ('target__name', 'target__aliases__name')
+    raw_id_fields = ('target',)
+    readonly_fields = ('ingested_at',)
+
+
 admin.site.unregister(Target)
 admin.site.register(Target, SolsysTargetAdmin)
+admin.site.register(AlertFilter, AlertFilterAdmin)
+admin.site.register(TargetIngestion, TargetIngestionAdmin)

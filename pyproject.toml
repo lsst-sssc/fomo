@@ -23,6 +23,8 @@ dependencies = [
     "tom_fink>=2.0.1",
     "tom_eso>=0.3.1",
     "tom_jpl>=0.3.0",
+    "confluent-kafka", # The Rubin alert stream reads Fink's Kafka cluster directly; also a dependency of fink-client
+    "fastavro", # Decodes the alerts; also a dependency of fink-client
     "numpy>1.24",
     "sbpy>=0.6.0",  # We don't use sbpy directly, but sorcha does and sbpy 0.6.0 is needed for astropy 7.2.0+
     "sorcha",
