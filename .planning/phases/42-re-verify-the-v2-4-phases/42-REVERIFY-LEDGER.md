@@ -55,10 +55,11 @@ d17_check: snapshot 2026-12-16T15:27:28-0800: 0 trigger rows (30 ALLOC events, 0
 ## Phase 36
 
 archived_dir: .planning/milestones/v2.4-phases/36-unattended-operation
-outcome_status: gaps_found
-outcome_score: 82/85 must-haves verified
-verified: 2026-12-17T21:47:36Z
-trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+outcome_status: passed
+outcome_score: 86/86 must-haves verified
+verified: 2026-12-19T06:18:00Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+phase_42_outcome: gaps_found; 82/85 must-haves verified; 2026-12-17T21:47:36Z; 1003b8d301535f510f8095277fd9b395cc493486; none; the keys above are the Phase 42.1 re-run's (see "### Phase 36 (42.1 re-run)"); superseded, gaps and the reply below are the Phase 42 checkpoint's
 superseded: FIX-08 (36-03 truth 6, the clause "fails only when at least one row failed" of the discovery step; the rest of the truth is counted). The WR-22 override (36-01 truth 10) is carried with its premise re-cited at HEAD (unattended.py:211, backfill_lco_observations.py:383, root logger INFO at settings.py:176) and agreed by the developer; 3 whole truths replaced within v2.4 are out of the count and named in the report body
 gaps: G1: portal requests on the unattended path have no timeout, so a stalled read holds the cron lock and stops the schedule (SC 1) -> fix-now FIX-16; G2: step 1 of "Setting it up on a fresh host" is 94 lines and too long to follow (SC 5, 36-05 truth 1; from failed human item 2) -> fix-now FIX-17
 human_items_left_open: none
@@ -196,18 +197,29 @@ developer_reply: |
 ### Phase 36 (42.1 re-run)
 
 mode: full
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-gaps_closed: pending
-gaps: pending
-superseded: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: passed
+outcome_score: 86/86 must-haves verified
+verified: 2026-12-19T06:18:00Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+gaps_closed: G1 (FIX-16), G2 (FIX-17)
+closures: G1 (FIX-16) closed; G2 (FIX-17) closed
+gaps: none
+superseded: 1 (FIX-08, 36-03 truth 6, the clause "fails only when at least one row failed" of the discovery step; re-checked and agreed again; no new supersession from FIX-16 to FIX-19); 3 whole truths replaced within v2.4 are out of the count. The WR-22 override (36-01 truth 10) is carried with `accepted_by` and `accepted_at` (2026-09-18T09:04:00Z) unchanged and its premise re-cited at HEAD (unattended.py:211, backfill_lco_observations.py:401, root logger INFO at settings.py:176); agreed by the developer
+human_items_left_open: none
+finalise_dispatch: yes
+fix_ids: none
+decided_at: 2026-12-19T06:16:18Z
+notes: human item 2 (the stuck-tick recipe in the "lock held" entry) was passed with research assumption A1 (killing the Python process releases both the cron lock and the heartbeat lock) still untested on a live stall; advisories 7 (the crontab template's closing comment at deploy/cron/fomo.crontab.example:69-75 still says to create /var/lock/fomo) and 8 (the runbook's "does not end by itself" overstates the full-outage case; the tick ends after about 15 minutes) are open advisories, not gaps
+developer_reply: |
+  closed G1: agree
+  closed G2: agree
+  wr22: agree
+  superseded 1: agree
+  human 1: pass
+  human 2: pass
+  decided_at: 2026-12-19T06:16:18Z
+  finalise_dispatch: yes
+  inserted_phase: no
 
 ### Phase 37 (42.1 re-run)
 
