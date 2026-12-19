@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: "42.1"
 current_phase_name: Re-verification Fixes (INSERTED)
-status: executing
-stopped_at: Completed 42.1-09-PLAN.md
-last_updated: "2026-12-19T19:02:21.948Z"
+status: verifying
+stopped_at: Completed 42.1-10-PLAN.md
+last_updated: "2026-12-19T19:36:42.801Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 42.1 execution started
-state_head: 00ef87e8c02b0d3c796226560bc585b2fbf72adc
+state_head: f98bf57e70de724584e807c5fa9169ce5e242005
 progress:
   total_phases: 8
   completed_phases: 45
   total_plans: 84
-  completed_plans: 82
-  percent: 98
+  completed_plans: 83
+  percent: 99
 ---
 
 # Project State
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
 
 Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
 Plan: 10 of 10
-Status: Ready to execute
-Last activity: 2026-12-19 — Phase 42.1 plan 09 complete (Phase 37 full re-run: gaps_found 94/95, G1 FIX-18 and G3 FIX-19 closed, G2 recorded again, the 13 July look and the ring legend passed, no new gap)
+Status: Phase 42.1 plans all complete — phase verification pending
+Last activity: 2026-12-19 — Phase 42.1 plan 10 complete (Phase 37.1 delta re-run: gaps_found 176/177, 142 truths re-derived and 35 carried, G1 recorded again, no new gap; the closing check 42-check.sh V7 prints OK V7 for all five re-runs; no phase inserted and no code change after code head 0d8fa71b)
 
-Progress: [█████████░] 82/84 plans (98%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (9 of 10 plans complete)
+Progress: [█████████░] 83/84 plans (99%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (10 of 10 plans complete; phase verification pending)
 
 ## Performance Metrics
 
@@ -123,6 +123,7 @@ Progress: [█████████░] 82/84 plans (98%) — Phases 38, 39, 
 | Phase 42.1 P07 | about 2 hours | 3 tasks | 4 files |
 | Phase 42.1 P08 | 5h 20m | 3 tasks | 4 files |
 | Phase 42.1 P09 | 12h 30m | 3 tasks | 4 files |
+| Phase 42.1 P10 | 33 min | 3 tasks | 4 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -260,6 +261,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: 42.1-07: Phase 35 delta re-run (D-23) is passed 247/247 with no gap and no new supersession; 42 truths re-derived and 205 carried on two git diff --quiet checks; the delta was two covered files (the runbook and campaign_views.py), not the runbook alone
 - [Phase 42.1]: Phase 36 42.1 re-run: passed 86/86; G1 (FIX-16) and G2 (FIX-17) closed with the developer's agreement; WR-22 override carried; both runbook readings passed (research assumption A1 still untested on a live stall; advisories 7 and 8 open)
 - [Phase 42.1]: Phase 37 42.1 re-run: gaps_found 94/95; G1 (FIX-18) and G3 (FIX-19) closed and agreed; G2 (part-observed nights) recorded again; 13 July look and ring legend passed
+- [Phase 42.1]: Phase 37.1 delta re-run (42.1-10): gaps_found 176/177, delta split 142 re-derived and 35 carried agreed, all 16 superseded entries agreed, G1 (IN-38) recorded again; V7 prints OK for all five re-runs; no phase inserted and no code change after code head 0d8fa71b, so plan 42-07 may run once Phase 42.1 is verified
 
 ### Pending Todos
 
@@ -338,8 +340,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-19T19:02:21.443Z
-**Stopped at:** Completed 42.1-09-PLAN.md
+**Last session:** 2026-12-19T19:36:42.294Z
+**Stopped at:** Completed 42.1-10-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
