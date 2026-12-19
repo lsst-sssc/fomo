@@ -35,8 +35,9 @@ developer_reply: |
 archived_dir: .planning/milestones/v2.4-phases/35-allocation-layer-classical-cutover
 outcome_status: passed
 outcome_score: 247/247 must-haves verified
-verified: 2026-12-17T13:42:52Z
-trigger_sha: 1003b8d301535f510f8095277fd9b395cc493486
+verified: 2026-12-19T00:51:52Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+phase_42_outcome: passed; 247/247 must-haves verified; 2026-12-17T13:42:52Z; 1003b8d301535f510f8095277fd9b395cc493486; none; the keys above are the Phase 42.1 re-run's (see "### Phase 35 (42.1 re-run)"); superseded, gaps and the reply below are the Phase 42 checkpoint's
 superseded: FIX-02 (35-02 truth 4, detach-never-delete asserted for the run's own unconfirmed RUN:{pk} container); FIX-02 (35-06 truth 8, the bare container's detach-never-delete rule); FIX-02 (35-09 truth 6, "a four-element tuple" now three); Phase 40 D-01/D-04 (35-07 truth 5, throwaway copy of the developer database now a fresh scratch database); Phase 40 D-03/D-04 (35-11 truth 4, "runs against the real developer database" now a snapshot); Phase 40 D-03/D-04 (35-11 truth 8, the "un-routed" branch). All six are split parts of truths whose remaining part is counted; 7 whole truths replaced within v2.4 by later Phase 35 gap-closure plans are out of the count and named in the report body
 gaps: none
 human_items_left_open: none
@@ -167,18 +168,30 @@ developer_reply: |
 ### Phase 35 (42.1 re-run)
 
 mode: delta
-outcome_status: pending
-outcome_score: pending
-verified: pending
-trigger_sha: pending
-gaps_closed: pending
-gaps: pending
-superseded: pending
-human_items_left_open: pending
-finalise_dispatch: pending
-fix_ids: pending
-decided_at: pending
-developer_reply: pending
+outcome_status: passed
+outcome_score: 247/247 must-haves verified
+verified: 2026-12-19T00:51:52Z
+trigger_sha: 0d8fa71b2ce3a0cc4959c9762160c06c2fe33014
+delta_split: 42 re-derived, 205 carried with git diff evidence
+gaps_closed: none
+gaps: none
+superseded: 6 (ids 1-6 of the Phase 42 list, all re-checked and agreed again; no new supersession from FIX-16 to FIX-19); 7 whole truths replaced within v2.4 are out of the count
+human_items_left_open: none
+finalise_dispatch: no
+fix_ids: none
+decided_at: 2026-12-19T00:59:39Z
+developer_reply: |
+  delta: agree
+  superseded 1: agree
+  superseded 2: agree
+  superseded 3: agree
+  superseded 4: agree
+  superseded 5: agree
+  superseded 6: agree
+  decided_at: 2026-12-19T00:59:39Z
+  finalise_dispatch: no
+  full_mode_redispatch: no
+  inserted_phase: no
 
 ### Phase 36 (42.1 re-run)
 
