@@ -297,9 +297,9 @@ developer_reply: |
 
 ## Final
 
-final_head: pending
-code_changed_since_base: pending
-final_unit_suite: pending
-final_functional_suite: pending
-status_sweep: pending
+final_head: 81009c4c586be07259b95b71c5cd90402817a83b
+code_changed_since_base: yes (28 files outside .planning from Phase 42.1; nothing outside .planning differs between its code head 0d8fa71b, where all five reports were re-run, and this HEAD)
+final_unit_suite: Ran 2708 tests in 17.475s, OK, exit 0 (python manage.py test --exclude-tag functional --exclude-tag ephemeris_segfault --parallel; log $HOME/tmp/phase42/logs/final-unit.log)
+final_functional_suite: Ran 15 tests in 11.878s, OK, exit 0 (python manage.py test --tag functional; log $HOME/tmp/phase42/logs/final-functional.log)
+status_sweep: phase 34: gaps_found; phase 35: passed; phase 36: passed; phase 37: gaps_found; phase 37.1: gaps_found
 milestones_written: pending
