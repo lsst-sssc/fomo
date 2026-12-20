@@ -236,7 +236,7 @@
     {
       "number": "42",
       "name": "Re-verify the v2.4 Phases",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "42.1",
@@ -245,9 +245,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 7 of 8 · 100% · ready to verify"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-20T05:34:23.775Z"
+  "updated_at": "2026-12-20T06:51:40.833Z"
 }
