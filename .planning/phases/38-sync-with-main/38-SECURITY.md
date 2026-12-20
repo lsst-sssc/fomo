@@ -15,6 +15,8 @@ created: "2026-10-07"
 Register authored at plan time (every PLAN carries a `<threat_model>` block). ASVS level 1, block threshold `high`.
 Verified 2026-10-07 by the execute-phase `verify:post` hook at L1 evidence depth (the short-circuit rule applies:
 `threats_open: 0`, plan-time register, ASVS 1), against the tree at HEAD, the remote branches and PR #43.
+Re-checked 2026-12-20 against HEAD `a24901be` under the same rule; see "HEAD Re-check 2026-12-20" below for what
+was re-run and for the three rows whose wording no longer matches the tree. No threat reopened.
 
 ---
 
@@ -98,6 +100,50 @@ Verified 2026-10-07 by the execute-phase `verify:post` hook at L1 evidence depth
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-10-07 | 21 | 21 | 0 | execute-phase verify:post hook (L1 evidence check, no auditor — short-circuit rule) |
+| 2026-12-20 | 36 | 36 | 0 | execute-phase verify:post hook, re-run because the verification report was stale (L1 evidence re-checked at HEAD `a24901be`, no auditor — short-circuit rule) |
+
+---
+
+## HEAD Re-check 2026-12-20
+
+`/gsd-execute-phase 38` re-ran the verification gates because the 2026-10-08 verification report had gone stale
+(nine files it covers were changed by later v2.5 phases). The register rows above are the 2026-10-07/08 record and
+are left as written. This section says what was re-checked against HEAD `a24901be` and where a row's wording no
+longer matches the tree. Result: 36 threats, 36 closed (2 of them accepted), 0 open.
+
+| Threat | Re-checked at HEAD | Result |
+|--------|--------------------|--------|
+| T-38-01 | `docs/conf.py:69` | `autoapi_ignore = ['*/__main__.py', '*/local_settings.py']` still present |
+| T-38-02, T-38-24 | `src/fomo/urls.py:30-35` | `calendar/`, `campaigns/` and `users/<int:pk>/delete/` (`name='user-delete'`) still precede `include('tom_common.urls')`; the file is unchanged since the 2026-10-08 report |
+| T-38-04 | `src/fomo/settings.py:306` | `TOM_REGISTRATION_STRATEGY = 'open'`, no `tom_registration` reference; still accepted under AR-38-01 (Phase 39 recorded the wider consequence as AR-39-01) |
+| T-38-05 | `solsys_code/admin.py:644-645` | one `admin.site.unregister(Target)`, one `admin.site.register(Target, SolsysTargetAdmin)`, no `TargetAdmin` class; Phase 41.1 changed the file twice, not the registration |
+| T-38-08 | `git diff --numstat a910c17 d535ef45 -- .github/workflows` | still `1 1` for `smoke-test.yml` and `1 1` for `testing-and-coverage.yml`: Phase 38's own edit was the two tokens. **Row wording out of date:** the row's command, `git diff --numstat origin/main -- .github/workflows`, now lists four files, because 39.1-02 (`57e9c34c`) added `--parallel` and combined coverage and because `origin/main` itself moved 51 commits past `a910c17` (now `e232274e`). Neither is a Phase 38 edit |
+| T-38-09 | `[tool.ruff*]` sections of `pyproject.toml`, `e12158c` against HEAD | identical |
+| T-38-10 | tags and test commands | `@tag('ephemeris_segfault')` still marks one class (`solsys_code/tests/test_views.py:98`); CI still runs `python manage.py test --tag functional` (`testing-and-coverage.yml:80`). Since 39.1-03 the `django-test` hook also excludes the `migration` tag; the CI unit-test matrix does not, so those tests still run in CI |
+| T-38-11 | `.pre-commit-config.yaml:16-20` | `exclude: ^docs/notebooks/pre_executed` still on `jupyter-nb-clear-output` |
+| T-38-17, T-38-26 | leak grep over `git ls-tree -r origin/issue37-code-only` (now `8cb2d2f1`, the 2026-10-09 snapshot) | 0 matches for `.planning/`, `*.sqlite3`, `local_settings.py`, `reqgroup_*.json`, `proposal_*.json` |
+| T-38-18, T-38-27 | `git merge-base --is-ancestor`, `git ls-remote origin` | `5a1f27e`, `1a68a76` and `846be34` are ancestors of `origin/issue37-code-only`; `75ad2be`, `62605b8` and `49be149` of `origin/issue37-telescope-runs-calendar`; the remote tips equal the local remote refs |
+| T-38-19, T-38-28, T-38-33 | `gh pr view 43` | `isDraft: true`, state `OPEN`, head `issue37-code-only`, base `main` |
+| T-38-21 | live PR #43 body | 0 `/home/` paths, 0 `api_key` |
+| T-38-22, T-38-23 | `src/fomo/urls.py`, `src/fomo/settings.py`, `solsys_code/tests/test_urls.py` | no `tom_alerts` in either file; the test module still has four tests and no tag, skip or expectedFailure, and ran in today's full suite (2678 + 40 tests, OK) |
+| T-38-30 | `git diff HEAD origin/issue37-code-only -- . ':(exclude).planning'` | **Row wording out of date:** the published snapshot equalled the branch tree before and after the 38-06 push, which is what the row records. It differs today in 88 files because HEAD is 391 commits past the pushed branch (Phases 40 to 42.1 are not published). That is the "draft PR #43 is behind the branch" item in the v2.5 milestone audit, not a drifted snapshot |
+| T-38-31 | `docs/installation.rst:81-112`, `docs/runbooks/telescope_runs_calendar.rst:2297-2303` | the `local-settings` section and its warning are unchanged; the runbook changed in 41 later commits (Phases 39, 40, 41.1 and 42.1) and its fresh-host step still names `src/fomo/local_settings.py` and links `local-settings` |
+| T-38-32 | `src/fomo/settings.py:441,448`, `python manage.py shell -c "import fomo.local_settings as m; print(m.__file__)"` | `from fomo.local_settings import *` and the `exc.name != 'fomo.local_settings'` guard are intact, and the documented check prints `.../src/fomo/local_settings.py`. **Row wording out of date:** the import moved from line 415 to 441 because Phase 39.1 added the test-only cache and password-hasher block above it, so "`git diff a003a36 HEAD -- src/fomo/settings.py` empty" no longer holds |
+| T-38-35 | `docs/**/*.rst` | no `/home/tlister` path and no literal `api_key` value |
+| T-38-07, T-38-13, T-38-20, T-38-29 | `crontab -l`, the backup file, `git worktree list` | 0 `#PHASE38-PAUSED` lines; `src/fomo_db_20261007_pre_phase38.sqlite3` still present and git-ignored; one worktree |
+
+The remaining rows (T-38-03, 06, 12, 14, 15, 16, 25, 34 and T-38-SC) describe one-time controls on commands run in
+October. Their evidence is the commits and summaries the rows name, which cannot change.
+
+Two facts from this pass are not threats but bear on the rows above:
+
+- Pull request #58 merged on 2026-10-19, so `main` now imports `from .local_settings import *`
+  (`origin/main:src/fomo/settings.py:374`). The sentence in `docs/installation.rst:111-112` that 38-REVIEW WR-01
+  questioned is now true. The constraint from 38-REVIEW WR-02 stands for the next sync with `main`: keep this
+  branch's absolute `from fomo.local_settings import *`, or change the guard along with the import.
+- `origin/main` is 51 commits ahead of the Phase 38 sync point (`a910c17` to `e232274e`); its floors are now
+  tomtoolkit 3.2.2, ruff 0.17.6 and Python 3.11. Whether that touches any of the phase's must-haves is a question
+  for the verifier, not for this register.
 
 ---
 
