@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: 42
 current_phase_name: Re-verify the v2.4 Phases
-status: executing
-stopped_at: Phase 42.1 complete, ready to execute Phase 42
-last_updated: "2026-12-20T05:19:37.796Z"
+status: verifying
+stopped_at: Completed 42-07-PLAN.md
+last_updated: "2026-12-20T05:34:26.203Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 42.1 complete, transitioned to Phase 42
-state_head: 0370de2fe0eca8e1b416eca4bdfc039b212c23f6
+last_activity_desc: Phase 42 execution started
+state_head: 175738f1ba635323eb90a19e9690d86f11216136
 progress:
   total_phases: 8
   completed_phases: 46
   total_plans: 84
-  completed_plans: 83
-  percent: 96
+  completed_plans: 84
+  percent: 100
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42.1 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 42 — Re-verify the v2.4 Phases (plan 42-07, the final status sweep)
+**Current focus:** Phase 42 — Re-verify the v2.4 Phases
 
 ## Current Position
 
-Phase: 42 — Re-verify the v2.4 Phases
-Plan: 7
-Status: Ready to execute
-Last activity: 2026-12-19 — Phase 42.1 complete, transitioned to Phase 42
+Phase: 42 (Re-verify the v2.4 Phases) — EXECUTING
+Plan: 7 of 7
+Status: Phase complete — ready for verification
+Last activity: 2026-12-19 — Phase 42 plan 42-07 complete (the v2.4 milestone record written)
 
-Progress: [█████████░] 83/84 plans (99%) — Phases 38, 39, 39.1, 40, 41, 41.1 and 42.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 ready to run)
+Progress: [██████████] 84/84 plans (100%) — Phases 38, 39, 39.1, 40, 41, 41.1 and 42.1 complete; Phase 42 has all 7 plans complete (42-07 wrote the v2.4 milestone record), ready for verification
 
 ## Performance Metrics
 
@@ -124,6 +124,7 @@ Progress: [█████████░] 83/84 plans (99%) — Phases 38, 39, 
 | Phase 42.1 P08 | 5h 20m | 3 tasks | 4 files |
 | Phase 42.1 P09 | 12h 30m | 3 tasks | 4 files |
 | Phase 42.1 P10 | 33 min | 3 tasks | 4 files |
+| Phase 42 P07 | 25 min | 2 tasks | 5 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -263,6 +264,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: Phase 37 42.1 re-run: gaps_found 94/95; G1 (FIX-18) and G3 (FIX-19) closed and agreed; G2 (part-observed nights) recorded again; 13 July look and ring legend passed
 - [Phase 42.1]: Phase 37.1 delta re-run (42.1-10): gaps_found 176/177, delta split 142 re-derived and 35 carried agreed, all 16 superseded entries agreed, G1 (IN-38) recorded again; V7 prints OK for all five re-runs; no phase inserted and no code change after code head 0d8fa71b, so plan 42-07 may run once Phase 42.1 is verified
 - [Phase 42.1]: Phase 42.1 closed 2026-12-19: verification passed (93/94 at the report, the A1 backstop truth then confirmed at UAT); UAT 3/3 — A1 confirmed by a scratch reproduction (flock 2.37.4: both locks free after `kill` of the Python process, the flock wrapper exits), the T-37-09 `.only()` prohibition accepted on the reading at HEAD (option (a), no pinning test planned), and the 14 judgment-tier prohibition verdicts confirmed; security 35 threats / 0 open; plan 42-07 may run next
+- [Phase 42]: 42-07: the v2.4 record was written after Phase 42.1 landed; both suites passed at HEAD (unit 2708 tests, functional 15 tests); table rows 34, 35, 36, 37, 37.1 and recorded-gap bullets written
 
 ### Pending Todos
 
@@ -328,8 +330,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-20T05:21:26.000Z
-**Stopped at:** Phase 42.1 complete, ready to execute Phase 42
+**Last session:** 2026-12-20T05:34:25.689Z
+**Stopped at:** Completed 42-07-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
