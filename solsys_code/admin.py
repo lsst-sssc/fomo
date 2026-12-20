@@ -44,7 +44,7 @@ class SolsysTargetAdmin(TargetAdmin):
 class AlertFilterAdmin(admin.ModelAdmin):
     """The alert filters, which staff define and adjust here."""
 
-    list_display = ('name', 'enabled', 'object_type', 'watch_list', 'constraints', 'modified')
+    list_display = ('name', 'enabled', 'object_type', 'watch_list', 'observation_reason', 'constraints', 'modified')
     list_filter = ('enabled', 'object_type')
     search_fields = ('name', 'description')
     readonly_fields = ('target_list', 'created', 'modified')
@@ -54,10 +54,12 @@ class AlertFilterAdmin(admin.ModelAdmin):
             'Conditions',
             {
                 'description': 'An alert matches when it meets every condition set here. A watch list limits the '
-                'filter to the targets in that list, for as long as they stay in it. Constraints may use the '
+                'filter to the targets in that list, for as long as they stay in it. An observation reason limits it '
+                'to alerts from visits Rubin\'s scheduler made for that reason, matched from the start, so "ddf_" '
+                'means any deep drilling field. Constraints may use the '
                 f'fields {", ".join(CONSTRAINT_FIELDS)}: a, q and moid (Earth MOID) are in au, i in degrees, and '
                 'per and data_arc in days. They take the forms "q<1.3", "21.25<=H<=24.26" and "H is defined".',
-                'fields': ('object_type', 'watch_list', 'constraints'),
+                'fields': ('object_type', 'watch_list', 'observation_reason', 'constraints'),
             },
         ),
         ('Matches', {'fields': ('target_list',)}),

@@ -643,7 +643,7 @@ Running the Stream
 ------------------
 
 Steps 2 to 4 of the `Recommended Path`_ are built.  After ``python manage.py
-migrate``, which creates the three starting filters:
+migrate``, which creates the four starting filters:
 
 .. code-block:: bash
 
@@ -807,8 +807,9 @@ What it showed:
        - Takes about
      * - A full night of 56,000 alerts
        - 80 minutes
-     * - The largest night seen, 69,000 alerts
-       - 100 minutes
+     * - The largest night seen, 73,115 alerts (Fink night 20261219,
+         ``dayObs`` 2026-12-18): measured
+       - 98 minutes
      * - Three full nights, as after starting a new consumer group or being
          down for the retention period
        - 4 hours
@@ -835,6 +836,49 @@ What it showed:
   plot and table display the points by band, and the target carries its other
   designation as an alias.
 
+What the stream covers
+^^^^^^^^^^^^^^^^^^^^^^
+
+Rubin issues an alert only where it has a template to subtract.  On
+2026-12-19 a sample of 3,000 of the 81,888 alerts then retained in
+``fink_is_solar_system_lsst``, read as 50 consecutive alerts at each of 60
+points spread through the ten partitions, found every one from a visit with
+``observation_reason`` ``ddf_cosmos`` (``target_name`` ``ddf_cosmos,
+lowdust``), across 139 visits.  The alert carries both fields at its top
+level.  Fink's statistics counted 253 visits for its night 20261219, so most
+of the night's other visits gave no solar system alerts.
+
+`Template coverage maps <https://s3df.slac.stanford.edu/people/ebellm/template_coverage/>`_
+for Alert Production show LSSTCam templates over about 5,500 deg² in i,
+3,100 in z, 1,000 in r and under 310 in each of g, u and y, as of 2026-12-18,
+after a deployment of incremental templates that month.  DECam templates
+cover 1,800 to 2,800 deg² in each of g, r, i and z.  The figures are per
+source and band, and the areas overlap.
+
+What follows from it:
+
+* **COSMOS dominates the alerts.**  The 81,888 alerts came from only 813
+  objects, because a deep field is visited back to back: the 202 detections
+  of (8567) in the same alerts have a median gap of 0.7 minutes.  Such an
+  object gets a dense, multi-band lightcurve in one night.
+* **NEOs are rare, and the NEO filter's cuts are tight.**  A read of all
+  81,888 alerts, applying ``q<1.3`` only, found 294 alerts from 12 NEOs.  Eight
+  are larger than 200 m (H below 21.25) and eleven have an Earth MOID above
+  0.005 au; the one inside it, 2010 FQ at 0.0037 au, is about 360 m across.  So
+  none passed the NEO filter.  With a limit of 0.05 au, the threshold for a
+  potentially hazardous asteroid, two would have: 2026 GV1 and 2024 XH2, each
+  seen once.
+* **Where Rubin looked is a usable condition.**  A filter can require the
+  visit's ``observation_reason`` to start with a given text, so ``ddf_``
+  selects every deep field.  While nearly every alert is from COSMOS such a
+  condition changes little; as the templates extend over the wide survey it is
+  what separates objects with dense lightcurves from those seen once or twice
+  a night.  The deep-field names other than ``ddf_cosmos`` have not yet been
+  seen in alerts.
+* **Volumes will grow.**  The rates, filter matches and run times measured on
+  these nights are for a stream dominated by one deep field, and need
+  measuring again as the template coverage grows.
+
 Recommended Path
 ----------------
 
@@ -849,9 +893,10 @@ The first four steps make up a minimum viable product.  All four are done.
    of alerts a night and tolerate being restarted within the retention period.
 #. **Filters as admin-managed rows.**  Each filter is an ``AlertFilter`` row
    that staff edit in the Django admin, so a threshold can change without a
-   code change or a redeploy.  A row sets up to three conditions, all of which
+   code change or a redeploy.  A row sets up to four conditions, all of which
    must hold: the object type (any, asteroid or comet), a watch list that the
-   object must be a target in, and orbital constraints in the syntax FOMO
+   object must be a target in, the start of the visit's observation reason
+   (``ddf_`` for any deep field), and orbital constraints in the syntax FOMO
    already accepts for JPL SBDB queries
    (``"q<1.3, 21.25<=H<=24.26, moid<0.005"``).  The constraints may name only a
    fixed list of fields and are joined by AND, so a filter is data and never
@@ -859,7 +904,8 @@ The first four steps make up a minimum viable product.  All four are done.
    from becoming a broker.
 
    The starting rows: NEOs 50 to 200 m across with an Earth MOID below 0.005
-   au; TNOs; and known comets.  The comet filter is the cheap version described
+   au; NEOs of any size in a deep field, for their lightcurves; TNOs; and
+   known comets.  The comet filter is the cheap version described
    under `Comets`_, and will catch little while alerts associate at 1 arcsec.
 
    A watch list is an ordinary TOM target list, such as a campaign's, that

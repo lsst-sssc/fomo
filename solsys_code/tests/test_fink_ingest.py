@@ -38,10 +38,17 @@ def another_detection(alert, dia_source_id, days_later):
     return again
 
 
+# The baseline alert is from the COSMOS deep field, so the seeded "NEOs in deep fields" filter would match every
+# near-Earth object these tests make. They are written against the other seeded filters, which do not depend on
+# where Rubin was looking; test_fink_sso_filters covers that filter.
+DEEP_FIELD_NEOS = 'NEOs in deep fields'
+
+
 class IngestTestCase(TestCase):
-    """Base for tests that ingest alerts: the seeded filters, and no call to JPL."""
+    """Base for tests that ingest alerts: the seeded filters but `DEEP_FIELD_NEOS`, and no call to JPL."""
 
     def setUp(self):
+        AlertFilter.objects.filter(name=DEEP_FIELD_NEOS).delete()
         patcher = mock.patch('solsys_code.fink_ingest.lookup_earth_moid', return_value=None)
         self.lookup = patcher.start()
         self.addCleanup(patcher.stop)
@@ -271,6 +278,9 @@ class EarthMoidTest(IngestTestCase):
 
 
 class LoadFiltersTest(TestCase):
+    def setUp(self):
+        AlertFilter.objects.filter(name=DEEP_FIELD_NEOS).delete()
+
     def test_only_enabled_filters(self):
         AlertFilter.objects.filter(name='Known comets').update(enabled=False)
         self.assertEqual(

@@ -13,9 +13,9 @@ class AlertFilter(models.Model):
     """A selection of Rubin solar system alerts, defined by staff in the admin.
 
     An alert matches when it meets every condition the row sets: the object type, whether the object is a target
-    in the filter's watch list, and the orbital constraints. `solsys_code.fink_sso_filters.filter_matches` does
-    the evaluation. The conditions are deliberately limited to a fixed list of fields joined by AND, so that a
-    filter is data and never code.
+    in the filter's watch list, why Rubin made the visit, and the orbital constraints.
+    `solsys_code.fink_sso_filters.filter_matches` does the evaluation. The conditions are deliberately limited to a
+    fixed list of fields joined by AND, so that a filter is data and never code.
 
     There is deliberately no condition for "FOMO already holds it": FOMO follows up objects of current interest
     and is not a copy of the MPC.
@@ -38,6 +38,12 @@ class AlertFilter(models.Model):
         on_delete=models.CASCADE,
         related_name='watching_filters',
         help_text='Match only objects that are targets in this list. Deleting the list deletes this filter.',
+    )
+    observation_reason = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Match only alerts from visits whose observation reason, as Rubin's scheduler gives it, starts "
+        'with this: e.g. "ddf_" for any deep drilling field, or "ddf_cosmos" for COSMOS alone. Leave blank for any.',
     )
     constraints = models.CharField(
         max_length=500,
@@ -90,6 +96,7 @@ class AlertFilter(models.Model):
             fink_sso_filters.parse_constraints(self.constraints)
             or self.object_type != self.ObjectType.ANY
             or self.watch_list_id is not None
+            or bool(self.observation_reason)
         )
 
     def get_target_list(self):

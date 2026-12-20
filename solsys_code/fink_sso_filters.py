@@ -235,6 +235,10 @@ def filter_matches(alert_filter, alert, moid_lookup=None):
     """
     if not (_ss_source(alert) or _orbit(alert)):
         return False
+    if alert_filter.observation_reason and not (alert.get('observation_reason') or '').startswith(
+        alert_filter.observation_reason
+    ):
+        return False
     if alert_filter.watch_list_id is not None and alert_designations(alert).isdisjoint(alert_filter.watched_names):
         return False
     if alert_filter.object_type != ANY_OBJECT and (alert_filter.object_type == COMET) != is_comet(alert):

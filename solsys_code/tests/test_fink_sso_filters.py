@@ -57,7 +57,7 @@ def make_alert(designation=None, object_type=None, **orbit):
     return alert
 
 
-def make_filter(object_type=ANY_OBJECT, watched=None, constraints='', name='test'):
+def make_filter(object_type=ANY_OBJECT, watched=None, constraints='', name='test', observation_reason=''):
     """A stand-in for an AlertFilter row, for the tests that need no database.
 
     ``watched`` is the set of names in the filter's watch list, or None for a filter with no watch list.
@@ -68,6 +68,7 @@ def make_filter(object_type=ANY_OBJECT, watched=None, constraints='', name='test
         watch_list_id=None if watched is None else 1,
         watched_names=frozenset(watched or ()),
         constraints=constraints,
+        observation_reason=observation_reason,
     )
 
 
@@ -149,6 +150,20 @@ class ParseConstraintsTest(SimpleTestCase):
 
 
 class FilterMatchesTest(SimpleTestCase):
+    def test_observation_reason_is_matched_from_the_start(self):
+        """The baseline alert's visit was made for ``ddf_cosmos``."""
+        for reason, expected in [('ddf_', True), ('ddf_cosmos', True), ('ddf_xmm', False), ('cosmos', False)]:
+            with self.subTest(reason=reason):
+                self.assertIs(filter_matches(make_filter(observation_reason=reason), BASELINE), expected)
+
+    def test_alert_without_an_observation_reason_does_not_match_one(self):
+        alert = copy.deepcopy(BASELINE)
+        for missing in (None, ''):
+            with self.subTest(missing=missing):
+                alert['observation_reason'] = missing
+                self.assertIs(filter_matches(make_filter(observation_reason='ddf_'), alert), False)
+                self.assertIs(filter_matches(make_filter(constraints='a<5'), alert), True)
+
     def test_operators(self):
         """Each operator against q = 2 au; the limits are exclusive unless written with =."""
         alert = make_alert(q=2.0)
@@ -354,14 +369,10 @@ class LookupEarthMoidTest(SimpleTestCase):
 
 class AlertFilterModelTest(TestCase):
     def test_seeded_filters(self):
-        """The migrations leave three starting filters, all enabled and all valid.
-
-        The filter for any object FOMO holds is seeded and then retired: being in FOMO is not a reason to go on
-        collecting an object's detections.
-        """
+        """The migrations leave four starting filters, all enabled and all valid."""
         self.assertEqual(
             list(AlertFilter.objects.values_list('name', flat=True)),
-            ['Known comets', 'NEOs 50-200 m with small Earth MOID', 'Trans-Neptunian objects'],
+            ['Known comets', 'NEOs 50-200 m with small Earth MOID', 'NEOs in deep fields', 'Trans-Neptunian objects'],
         )
         for alert_filter in AlertFilter.objects.all():
             with self.subTest(alert_filter=alert_filter):
@@ -370,13 +381,18 @@ class AlertFilterModelTest(TestCase):
                 alert_filter.full_clean()
 
     def test_seeded_filters_against_alerts(self):
-        """Which of the starting filters each kind of object matches."""
+        """Which of the starting filters each kind of object matches. The baseline alert is from COSMOS."""
         neo = make_alert(q=0.9, h=22.0, earth_moid=0.003)
+        large_neo = make_alert(q=1.13, h=15.4, earth_moid=0.12)
+        wide_survey_neo = make_alert(q=0.9, h=22.0, earth_moid=0.003)
+        wide_survey_neo['observation_reason'] = 'pairs_gi_33.0'
         tno = make_alert(a=45.0, q=38.0)
         long_period_comet = make_alert(designation='C/2014 UN271', a=20000.0, q=10.9)
         for label, alert, expected in [
             ('main-belt asteroid', BASELINE, []),
-            ('NEO', neo, ['NEOs 50-200 m with small Earth MOID']),
+            ('NEO', neo, ['NEOs 50-200 m with small Earth MOID', 'NEOs in deep fields']),
+            ('large NEO far from Earth', large_neo, ['NEOs in deep fields']),
+            ('NEO in the wide survey', wide_survey_neo, ['NEOs 50-200 m with small Earth MOID']),
             ('TNO', tno, ['Trans-Neptunian objects']),
             ('long-period comet', long_period_comet, ['Known comets']),
         ]:
@@ -399,6 +415,7 @@ class AlertFilterModelTest(TestCase):
             {'constraints': 'a>30.1'},
             {'object_type': AlertFilter.ObjectType.COMET},
             {'watch_list': TargetList.objects.create(name='Campaign')},
+            {'observation_reason': 'ddf_'},
         ]:
             with self.subTest(conditions=conditions):
                 AlertFilter(name='one condition', **conditions).full_clean()
@@ -513,3 +530,19 @@ class AlertFilterAdminTest(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(AlertFilter.objects.get(name='Centaurs').constraints, '5.2<a<30.1')
+
+    def test_admin_saves_a_filter_on_observation_reason(self):
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse('admin:solsys_code_alertfilter_add'),
+            {
+                'name': 'COSMOS',
+                'description': '',
+                'enabled': 'on',
+                'object_type': 'any',
+                'observation_reason': 'ddf_cosmos',
+                'constraints': '',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(AlertFilter.objects.get(name='COSMOS').observation_reason, 'ddf_cosmos')
