@@ -4,10 +4,10 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: 42
 status: completed
-stopped_at: Phase 42 complete — all phases complete
-last_updated: "2026-12-20T06:51:40.826Z"
-last_activity: 2026-12-19
-last_activity_desc: Phase 42 complete
+stopped_at: Phase 38 UAT complete, verification passed — next is a second sync with main as a new v2.5 phase
+last_updated: "2026-12-20T16:16:20.000Z"
+last_activity: 2026-12-20
+last_activity_desc: Phase 38 UAT complete, verification passed
 state_head: c96f7b8497d31a0ac3fb1c208737528b8d709614
 progress:
   total_phases: 8
@@ -24,16 +24,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** v2.5 milestone close — all eight phases complete
+**Current focus:** v2.5 — add and run a second sync with `main` before the milestone closes (developer decision at the Phase 38 UAT, 2026-12-20); the eight phases so far are complete
 
 ## Current Position
 
 Phase: 42
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-19 — Phase 42 complete
+Last activity: 2026-12-20 — Phase 38 UAT complete (5/5), verification passed
 
-Progress: [████████████████████] 84/84 plans (100%) — all eight v2.5 phases complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); the milestone is ready to close
+Progress: [████████████████████] 84/84 plans (100%) — all eight v2.5 phases so far complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); the milestone stays open for a second sync with `main`, to be added as a new phase (Phase 38 UAT test 5, 2026-12-20)
 
 ## Performance Metrics
 
@@ -265,6 +265,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: Phase 42.1 closed 2026-12-19: verification passed (93/94 at the report, the A1 backstop truth then confirmed at UAT); UAT 3/3 — A1 confirmed by a scratch reproduction (flock 2.37.4: both locks free after `kill` of the Python process, the flock wrapper exits), the T-37-09 `.only()` prohibition accepted on the reading at HEAD (option (a), no pinning test planned), and the 14 judgment-tier prohibition verdicts confirmed; security 35 threats / 0 open; plan 42-07 may run next
 - [Phase 42]: 42-07: the v2.4 record was written after Phase 42.1 landed; both suites passed at HEAD (unit 2708 tests, functional 15 tests); table rows 34, 35, 36, 37, 37.1 and recorded-gap bullets written
 - [Phase 42]: Phase 42 closed 2026-12-19: verification passed 12/12; UAT 1/1 — the developer confirmed the three judgment-only prohibition groups J1 to J3 (no executor-side verifier dispatch; no live-database read, management command, crontab change, heartbeat or MPC call; no hand edit of a verifier-written report field); security 0 threats open; the last v2.5 phase, so the milestone is ready for /gsd-complete-milestone
+- [Phase 38]: Phase 38 re-verified at HEAD 2026-12-20 after its report went stale: 71/76 must-haves (3 superseded), no gaps; UAT 5/5 answered (4 pass, 1 issue already closed by 38-07); report status set to passed. Test 5 decision: the truths that compare the branch with `main` are read against main at the merge (a910c17), where every one holds. `main` has since moved to e232274e (51 commits, PR #79); with no milestone planned after v2.5, the developer chose to do a second sync with `main` now, as a new v2.5 phase, before the milestone closes
 
 ### Pending Todos
 
@@ -330,12 +331,12 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-20T06:53:10.000Z
-**Stopped at:** Phase 42 complete — all phases complete
+**Last session:** 2026-12-20T16:16:20.000Z
+**Stopped at:** Phase 38 UAT complete, verification passed — next: add the second sync with `main` as a new v2.5 phase
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Next command: `/gsd-complete-milestone v2.5` (after `/clear`). All eight v2.5 phases are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
+- Next command: `/gsd-phase Second sync with main` (after `/clear`), then `/gsd-discuss-phase` on the phase it adds. Do not run `/gsd-complete-milestone v2.5` yet: at the Phase 38 UAT (2026-12-20) the developer chose to bring the branch up to today's `main` (e232274e, 51 commits past the a910c17 merge) before v2.5 closes, because no later milestone is planned. Inputs to that phase: main's new floors (`requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, `ruff>=0.17.6` with ruff-pre-commit rev v0.17.6, `factory_boy >=3.3.3`, setuptools>=84.2.1), the `deploy` extra, the CI changes (job timeouts, the Python 3.11/3.12/3.14 matrix, the ObsCodes seed step), PR #58's settings.py, and the tomtoolkit-floor reliance item; expect the merge to make some verification reports stale again. The eight v2.5 phases so far are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
