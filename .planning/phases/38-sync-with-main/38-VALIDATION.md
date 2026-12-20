@@ -63,7 +63,7 @@ created: "2026-10-07"
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-All 59 automated verify commands across the seventeen executed tasks (36 in 38-01..38-04, 23 in the gap-closure plans 38-05, 38-06 and 38-07) carry a `<fails_when>` direction (`gsd_run check verify-failure-directions 38` → status ok, 0 non-ok) and every SUMMARY reports `Self-Check: PASSED`.
+All 59 automated verify commands across the sixteen executed tasks (36 in 38-01..38-04, 23 in the gap-closure plans 38-05, 38-06 and 38-07) carry a `<fails_when>` direction (`gsd_run check verify-failure-directions 38` → status ok, 0 non-ok) and every SUMMARY reports `Self-Check: PASSED`. The four checkpoint tasks carry no automated command by design. (The 2026-10-08 audit wrote "seventeen executed tasks"; a recount of the seven plans on 2026-12-20 gives sixteen executed tasks plus four checkpoint tasks, the twenty rows above.)
 
 ---
 
@@ -91,7 +91,7 @@ Existing infrastructure covers all phase requirements.
 - [x] Feedback latency < 600s (targeted runs ≤ 60 s; the full suite ran 457–550 s)
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-10-07 by the execute-phase verify:post hook (State A audit; 0 gaps, 0 escalations); re-audited 2026-10-07 after the gap-closure run (38-05, 38-06 added to the map; 0 gaps, 0 escalations); re-audited 2026-10-08 after the G-38-1 gap-closure plan (38-07 added to the map, docs-only; 0 gaps, 0 escalations)
+**Approval:** validated 2026-10-07 by the execute-phase verify:post hook (State A audit; 0 gaps, 0 escalations); re-audited 2026-10-07 after the gap-closure run (38-05, 38-06 added to the map; 0 gaps, 0 escalations); re-audited 2026-10-08 after the G-38-1 gap-closure plan (38-07 added to the map, docs-only; 0 gaps, 0 escalations); re-audited 2026-12-20 at HEAD `a24901be`, when `/gsd-execute-phase 38` re-ran the verification gates because the 2026-10-08 verification report had gone stale (no plan or summary changed since the last audit: the map still covers all 20 tasks and all eight SYNC requirements, every test module and class the plans name still exists, `verify-failure-directions 38` is still ok at 59 of 59, and the configured full suite is green at HEAD, 2678 + 40 tests; 0 gaps, 0 escalations)
 
 ## Validation Audit 2026-10-07
 
@@ -124,4 +124,15 @@ Existing infrastructure covers all phase requirements.
 | Escalated | 0 |
 | Automated commands | 59 |
 | Executed tasks | 17 |
+| Checkpoint tasks | 4 |
+
+## Validation Audit 2026-12-20
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+| Automated commands | 59 |
+| Executed tasks | 16 |
 | Checkpoint tasks | 4 |
