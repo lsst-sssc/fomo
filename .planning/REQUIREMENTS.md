@@ -44,9 +44,9 @@ Source: pending todo `2026-10-08-cache-telescope-runs-sun-event-and-speed-up-the
 
 ### Re-verify the stale v2.4 reports (REVERIFY)
 
-- [ ] **REVERIFY-01**: After the `main` sync (SYNC-07) and the cleanup phases have landed, each v2.4 verification report that `verification.status` reads as `stale` (phases 34, 35, 36, 37 and 37.1, under `.planning/milestones/v2.4-phases/`) is re-run by the verifier against HEAD, goal-backward against that phase's own must-haves, and the refreshed report is written back into the archived phase directory with a status of `passed`, `gaps_found` or `human_needed` — never left `stale`.
-- [ ] **REVERIFY-02**: Any gap a re-verification finds is either fixed in this milestone — as a REQ-ID in a gap-closure phase inserted after Phase 42, followed by a re-run of that phase's report — or recorded with a reason in the report's gaps section and in `.planning/MILESTONES.md`'s v2.4 "Known Gaps" entry, so the v2.4 override close is replaced by an honest statement of what still holds.
-- [ ] **REVERIFY-03**: `.planning/MILESTONES.md`'s v2.4 entry no longer lists "stale verification reports" as a known gap; it records the re-verification date and outcome per phase.
+- [x] **REVERIFY-01**: After the `main` sync (SYNC-07) and the cleanup phases have landed, each v2.4 verification report that `verification.status` reads as `stale` (phases 34, 35, 36, 37 and 37.1, under `.planning/milestones/v2.4-phases/`) is re-run by the verifier against HEAD, goal-backward against that phase's own must-haves, and the refreshed report is written back into the archived phase directory with a status of `passed`, `gaps_found` or `human_needed` — never left `stale`.
+- [x] **REVERIFY-02**: Any gap a re-verification finds is either fixed in this milestone — as a REQ-ID in a gap-closure phase inserted after Phase 42, followed by a re-run of that phase's report — or recorded with a reason in the report's gaps section and in `.planning/MILESTONES.md`'s v2.4 "Known Gaps" entry, so the v2.4 override close is replaced by an honest statement of what still holds.
+- [x] **REVERIFY-03**: `.planning/MILESTONES.md`'s v2.4 entry no longer lists "stale verification reports" as a known gap; it records the re-verification date and outcome per phase.
 
 ### Todo triage (TRIAGE)
 
@@ -160,9 +160,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FIX-17 | Phase 42.1 | Complete |
 | FIX-18 | Phase 42.1 | Complete |
 | FIX-19 | Phase 42.1 | Complete |
-| REVERIFY-01 | Phase 42 | Pending |
-| REVERIFY-02 | Phase 42 | Pending |
-| REVERIFY-03 | Phase 42 | Pending |
+| REVERIFY-01 | Phase 42 | Complete |
+| REVERIFY-02 | Phase 42 | Complete |
+| REVERIFY-03 | Phase 42 | Complete |
 
 **Coverage:**
 - v1 requirements: 46 total
@@ -175,4 +175,4 @@ FIX-16 and FIX-17 come from Phase 42's re-run of the archived Phase 36 report (g
 
 ---
 *Requirements defined: 2026-10-06*
-*Last updated: 2026-12-17 — FIX-16..FIX-19 added for inserted Phase 42.1 (Re-verification Fixes)*
+*Last updated: 2026-12-19 — REVERIFY-01..03 complete (Phase 42 re-verification of the v2.4 reports)*

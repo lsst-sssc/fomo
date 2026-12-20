@@ -302,4 +302,4 @@ code_changed_since_base: yes (28 files outside .planning from Phase 42.1; nothin
 final_unit_suite: Ran 2708 tests in 17.475s, OK, exit 0 (python manage.py test --exclude-tag functional --exclude-tag ephemeris_segfault --parallel; log $HOME/tmp/phase42/logs/final-unit.log)
 final_functional_suite: Ran 15 tests in 11.878s, OK, exit 0 (python manage.py test --tag functional; log $HOME/tmp/phase42/logs/final-functional.log)
 status_sweep: phase 34: gaps_found; phase 35: passed; phase 36: passed; phase 37: gaps_found; phase 37.1: gaps_found
-milestones_written: pending
+milestones_written: 2026-12-19; table rows 34, 35, 36, 37, 37.1; postscript added; REVERIFY-01..03 complete
