@@ -2,39 +2,39 @@
 gsd_state_version: "1.0"
 milestone: v2.5
 milestone_name: Main Sync & Consolidation
-current_phase: "42.1"
-current_phase_name: Re-verification Fixes (INSERTED)
-status: verifying
-stopped_at: Completed 42.1-10-PLAN.md
-last_updated: "2026-12-19T19:36:42.801Z"
+current_phase: 42
+current_phase_name: Re-verify the v2.4 Phases
+status: executing
+stopped_at: Phase 42.1 complete, ready to execute Phase 42
+last_updated: "2026-12-20T05:19:37.796Z"
 last_activity: 2026-12-19
-last_activity_desc: Phase 42.1 execution started
-state_head: f98bf57e70de724584e807c5fa9169ce5e242005
+last_activity_desc: Phase 42.1 complete, transitioned to Phase 42
+state_head: 0370de2fe0eca8e1b416eca4bdfc039b212c23f6
 progress:
   total_phases: 8
-  completed_phases: 45
+  completed_phases: 46
   total_plans: 84
   completed_plans: 83
-  percent: 99
+  percent: 96
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-16 — Phase 41.1 complete)
+See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42.1 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** Phase 42.1 — Re-verification Fixes (INSERTED)
+**Current focus:** Phase 42 — Re-verify the v2.4 Phases (plan 42-07, the final status sweep)
 
 ## Current Position
 
-Phase: 42.1 (Re-verification Fixes (INSERTED)) — EXECUTING
-Plan: 10 of 10
-Status: Phase 42.1 plans all complete — phase verification pending
-Last activity: 2026-12-19 — Phase 42.1 plan 10 complete (Phase 37.1 delta re-run: gaps_found 176/177, 142 truths re-derived and 35 carried, G1 recorded again, no new gap; the closing check 42-check.sh V7 prints OK V7 for all five re-runs; no phase inserted and no code change after code head 0d8fa71b)
+Phase: 42 — Re-verify the v2.4 Phases
+Plan: 7
+Status: Ready to execute
+Last activity: 2026-12-19 — Phase 42.1 complete, transitioned to Phase 42
 
-Progress: [█████████░] 83/84 plans (99%) — Phases 38, 39, 39.1, 40, 41 and 41.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 waiting); Phase 42.1 executing (10 of 10 plans complete; phase verification pending)
+Progress: [█████████░] 83/84 plans (99%) — Phases 38, 39, 39.1, 40, 41, 41.1 and 42.1 complete; Phase 42 in progress (6 of 7 plans complete, 42-07 ready to run)
 
 ## Performance Metrics
 
@@ -262,33 +262,21 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42.1]: Phase 36 42.1 re-run: passed 86/86; G1 (FIX-16) and G2 (FIX-17) closed with the developer's agreement; WR-22 override carried; both runbook readings passed (research assumption A1 still untested on a live stall; advisories 7 and 8 open)
 - [Phase 42.1]: Phase 37 42.1 re-run: gaps_found 94/95; G1 (FIX-18) and G3 (FIX-19) closed and agreed; G2 (part-observed nights) recorded again; 13 July look and ring legend passed
 - [Phase 42.1]: Phase 37.1 delta re-run (42.1-10): gaps_found 176/177, delta split 142 re-derived and 35 carried agreed, all 16 superseded entries agreed, G1 (IN-38) recorded again; V7 prints OK for all five re-runs; no phase inserted and no code change after code head 0d8fa71b, so plan 42-07 may run once Phase 42.1 is verified
+- [Phase 42.1]: Phase 42.1 closed 2026-12-19: verification passed (93/94 at the report, the A1 backstop truth then confirmed at UAT); UAT 3/3 — A1 confirmed by a scratch reproduction (flock 2.37.4: both locks free after `kill` of the Python process, the flock wrapper exits), the T-37-09 `.only()` prohibition accepted on the reading at HEAD (option (a), no pinning test planned), and the 14 judgment-tier prohibition verdicts confirmed; security 35 threats / 0 open; plan 42-07 may run next
 
 ### Pending Todos
 
 - [2026-09-01] [general] Add TTL cache to attribution banner count — [todo file](.planning/todos/pending/2026-09-01-add-ttl-cache-to-attribution-banner-count.md)
-- [2026-09-01] [general] Guard attribution dismiss action with is_offered_candidate — [todo file](.planning/todos/pending/2026-09-01-guard-attribution-dismiss-action-with-is-offered-candidate.md)
-- [2026-09-30] [unattended-discovery] Fetch LCO observation blocks in bulk per proposal instead of one call per request — [todo file](.planning/todos/pending/2026-09-30-fetch-lco-observation-blocks-in-bulk-per-proposal.md)
-- [2026-10-02] [telescope-runs] "load_telescope_runs: skip comment lines and warn on a bare proposal token" — [todo file](.planning/todos/pending/2026-10-02-load-telescope-runs-skip-comment-lines-and-warn-on-a-bare-pr.md)
-- [2026-10-07] [campaign-runs] "Decide whether CampaignRun.run_status needs an awarded-and-in-progress value" — [todo file](.planning/todos/pending/2026-10-07-decide-whether-campaignrun-run-status-needs-an-awarded-and-i.md)
-- [2026-10-07] [campaign-reconciler] "Delete the reconciler's own stale RUN:{pk} container on a container-to-per-night re-cla… — [todo file](.planning/todos/pending/2026-10-07-delete-the-reconciler-s-own-stale-run-pk-container-on-a-cont.md)
-- [2026-10-07] [campaign-runs] "Explain CampaignRun.telescope_class: setting it on a site-resolved run switches it to one con… — [todo file](.planning/todos/pending/2026-10-07-explain-campaignrun-telescope-class-setting-it-on-a-site-res.md)
-- [2026-10-07] [campaign-gap] "Give the campaign gap analysis a start/end date control" — [todo file](.planning/todos/pending/2026-10-07-give-the-campaign-gap-analysis-a-start-end-date-control.md)
-- [2026-10-07] [observation-projector] "Keep a request's site restriction and show it in the event title from the start (LCO-… — [todo file](.planning/todos/pending/2026-10-07-keep-a-request-s-site-restriction-and-show-it-in-the-event-t.md)
-- [2026-10-07] [campaign-table] "Link each campaign table row to its run, or give the target its own column" — [todo file](.planning/todos/pending/2026-10-07-link-each-campaign-table-row-to-its-run-or-give-the-target-i.md)
-- [2026-10-07] [observation-projector] "Mark site lookups as 'not attempted' in project_observation_calendar --dry-run output" — [todo file](.planning/todos/pending/2026-10-07-mark-site-lookups-as-not-attempted-in-project-observation-ca.md)
-- [2026-10-07] [unattended-discovery] "Report system-link outcomes in the discovery step's tick summary" — [todo file](.planning/todos/pending/2026-10-07-report-system-link-outcomes-in-the-discovery-step-s-tick-sum.md)
 - [2026-10-07] [allocation-projector] "Revisit 'a human-confirmed allocation night is not retired' if a real doubled night ap… — [todo file](.planning/todos/pending/2026-10-07-revisit-a-human-confirmed-allocation-night-is-not-retired-if.md)
-- [2026-10-07] [unattended-discovery] "Say in WatchedProposal.attributed_to help text and the runbook that it applies only to… — [todo file](.planning/todos/pending/2026-10-07-say-in-watchedproposal-attributed-to-help-text-and-the-runbo.md)
-- [2026-10-07] [campaign-tally] "Show a proposal-level unused-nights figure once per proposal, not on every run row" — [todo file](.planning/todos/pending/2026-10-07-show-a-proposal-level-unused-nights-figure-once-per-proposal.md)
-- [2026-10-13] [observation-projector] "Cancelled cadences leave one calendar event per request window" — [todo file](.planning/todos/pending/2026-10-12-cancelled-cadences-leave-one-calendar-event-per-request-wind.md)
+- [2026-12-17] [unattended] "Bound a whole unattended tick with a wall-clock limit" — [todo file](.planning/todos/pending/2026-12-17-bound-a-whole-unattended-tick-with-a-wall-clock-limit.md)
+- [2026-12-17] [campaign-gap] "Match gap-analysis claims to the dome when the enclosure is stored" — [todo file](.planning/todos/pending/2026-12-17-match-gap-analysis-claims-to-the-dome-when-the-enclosure-is-stored.md)
 
 ### Blockers/Concerns
 
 - [Phase 39+]: PR #58 (`production-deploy` → `main`) switches `main`'s `settings.py` to `from .local_settings import *`. At the next sync with `main`, keep the branch's absolute `from fomo.local_settings import *` — its `ImportError` guard tolerates only that module name, and the relative form crashes every checkout without the file under `manage.py` (38-REVIEW WR-02).
 - [Phase 38 follow-ups]: 38-07's docs commits reached PR #43 in the 39.1-04 snapshot (8cb2d2f); still open: `CLAUDE.md:106` names `local_settings.py` without a path (PR #58 rewrites that line on `main`); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01 (phase.complete warning).
-- [Phase 42]: REVERIFY-02 routes fixes into "the TRIAGE-02 gap-closure phase", which runs before Phase 42. A re-verification gap fixed this milestone needs a further phase inserted after 42, then a re-run of that report.
 - [Phase 41.1]: the review ledger (41.1-REVIEW-DISPOSITION.md) leaves six info findings open — IN-05, IN-06, IN-10, IN-12 (earlier rounds) and IN-13, IN-14 (round 5: one unqualified runbook sentence and a docstring clause about alike-spelt camera models; three sole-candidate test premises never asserted). Documentation and test hygiene, no code defect; pick them up at the next touch of the attribution files.
-- [Phase 42]: part-observed ([o]) nights still count as gaps in the gap analysis (campaign_gap._CLAIMING_DISPLAY_STATES is OBSERVED and SCHEDULED; 41.1 Open Question 3); GAPB-01 on Didymos July 2026 will list records 48, 51 and 54 as gaps -- decide there whether they should claim.
+- [Phase 42]: part-observed ([o]) nights still count as gaps in the gap analysis (campaign_gap._CLAIMING_DISPLAY_STATES is OBSERVED and SCHEDULED; 41.1 Open Question 3); GAPB-01 on Didymos July 2026 will list records 48, 51 and 54 as gaps -- recorded as Phase 37 gap G2 at both re-runs (Phase 42 and Phase 42.1), not fixed this milestone.
 
 ### Quick Tasks Completed
 
@@ -340,13 +328,12 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-19T19:36:42.294Z
-**Stopped at:** Completed 42.1-10-PLAN.md
+**Last session:** 2026-12-20T05:21:26.000Z
+**Stopped at:** Phase 42.1 complete, ready to execute Phase 42
 **Resume file:** None
 
 ## Operator Next Steps
 
-- Next command: `/gsd-execute-phase 42.1`. Its plans run one at a time (every fix edits the runbook). Plan 42.1-05 stops for a code review before it pins the code head; no code may change after that pin, or the pin and all five re-runs are repeated. Plans 42.1-06 to 42.1-10 each stop at a developer checkpoint where the orchestrating session dispatches the verifier (full re-runs for Phases 34, 36 and 37; delta packets for 35 and 37.1, D-23). When Phase 42.1 is complete and `42-check.sh V7` prints `OK V7`, run `/gsd-execute-phase 42 --wave 7` for plan 42-07. Phase 34's human item 1 (the live [Q] to [S] to [O] watch of record 4472599) is still open; the final status sweep should say so.
-- Discuss Phase 42 with /gsd-discuss-phase 42 (Re-verify the v2.4 Phases: re-run the five stale v2.4 verification reports against the final HEAD, refresh them in their archived directories, and make the v2.4 milestone record state the real per-phase outcome instead of an override). Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
+- Next command: `/gsd-execute-phase 42 --wave 7` for plan 42-07 (the final status sweep). Phase 42.1 is complete and verified (2026-12-19), and plan 42.1-10 recorded `42-check.sh V7` printing `OK V7` for all five re-runs. No code may change before 42-07 finishes, or the code-head pin `0d8fa71b` and all five re-runs are repeated. Phase 34's human item 1 (the live [Q] to [S] to [O] watch, now on record 4463881, whose [O] step can be read after 2026-12-24) is still open; the sweep should say so. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01

@@ -150,7 +150,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 41: Todo Triage & Seed Notes** - Every pending todo and backlog Phase 999.1 gets a fix-now / drop / park decision with a reason, fix-now items are set up as an inserted phase, and the Proposal-record seed records upstream's multi-proposal direction (completed 2026-10-13)
 - [x] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed with a reason in its ledger or the 40-UI-SPEC.md F6 row (completed 2026-10-15)
 - [ ] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override
-- [ ] **Phase 42.1: Re-verification Fixes (INSERTED)** - The four gaps Phase 42's re-runs of the Phase 36 and Phase 37 reports found (FIX-16..FIX-19) are fixed, tested and documented -- a finite timeout on every portal request the unattended path makes, step 1 of the runbook's fresh-host section cut to about 10 lines, the coverage-gap analysis resolving LCO observations by site and aperture class instead of the one-entry E10 table, and a visible dashed border on a filled unused night plus a legend entry for the status ring -- and every v2.4 report whose covered files the fixes touch is re-run and non-stale
+- [x] **Phase 42.1: Re-verification Fixes (INSERTED)** - The four gaps Phase 42's re-runs of the Phase 36 and Phase 37 reports found (FIX-16..FIX-19) are fixed, tested and documented -- a finite timeout on every portal request the unattended path makes, step 1 of the runbook's fresh-host section cut to about 10 lines, the coverage-gap analysis resolving LCO observations by site and aperture class instead of the one-entry E10 table, and a visible dashed border on a filled unused night plus a legend entry for the status ring -- and every v2.4 report whose covered files the fixes touch is re-run and non-stale (completed 2026-12-19)
 
 **An inserted phase follows Phase 41.** TRIAGE-02 turned each todo marked *fix now* into its own REQ-ID (FIX-01..FIX-15) in Phase 41.1, inserted after Phase 41 with `/gsd-phase --insert` on 2026-10-12; it is discussed, planned and verified like any other phase and lands before Phase 42. Its FIX requirements come from Phase 41's triage note (`.planning/v2.5-TRIAGE.md`). At the Phase 41 UAT (2026-10-13) the developer also routed into it every review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage: the 23 review findings (gap G-41-2) and the four accessibility items in 40-UI-SPEC.md F6 and 40-UI-REVIEW.md (gap G-41-5). They are a scope list in the 41.1 section with one success criterion and no REQ-IDs.
 
@@ -631,7 +631,7 @@ Plans:
   5. An unused awarded night drawn as a filled bar shows a dashed border that can be seen on any proposal colour with no new ring colour, and the calendar legend has an entry explaining the status ring; tests for both, and the runbook describes them (FIX-19).
   6. The `django-test` hook's unit-suite command passes.
 
-**Plans**: 10/10 plans executed (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
+**Plans**: 10/10 plans complete (one per wave, strictly sequential: every fix edits the runbook and every report goes stale at the first edit; four fix plans, then the pre-freeze code review and the suite at the frozen code head, then the five re-runs in the order 34, 35, 36, 37, 37.1, each with a blocking developer checkpoint at which the orchestrating session dispatches the verifier)
 
 Plans:
 
@@ -718,7 +718,7 @@ Plans:
 | 41. Todo Triage & Seed Notes | v2.5 | 7/7 | Complete    | 2026-10-13 |
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 6/7 | In Progress | - |
-| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 10/10 | In Progress | - |
+| 42.1. Re-verification Fixes (INSERTED) | v2.5 | 10/10 | Complete    | 2026-12-19 |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
