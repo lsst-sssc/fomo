@@ -1,9 +1,10 @@
-"""Tell a night when Rubin's association of alerts with known solar system objects failed from a cloudy one.
+"""Tell a night when few of Rubin's alerts were for known solar system objects from one when little was observed.
 
 The alert stream reads only the alerts that Rubin associated with a known object. When that association fails
-upstream, Rubin still issues alerts but none of them is associated, and the stream falls silent just as it does
-when nothing was observed. Fink's nightly statistics tell the two apart: a night with many alerts and none for a
-solar system object.
+upstream, Rubin still issues alerts but few or none are associated, and the stream falls silent just as it does
+when nothing was observed. Fink's nightly statistics tell the two apart: a night with many alerts of which only a
+tiny share are for solar system objects. Poor data, such as visits through cloud, can also give such a night, so
+the warning names both causes.
 """
 
 import datetime
@@ -16,10 +17,13 @@ logger = logging.getLogger(__name__)
 
 STATISTICS_URL = 'https://api.lsst.fink-portal.org/api/v1/statistics'
 TIMEOUT_SECONDS = 20
-# A night with fewer alerts than this could have none for a solar system object by chance
+# A night with fewer alerts than this could have few for solar system objects by chance
 MIN_ALERTS = 1000
-# Fink keeps about three nights in the topic, so an older night is beyond anything the stream could still read
-LOOKBACK_DAYS = 3
+# On a normal night 10 to 30 per cent of the alerts are for solar system objects (December 2026)
+MIN_SSO_SHARE = 0.01
+# The current Fink night and the one before: an older night is no longer news, and repeating it on every restart
+# would hide a new one
+LOOKBACK_DAYS = 1
 # Alerts arrive continuously while Rubin observes, so a gap this long is the end of a night, cloud, or a failure
 QUIET_SECONDS = 600
 # Fink asks that its REST API is not abused; the statistics change at most nightly
@@ -68,8 +72,11 @@ def night_counts(month):
     return counts
 
 
-def nights_without_sso(today=None):
-    """Return the recent nights when Fink received alerts but none for a solar system object.
+def nights_short_of_sso(today=None):
+    """Return the recent nights when Fink received many alerts but few for solar system objects.
+
+    A night counts if it had at least `MIN_ALERTS` alerts and less than `MIN_SSO_SHARE` of them were for solar
+    system objects.
 
     Parameters
     ----------
@@ -79,8 +86,8 @@ def nights_without_sso(today=None):
     Returns
     -------
     list of tuple
-        ``(night, alerts)`` for each such night in the last `LOOKBACK_DAYS` days, oldest first, with the night
-        as ``YYYYMMDD``.
+        ``(night, alerts, alerts for solar system objects)`` for each such night from `LOOKBACK_DAYS` days ago to
+        today, oldest first, with the night as ``YYYYMMDD``.
     """
     today = today or datetime.datetime.now(datetime.UTC).date()
     earliest = today - datetime.timedelta(days=LOOKBACK_DAYS)
@@ -88,9 +95,9 @@ def nights_without_sso(today=None):
     for month in sorted({earliest.strftime('%Y%m'), today.strftime('%Y%m')}):
         counts.update(night_counts(month))
     return [
-        (night, alerts)
+        (night, alerts, sso_alerts)
         for night, (alerts, sso_alerts) in sorted(counts.items())
-        if night >= earliest.strftime('%Y%m%d') and alerts >= MIN_ALERTS and sso_alerts == 0
+        if night >= earliest.strftime('%Y%m%d') and alerts >= MIN_ALERTS and sso_alerts < MIN_SSO_SHARE * alerts
     ]
 
 
@@ -121,21 +128,24 @@ class QuietStreamCheck:
             return
         self._last_check = now
         try:
-            nights = nights_without_sso()
+            nights = nights_short_of_sso()
         except (requests.RequestException, ValueError, KeyError, TypeError) as error:
             # The check is a convenience, and must never be what stops the stream
             logger.info("%s: could not get Fink's nightly statistics: %s", self._topic, error)
             return
-        for night, alerts in nights:
+        for night, alerts, sso_alerts in nights:
             if night in self._reported:
                 continue
             self._reported.add(night)
             logger.warning(
-                '%s: Fink received %s alerts on its night %s (Rubin dayObs %s) and none of them was for a known '
-                "solar system object. Rubin's association with known objects probably failed that night, so its "
-                'detections of them will not come through this stream.',
+                '%s: Fink received %s alerts on its night %s (Rubin dayObs %s) and only %s (%.2f%%) were for a known '
+                "solar system object, against 10 to 30%% on a normal night. Either Rubin's association with known "
+                'objects failed, and its detections of them will not come through this stream, or few of the '
+                "night's alerts were real detections, as through cloud.",
                 self._topic,
                 alerts,
                 night,
                 day_obs(night),
+                sso_alerts,
+                100 * sso_alerts / alerts,
             )

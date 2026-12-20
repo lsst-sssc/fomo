@@ -693,20 +693,24 @@ What the stream does with each alert:
   stream; that is for whatever runs ``readstreams`` to do.
 * **Upstream failures.**  The topic carries only alerts that Rubin associated
   with a known object.  When that association fails, as it did on Fink's night
-  20261217 (``dayObs`` 2026-12-16), Rubin still issues alerts but none is
-  associated, and the stream is as silent as on a cloudy night.  So once
-  nothing has arrived for ten
-  minutes, the stream asks Fink's ``/api/v1/statistics``, at most once an hour,
-  for the last three nights, and logs a warning, once for each night, where
-  Fink received at least 1,000 alerts and none for a solar system object:
+  20261217 (``dayObs`` 2026-12-16), Rubin still issues alerts but few or none
+  are associated, and the stream is as silent as on a cloudy night.  So once
+  nothing has arrived for ten minutes, the stream asks Fink's
+  ``/api/v1/statistics``, at most once an hour, about the current Fink night
+  and the one before.  It logs a warning, once for each night, where Fink
+  received at least 1,000 alerts and less than 1% of them were for a solar
+  system object.  On a normal night in December 2026 the share was 10 to 30%:
 
   .. code-block:: text
 
-      fink_is_solar_system_lsst: Fink received 62321 alerts on its night 20261217 (Rubin dayObs 2026-12-16) and none of them was for a known solar system object. Rubin's association with known objects probably failed that night, so its detections of them will not come through this stream.
+      fink_is_solar_system_lsst: Fink received 37780 alerts on its night 20261220 (Rubin dayObs 2026-12-19) and only 11 (0.03%) were for a known solar system object, against 10 to 30% on a normal night. Either Rubin's association with known objects failed, and its detections of them will not come through this stream, or few of the night's alerts were real detections, as through cloud.
 
-  It catches a night that failed outright, not one where the association
-  worked for part of the night.  Failing to reach Fink's API is logged and does
-  not stop the stream.
+  The warning names both causes because the statistics cannot tell them
+  apart: that night was mostly clouded out in Chile, and its 49 visits may
+  have given mainly spurious alerts.  Older nights are left out so that a
+  restart does not repeat a warning that is no longer news.  Failing to reach
+  Fink's API is logged and does not stop the stream; in a first night of
+  running, 7 of 13 checks timed out after 20 seconds.
 * **Log.**  Every minute the stream logs one line with the alerts read, the
   alerts stored, the targets they were stored against and how many of those
   it created, and the alerts stored for each filter.  When it stops, however
