@@ -11,7 +11,7 @@ merged_main: e232274e9e93f259f78622093af337ffeaca15de
 pre_merge_head: a4ed05dd9ea34a3a404bfb6e532ac4ab3a122ca3
 merge_commit: c940d2d0a5ab4da7a6e009dc571530011690766e
 conflicted: CLAUDE.md pyproject.toml solsys_code/views.py src/fomo/settings.py
-proof_head: pending
+proof_head: 3bec91ba00954ba8eab13d2ef1748b94d105eaa4
 snapshot_commit: pending
 
 ## Rules the re-verification phase relies on
