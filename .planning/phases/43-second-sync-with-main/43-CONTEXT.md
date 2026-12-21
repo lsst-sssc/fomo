@@ -253,6 +253,9 @@ checkpoint, before anything is committed to the real branch or pushed.
   hand-fix commit and the two tool-only commits use `SKIP=django-test` (CLAUDE.md keeps that for a
   deliberately red commit); the suite is run by hand at each and its result line goes in the D-30
   ledger.
+  The tool-only `ruff` commit also skips the `ruff-format` hook (found at planning, 2026-12-21): run at
+  commit time it would reformat two of the staged files inside that commit, and their reformat is the
+  next tool-only commit's whole content. The ledger records each skipped hook and why.
 - **The pause window (D-17).** The merged tree can tick on tomtoolkit 3.1.0 with no whitenoise
   installed (only the web process fails), so the window does not have to start at the merge commit. It
   covers the environment upgrade, the backup and the migrate. The pause task prints a dry run of the

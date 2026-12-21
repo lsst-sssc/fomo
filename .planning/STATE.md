@@ -4,18 +4,18 @@ milestone: v2.5
 milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
-status: planning
-stopped_at: Phase 43 context gathered
-last_updated: "2026-12-21T06:18:54.633Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 43 context gathered; Phase 44 (Re-verify after the second sync) added
-state_head: d5b48f074bf8a3cd7ffc37aba1e52088deadc6ae
+status: executing
+stopped_at: Phase 43 planned (9 plans)
+last_updated: "2026-12-21T08:53:40.281Z"
+last_activity: 2026-12-21
+last_activity_desc: Phase 43 planned (9 plans in 9 waves, SYNC-09 to SYNC-25 minted); Phase 44 not yet discussed
+state_head: 65837d3e5e812c1748ff2153254d1bb751b22811
 progress:
   total_phases: 10
   completed_phases: 47
-  total_plans: 84
+  total_plans: 93
   completed_plans: 84
-  percent: 100
+  percent: 90
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 
 ## Current Position
 
-Phase: 43 (Second sync with main) — NOT STARTED
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-20 — Phase 43 context gathered (43-CONTEXT.md, D-01 to D-30); Phase 44 added
+Phase: 43 (Second sync with main) — READY TO EXECUTE
+Plan: 0 of 9 (43-01 is next)
+Status: Ready to execute
+Last activity: 2026-12-21 — Phase 43 planned: research (a scratch rehearsal of the merge), SYNC-09 to SYNC-25 minted, 9 plans in 9 waves, plan check passed after one revision
 
-Progress: [████████████████████] 84/84 plans ([██████████] 100%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) has its context and is not yet planned; Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [██████████████████░░] 84/93 plans ([█████████░] 90%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, none executed; Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -340,6 +340,6 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Operator Next Steps
 
-- Next command: `/gsd-plan-phase 43` (after `/clear`); Phase 43's context was gathered 2026-12-20 (43-CONTEXT.md) and Phase 44 (Re-verify after the second sync) was added the same day and still needs `/gsd-discuss-phase 44`. Two side items from that discussion: a todo on healthcheck alerts for LCO reads that recover on re-check (`.planning/todos/pending/2026-12-21-a-slow-lco-read-that-recovers-on-re-check-still-fails-the-tick.md`), and Phase 34's human item 1, which the developer watched on request 4483480 on 2026-12-21 and judged equivalent (evidence in `34-HUMAN-ITEM-1-EVIDENCE-4483480.md` beside the archived Phase 34 report; the report itself is updated by Phase 44). Do not run `/gsd-complete-milestone v2.5` yet: at the Phase 38 UAT (2026-12-20) the developer chose to bring the branch up to today's `main` (e232274e, 51 commits past the a910c17 merge) before v2.5 closes, because no later milestone is planned. Inputs to that phase: main's new floors (`requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, `ruff>=0.17.6` with ruff-pre-commit rev v0.17.6, `factory_boy >=3.3.3`, setuptools>=84.2.1), the `deploy` extra, the CI changes (job timeouts, the Python 3.11/3.12/3.14 matrix, the ObsCodes seed step), PR #58's settings.py, and the tomtoolkit-floor reliance item; expect the merge to make some verification reports stale again. The eight v2.5 phases so far are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
+- Next command: `/gsd-execute-phase 43` (after `/clear`); Phase 43 was planned 2026-12-21 (9 sequential plans; developer checkpoints at the merge approval, the cron-pause window and real migrate, the gunicorn hand-run, and the snapshot and pushes). Its context was gathered 2026-12-20 (43-CONTEXT.md) and Phase 44 (Re-verify after the second sync) was added the same day and still needs `/gsd-discuss-phase 44`. Two side items from that discussion: a todo on healthcheck alerts for LCO reads that recover on re-check (`.planning/todos/pending/2026-12-21-a-slow-lco-read-that-recovers-on-re-check-still-fails-the-tick.md`), and Phase 34's human item 1, which the developer watched on request 4483480 on 2026-12-21 and judged equivalent (evidence in `34-HUMAN-ITEM-1-EVIDENCE-4483480.md` beside the archived Phase 34 report; the report itself is updated by Phase 44). Do not run `/gsd-complete-milestone v2.5` yet: at the Phase 38 UAT (2026-12-20) the developer chose to bring the branch up to today's `main` (e232274e, 51 commits past the a910c17 merge) before v2.5 closes, because no later milestone is planned. Inputs to that phase: main's new floors (`requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, `ruff>=0.17.6` with ruff-pre-commit rev v0.17.6, `factory_boy >=3.3.3`, setuptools>=84.2.1), the `deploy` extra, the CI changes (job timeouts, the Python 3.11/3.12/3.14 matrix, the ObsCodes seed step), PR #58's settings.py, and the tomtoolkit-floor reliance item; expect the merge to make some verification reports stale again. The eight v2.5 phases so far are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01

@@ -675,10 +675,35 @@ Plans:
 **Depends on**: Phase 42.1
 **Requirements**: SYNC-09, SYNC-10, SYNC-11, SYNC-12, SYNC-13, SYNC-14, SYNC-15, SYNC-16, SYNC-17, SYNC-18, SYNC-19, SYNC-20, SYNC-21, SYNC-22, SYNC-23, SYNC-24, SYNC-25
 **Context**: `.planning/phases/43-second-sync-with-main/43-CONTEXT.md` (decisions D-01 to D-30, 2026-12-20). `main` was `e232274e` at discuss time; the phase merges `main`'s head at merge time and every requirement that compares the branch with `main` names that merged hash. The ruff rewrite goes in tool-only commits so Phase 44 can re-run reports as deltas.
-**Plans**: 0 plans
+**Plans**: 9 plans (one per wave, strictly sequential: D-02 turns worktree parallelism off so the merge lands on the real branch, and the pre-commit hooks force the commit order; every plan but 43-06 can stop for the developer)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 43 to break down)
+**Wave 1**
+- [ ] 43-01-PLAN.md — `43-check.sh` (git-evidence checks for SYNC-09, 11, 13, 15, 16, 23, 24, 25, each tested before the merge against Phase 38's commits), the commit-ledger skeleton and the baseline of the files D-26 protects
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 43-02-PLAN.md — Fetch and record the merged hash, merge `origin/main`, resolve the four conflicts keeping both sides, developer approval of each resolved diff, then the merge commit with `SKIP=django-test,ruff,ruff-format` (developer checkpoint)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 43-03-PLAN.md — Fresh Python 3.11 environment and trial migrate on a copy of the database; then one cron-pause window: pause, upgrade the working environment, back up and migrate the real database, check every user's default target type, restore the crontab byte for byte (developer checkpoint)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 43-04-PLAN.md — Hand lint fixes (two F821, one SIM102), then the tool-only `pre-commit run ruff --all-files` commit and the tool-only `pre-commit run ruff-format --all-files` commit, each proven pure
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 43-05-PLAN.md — Re-pin `EventFormHeaderMatchesUpstreamTest` to tomtoolkit 3.2.2 (test, template header, snapshot); the first commit to pass the full hook; then `43-OVERRIDE-COMPARISON.md`
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 43-06-PLAN.md — Reconcile `main`'s deployment guide with the runbook and the one crontab example; then the CLAUDE.md and codebase-map wording commit (ruff 0.17.6, Python 3.11 to 3.14, the `local_settings.py` line, the CI `coverage` sentence)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 43-07-PLAN.md — Proofs on the final code head: full unit and functional suites in the fresh Python 3.11 environment, the unit suite on Python 3.14
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 43-08-PLAN.md — The branch run once by hand under gunicorn on a spare port with `DEBUG=False`, collected static files and a copy of the database, for the developer to look at (developer checkpoint)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 43-09-PLAN.md — Re-snapshot `issue37-code-only` in a separate worktree, the PR #43 body's v2.5 section, developer approval, two plain pushes, the PR's six checks green, `43-check.sh all` (developer checkpoint)
 
 ### Phase 44: Re-verify after the second sync
 
@@ -750,7 +775,7 @@ Plans:
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 7/7 | Complete    | 2026-12-19 |
 | 42.1. Re-verification Fixes (INSERTED) | v2.5 | 10/10 | Complete    | 2026-12-19 |
-| 43. Second sync with main | v2.5 | 0/TBD | Not started | - |
+| 43. Second sync with main | v2.5 | 0/9 | Planned | - |
 | 44. Re-verify after the second sync | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
