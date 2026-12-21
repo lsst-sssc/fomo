@@ -155,8 +155,8 @@ class TestMPCObscodeFetcher(TestCase):
         self.assertEqual(obs.old_names, '')
         self.assertEqual(obs.observations_type, Observatory.SATELLITE_OBSTYPE)
         self.assertIs(obs.uses_two_line_obs, True)
-        self.assertEqual(obs.created, datetime(2019, 5, 25, 0, 11, 21, tzinfo=timezone.utc))
-        self.assertEqual(obs.modified, datetime(2026, 5, 26, 20, 34, 56, tzinfo=timezone.utc))
+        self.assertEqual(obs.created, datetime(2019, 5, 25, 0, 11, 21, tzinfo=UTC))
+        self.assertEqual(obs.modified, datetime(2026, 5, 26, 20, 34, 56, tzinfo=UTC))
         self.assertIsNotNone(obs.pk)
 
     @patch('solsys_code.solsys_code_observatory.utils._get_timezone_finder')

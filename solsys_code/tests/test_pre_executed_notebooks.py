@@ -310,9 +310,13 @@ def _byte_copy_problems(parsed) -> list[str]:
                 dotted = _dotted_name(node.func)
                 if dotted.split('.')[0] in shutil_names and dotted.split('.')[-1] in FORBIDDEN_COPY_NAMES:
                     problems.append(f'code cell {number} calls {dotted}(); a notebook must never byte-copy a database')
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == 'shutil':
-                if any(alias.name in (*FORBIDDEN_COPY_NAMES, '*') for alias in node.names):
-                    problems.append(f'code cell {number} imports a shutil copy function; a notebook must never copy')
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.level == 0
+                and node.module == 'shutil'
+                and any(alias.name in (*FORBIDDEN_COPY_NAMES, '*') for alias in node.names)
+            ):
+                problems.append(f'code cell {number} imports a shutil copy function; a notebook must never copy')
     return problems
 
 
