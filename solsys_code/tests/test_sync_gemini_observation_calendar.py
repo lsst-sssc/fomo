@@ -1,6 +1,5 @@
 import io
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -145,7 +144,7 @@ class TestSyncGeminiObservationCalendar(TestCase):
         self._make_record('9001', params)
         call_command('sync_gemini_observation_calendar', stdout=io.StringIO(), stderr=io.StringIO())
         event = CalendarEvent.objects.get()
-        expected_start = datetime(2026, 7, 15, 2, 30, tzinfo=dt_timezone.utc)
+        expected_start = datetime(2026, 7, 15, 2, 30, tzinfo=UTC)
         expected_end = expected_start + timedelta(hours=4)
         self.assertEqual(event.start_time, expected_start)
         self.assertEqual(event.end_time, expected_end)

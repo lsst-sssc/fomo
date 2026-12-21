@@ -2,8 +2,7 @@ import io
 import pathlib
 import re
 import tempfile
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
 import astropy.units as u
@@ -459,6 +458,71 @@ class TestLoadTelescopeRuns(TestCase):
             self.assertIn('1', err, 'Expected line number in stderr error message')
             self.assertIn('NTT EFOSC2 28 December-2 January', err)
 
+    # FIX-07 (Phase 41.1): a line whose first non-blank character is '#' is a comment.
+    _COMMENTED_SCHEDULE = [
+        '# Didymos runs, hand-kept',
+        'NTT EFOSC2 allocation 9-13 July',
+        '   # an indented comment',
+        'Magellan-Baade IMACS 17-18 July',
+    ]
+
+    def test_comment_lines_are_skipped_counted_and_not_warned(self):
+        """FIX-07: '#' lines (indented or not) are skipped before they are counted as
+        processed, counted under `comments`, and raise no warning; both run lines load."""
+        path, tmpdir_ctx = self._write_schedule_file(self._COMMENTED_SCHEDULE)
+        with tmpdir_ctx:
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            call_command('load_telescope_runs', path, stdout=stdout_buf, stderr=stderr_buf)
+            out = stdout_buf.getvalue()
+            first_line = out.splitlines()[0]
+            self.assertTrue(first_line.startswith('Done. '), first_line)
+            self.assertTrue(first_line.endswith(', skipped_collision: 0, comments: 2'), first_line)
+            self.assertEqual(_parse_run_summary(out), (2, 2, 0, 0, 0))
+            self.assertEqual(stderr_buf.getvalue(), '')
+            self.assertEqual(CampaignRun.objects.count(), 2)
+
+    def test_comment_lines_are_counted_under_dry_run(self):
+        """FIX-07: --dry-run reports the same `comments: 2` on its `Done (dry run).` line."""
+        path, tmpdir_ctx = self._write_schedule_file(self._COMMENTED_SCHEDULE)
+        with tmpdir_ctx:
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            call_command('load_telescope_runs', path, dry_run=True, stdout=stdout_buf, stderr=stderr_buf)
+            first_line = stdout_buf.getvalue().splitlines()[0]
+            self.assertTrue(first_line.startswith('Done (dry run). '), first_line)
+            self.assertTrue(first_line.endswith(', comments: 2'), first_line)
+            self.assertEqual(stderr_buf.getvalue(), '')
+            self.assertEqual(CampaignRun.objects.count(), 0)
+
+    def test_reloading_a_commented_file_reports_every_run_unchanged(self):
+        """FIX-07 edge (concurrency): comment lines are never written, so a second load of
+        the same file reports both runs unchanged and the same `comments: 2`."""
+        path, tmpdir_ctx = self._write_schedule_file(self._COMMENTED_SCHEDULE)
+        with tmpdir_ctx:
+            call_command('load_telescope_runs', path, stdout=io.StringIO(), stderr=io.StringIO())
+            stdout2 = io.StringIO()
+            call_command('load_telescope_runs', path, stdout=stdout2, stderr=io.StringIO())
+            out = stdout2.getvalue()
+            self.assertEqual(_parse_run_summary(out), (2, 0, 0, 2, 0))
+            self.assertTrue(out.splitlines()[0].endswith(', comments: 2'), out)
+            self.assertEqual(CampaignRun.objects.count(), 2)
+
+    def test_bare_proposal_code_line_is_reported_and_skipped(self):
+        """FIX-07 (UI E10): a line that starts with a bare proposal code is reported on stderr with
+        its line number and the bracket fix, counted as skipped, writes nothing, and the next good
+        line still loads."""
+        path, tmpdir_ctx = self._write_schedule_file(
+            ['KEY2026B-004 NTT EFOSC2 allocation 9-13 July', 'Magellan-Baade IMACS 17-18 July']
+        )
+        with tmpdir_ctx:
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            call_command('load_telescope_runs', path, stdout=stdout_buf, stderr=stderr_buf)
+            err = stderr_buf.getvalue()
+            self.assertIn('Line 1: The line starts with a bare proposal code ("KEY2026B-004").', err)
+            self.assertIn('for example [KEY2026B-004]', err)
+            self.assertEqual(_parse_run_summary(stdout_buf.getvalue()), (2, 1, 0, 0, 1))
+            self.assertFalse(CampaignRun.objects.filter(telescope_instrument='NTT/EFOSC2').exists())
+            self.assertTrue(CampaignRun.objects.filter(telescope_instrument='Magellan-Baade/IMACS').exists())
+
     def test_partial_night_bon_to_hhmm_sets_end_time(self):
         """INGEST-WIN-01: a BoN-HHMM window line sets end_time to HHMM UTC on d+1 morning."""
         path, tmpdir_ctx = self._write_schedule_file(['Magellan-Clay Lightspeed 18-20 July BoN-0626'])
@@ -820,12 +884,12 @@ def _expected_boundary(token: str | None, sunset, sunrise, night, *, at_full_nig
         token = at_full_night
     upper = token.upper()
     if upper == 'BON':
-        return sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        return sunset.to_datetime(timezone=UTC).replace(microsecond=0)
     if upper == 'EON':
-        return sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        return sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
     hh, mm = int(token[:2]), int(token[2:])
     base_date = night + timedelta(days=1) if hh < 12 else night
-    return datetime(base_date.year, base_date.month, base_date.day, hh, mm, 0, tzinfo=dt_timezone.utc)
+    return datetime(base_date.year, base_date.month, base_date.day, hh, mm, 0, tzinfo=UTC)
 
 
 class TestClassicalCalendarUnchangedByCutover(TestCase):

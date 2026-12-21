@@ -8,8 +8,7 @@ none of these tests need one directly since a classical `CampaignRun` carries `t
 """
 
 import re
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
 from uuid import uuid4
@@ -106,8 +105,8 @@ class CutoverClassicalAllocationsTestBase(TestCase):
         kwargs.update(overrides)
         events = []
         for night in _THREE_NIGHTS:
-            start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=dt_timezone.utc)
-            end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=dt_timezone.utc)
+            start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=UTC)
+            end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=UTC)
             events.append(self._make_legacy_event(start_time=start_time, end_time=end_time, **kwargs))
         return events
 
@@ -125,8 +124,8 @@ class CutoverClassicalAllocationsTestBase(TestCase):
         def _events_for(source_line: str) -> list[CalendarEvent]:
             events = []
             for night in _THREE_NIGHTS:
-                start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=dt_timezone.utc)
-                end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=dt_timezone.utc)
+                start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=UTC)
+                end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=UTC)
                 events.append(
                     self._make_legacy_event(
                         source_line=source_line,
@@ -227,8 +226,8 @@ class TestUnparseableEventLeftUntouched(CutoverClassicalAllocationsTestBase):
     def test_no_source_line_marker_is_reported_and_left_untouched(self):
         event = self._make_legacy_event(
             source_line='unused',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=UTC),
             description='A hand-typed note with no Source line marker at all.',
         )
         fields_before = (event.url, event.title, event.description, event.start_time, event.end_time, event.modified)
@@ -255,15 +254,15 @@ class TestUnexplainableGroupsGetDistinctReasons(CutoverClassicalAllocationsTestB
         unknown_telescope_event = self._make_legacy_event(
             source_line='Bogus EFOSC2 allocation 9-12 July',
             telescope='Bogus',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=UTC),
         )
         blank_timezone_event = self._make_legacy_event(
             source_line='FTS MuSCAT3 allocation 9-12 July',
             telescope='FTS',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=UTC),
         )
 
         err = StringIO()
@@ -313,8 +312,8 @@ class TestDryRunMatchesRealRun(CutoverClassicalAllocationsTestBase):
         is exactly the condition the operator must clear before the real run."""
         self._make_legacy_event(
             source_line='unused',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=UTC),
             description='No Source line marker here.',
         )
 
@@ -332,8 +331,8 @@ class TestNeverDeletesACalendarEvent(CutoverClassicalAllocationsTestBase):
         self._make_three_night_group()
         self._make_legacy_event(
             source_line='unused',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=UTC),
             description='No Source line marker here.',
         )
         count_before = CalendarEvent.objects.count()
@@ -396,8 +395,8 @@ class TestCampaignMismatchGroupLeftUntouched(CutoverClassicalAllocationsTestBase
 
     def test_group_disagreeing_on_campaign_is_reported_and_left_untouched(self):
         night = _THREE_NIGHTS[0]
-        start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=dt_timezone.utc)
-        end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=dt_timezone.utc)
+        start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=UTC)
+        end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=UTC)
         one = self._make_legacy_event(
             source_line=_THREE_NIGHT_LINE, start_time=start_time, end_time=end_time, target_list=self.campaign
         )
@@ -447,8 +446,8 @@ class TestCutoverSequenceContract(CutoverClassicalAllocationsTestBase):
             convertible_events.append(
                 self._make_legacy_event(
                     source_line=_THREE_NIGHT_LINE,
-                    start_time=sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0),
-                    end_time=sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0),
+                    start_time=sunset.to_datetime(timezone=UTC).replace(microsecond=0),
+                    end_time=sunrise.to_datetime(timezone=UTC).replace(microsecond=0),
                     target_list=self.campaign,
                 )
             )
@@ -456,8 +455,8 @@ class TestCutoverSequenceContract(CutoverClassicalAllocationsTestBase):
         # 2. Unexplainable blank-url event -- no Source line: marker at all.
         unexplained_event = self._make_legacy_event(
             source_line='unused',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 9, 0, tzinfo=UTC),
             description='A hand-typed note with no Source line marker at all.',
         )
 
@@ -477,8 +476,8 @@ class TestCutoverSequenceContract(CutoverClassicalAllocationsTestBase):
         rekey_legacy_event = CalendarEvent.objects.create(
             title='NTT EFOSC2',
             url=f'RUN:{stays_per_night_run.pk}:2026-09-01',
-            start_time=datetime(2026, 9, 1, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 9, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 9, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=rekey_legacy_event, run=stays_per_night_run)
         rekey_legacy_pk = rekey_legacy_event.pk
@@ -499,8 +498,8 @@ class TestCutoverSequenceContract(CutoverClassicalAllocationsTestBase):
         delete_legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{now_container_run.pk}:2026-09-02',
-            start_time=datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 2, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=delete_legacy_event, run=now_container_run)
         delete_legacy_pk = delete_legacy_event.pk
@@ -522,7 +521,7 @@ class TestCutoverSequenceContract(CutoverClassicalAllocationsTestBase):
         # 23:00 UTC maps (via observing_night()'s local-noon anchor, America/Santiago) to
         # the SAME evening date -- matching retire_run.window_start=2026-09-03 exactly
         # (the same pattern _make_three_night_group() uses for its own fixtures).
-        scheduled_start = datetime(2026, 9, 3, 23, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 9, 3, 23, 0, tzinfo=UTC)
         record = ObservationRecord.objects.create(
             target=target,
             user=owner,
@@ -646,8 +645,8 @@ class TestWindowContainmentGuard(CutoverClassicalAllocationsTestBase):
     def test_event_whose_derived_night_falls_outside_the_window_is_reported_not_rekeyed(self):
         in_window_events = self._make_three_night_group()
         year = date.today().year
-        outlier_start = datetime(year, 7, 20, 23, 0, tzinfo=dt_timezone.utc)
-        outlier_end = datetime(year, 7, 21, 9, 0, tzinfo=dt_timezone.utc)
+        outlier_start = datetime(year, 7, 20, 23, 0, tzinfo=UTC)
+        outlier_end = datetime(year, 7, 21, 9, 0, tzinfo=UTC)
         outlier = self._make_legacy_event(
             source_line=_THREE_NIGHT_LINE,
             start_time=outlier_start,
@@ -681,8 +680,8 @@ class TestDryRunAppliesTheWindowCheck(CutoverClassicalAllocationsTestBase):
     def _make_outlier_fixture(self) -> tuple[list[CalendarEvent], CalendarEvent]:
         in_window_events = self._make_three_night_group()
         year = date.today().year
-        outlier_start = datetime(year, 7, 20, 23, 0, tzinfo=dt_timezone.utc)
-        outlier_end = datetime(year, 7, 21, 9, 0, tzinfo=dt_timezone.utc)
+        outlier_start = datetime(year, 7, 20, 23, 0, tzinfo=UTC)
+        outlier_end = datetime(year, 7, 21, 9, 0, tzinfo=UTC)
         outlier = self._make_legacy_event(
             source_line=_THREE_NIGHT_LINE,
             start_time=outlier_start,
@@ -742,8 +741,8 @@ class TestAllForeignAttributedGroupWritesNothing(CutoverClassicalAllocationsTest
         )
         events = []
         for night in _THREE_NIGHTS[:2]:
-            start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=dt_timezone.utc)
-            end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=dt_timezone.utc)
+            start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=UTC)
+            end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=UTC)
             event = self._make_legacy_event(
                 source_line=_THREE_NIGHT_LINE,
                 start_time=start_time,
@@ -820,8 +819,8 @@ class TestKeyCollisionDetection(CutoverClassicalAllocationsTestBase):
 
     def _first_night_span(self) -> tuple[date, datetime, datetime]:
         night = _THREE_NIGHTS[0]
-        start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=dt_timezone.utc)
-        end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=dt_timezone.utc)
+        start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=UTC)
+        end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=UTC)
         return night, start_time, end_time
 
     def test_in_run_collision_rekeys_the_first_claimant_reports_the_second(self):
@@ -976,8 +975,8 @@ class TestDryRunAndRealRunAgree(CutoverClassicalAllocationsTestBase):
         )
 
         def _span(night: date) -> tuple[datetime, datetime]:
-            start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=dt_timezone.utc)
-            end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=dt_timezone.utc)
+            start_time = datetime(night.year, night.month, night.day, 23, 0, tzinfo=UTC)
+            end_time = datetime(night.year, night.month, night.day + 1, 9, 0, tzinfo=UTC)
             return start_time, end_time
 
         existing_url = allocation_night_url(run, _THREE_NIGHTS[1])
@@ -999,8 +998,8 @@ class TestDryRunAndRealRunAgree(CutoverClassicalAllocationsTestBase):
         in_run_collision = _event_for(_THREE_NIGHTS[0])
         existing_url_collision = _event_for(_THREE_NIGHTS[1])
         third_night = _event_for(_THREE_NIGHTS[2])
-        outlier_start = datetime(year, 7, 20, 23, 0, tzinfo=dt_timezone.utc)
-        outlier_end = datetime(year, 7, 21, 9, 0, tzinfo=dt_timezone.utc)
+        outlier_start = datetime(year, 7, 20, 23, 0, tzinfo=UTC)
+        outlier_end = datetime(year, 7, 21, 9, 0, tzinfo=UTC)
         window_mismatch = self._make_legacy_event(
             source_line=_THREE_NIGHT_LINE, start_time=outlier_start, end_time=outlier_end, target_list=self.campaign
         )

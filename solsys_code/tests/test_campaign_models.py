@@ -1,5 +1,7 @@
 import datetime
+from io import StringIO
 
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from tom_targets.models import TargetList
@@ -285,3 +287,42 @@ class TestCampaignRunSubNightWindowFields(TestCase):
         self.assertIsInstance(reloaded.night_end_utc, datetime.time)
         self.assertEqual(reloaded.night_start_utc, datetime.time(23, 30))
         self.assertEqual(reloaded.night_end_utc, datetime.time(6, 26))
+
+
+class TestRunStatusPlannedHelpText(TestCase):
+    """41.1-05 FIX-05: an awarded, ongoing allocation is Planned; the field says so and no new
+    RunStatus member exists for it (41-CONTEXT D-09)."""
+
+    def test_run_status_help_text_says_planned_covers_an_awarded_ongoing_allocation(self):
+        self.assertEqual(
+            CampaignRun._meta.get_field('run_status').help_text,
+            'Use Planned for an allocation that is awarded and ongoing, such as a semester-long queue allocation.',
+        )
+
+    def test_run_status_gains_no_member(self):
+        self.assertEqual(
+            set(CampaignRun.RunStatus.values),
+            {
+                'requested',
+                'planned',
+                'observed',
+                'reduced',
+                'published',
+                'cancelled',
+                'not_awarded',
+                'weather_tech_failure',
+            },
+        )
+
+
+class TestNoModelChangeWithoutAMigration(TestCase):
+    """41.1-05: the FIX-03/04/05 text lives in migration 0026, and no model change is left
+    without a migration (`makemigrations --check` exits through SystemExit when one is)."""
+
+    def test_makemigrations_check_finds_no_changes(self):
+        out = StringIO()
+        try:
+            call_command('makemigrations', '--check', '--dry-run', stdout=out, stderr=StringIO())
+        except SystemExit:
+            self.fail(f'makemigrations --check found model changes without a migration:\n{out.getvalue()}')
+        self.assertIn('No changes detected', out.getvalue())

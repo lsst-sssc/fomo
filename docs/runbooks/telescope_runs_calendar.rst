@@ -30,6 +30,18 @@ affected nights.
 
    >> python3 manage.py load_telescope_runs path/to/schedule.txt
 
+**Comment lines.** A line whose first non-blank character is ``#`` is a
+comment, so you can annotate a hand-kept file (for example a block about a
+queue programme that cannot be a schedule line). The command skips a comment
+line without a warning and counts it as ``comments: N`` at the end of the
+first ``Done`` line; a comment line is not one of the ``lines processed``.
+Blank lines are skipped and not counted at all.
+
+.. code-block:: console
+
+   # Didymos runs, kept by hand
+   NTT EFOSC2 allocation 9-13 July [117.2A2N.001]
+
 **The calendar entries look exactly as they did before this change** -- same
 titles (``NTT EFOSC2``), same sunset-to-sunrise spans, same -15 deg dark
 window line in the description. The one visible difference: a cancelled
@@ -59,6 +71,20 @@ numbers and is skipped, never silently merged into the first. **Fix:** add
 a proposal token to one of the two lines (or both, if they genuinely are
 two different proposals), then re-import.
 
+**A bare proposal code at the start of a line is refused.** A line starts
+with its telescope. If it starts with a proposal code typed without its
+brackets, for example ``117.2A2N.001 NTT EFOSC2 allocation 9-13 July``, the
+code would be read as the telescope and every later word would shift by one,
+so the command refuses that line, reports it on stderr with its line number,
+counts it under ``skipped`` and carries on with the next line::
+
+   Line 1: The line starts with a bare proposal code ("117.2A2N.001"). Put the proposal code in brackets, for example [117.2A2N.001], so it is not read as a telescope. (line text: '117.2A2N.001 NTT EFOSC2 allocation 9-13 July')
+
+**Fix:** put the code in brackets, for example
+``NTT EFOSC2 allocation 9-13 July [117.2A2N.001]`` (or
+``[KEY2026B-004]`` for an LCO code), then re-import. The check looks for a
+digit in the first word: no telescope name the loader knows has one.
+
 The token is stored as the run's **Proposal code**, and the run's calendar
 nights carry it: they are drawn in that proposal's colour and listed under
 that code in the calendar's colour legend. A line with no token gets grey
@@ -66,12 +92,13 @@ nights listed under **No proposal recorded**.
 
 **The two summary lines a real run prints.** A run-level line reports the
 line-by-line tallies (``lines processed``, ``created``/``updated``/
-``unchanged``/``skipped``/``skipped_collision``), followed by a
+``unchanged``/``skipped``/``skipped_collision``, then ``comments``, the
+number of ``#`` comment lines skipped), followed by a
 night-level line aggregating what the allocation projector did across
 every line's own run (``created``/``updated``/``unchanged``/``retired``/
 ``rekeyed``/``blocked``/``skipped``)::
 
-   Done. lines processed: 20, created: 19, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0
+   Done. lines processed: 20, created: 19, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0, comments: 3
    Done. nights -- created: 95, updated: 0, unchanged: 0, retired: 0, rekeyed: 0, blocked: 0, skipped: 0
 
 ``--dry-run`` previews both lines without writing anything. For a run that
@@ -86,7 +113,8 @@ sun-event time:
 
 The run-level line's four counters state an invariant that holds on both
 passes no matter which arm a line takes: ``created`` + ``updated`` +
-``unchanged`` + ``skipped`` equals ``lines processed``. The two arms
+``unchanged`` + ``skipped`` equals ``lines processed`` (comment lines are
+counted separately and are not part of it). The two arms
 reach that invariant differently, and only one of them lets the preview
 predict what the real pass will report. For a line whose run already
 exists, the preview runs the same reconcile the real pass runs and folds
@@ -167,8 +195,10 @@ too). FOMO does not leave this to TOM's own status call, which ignores
 in-progress, aborted and failed blocks. A request whose block was aborted or
 failed after taking data, with no pending block left or once the request is
 finished, is therefore drawn over that block, with the marker its request state
-gives it (usually ``[X]`` once the window has expired), and only a request with
-no block that counts is drawn over its whole request window.
+gives it (once the window has expired, ``[X]`` until the projector sweep's
+one-time took-data check finds that the block took data, then ``[o]`` Part
+observed; see the marker table below), and only a request with no block that
+counts is drawn over its whole request window.
 
 A record carries one block. Until the scheduler places a new block for a
 request whose block was aborted or failed after taking data, the record stays
@@ -194,8 +224,9 @@ not attempted or cancelled. A
 request with a single block -- like each of the July 2026 Didymos requests --
 is not affected.
 
-The event's title carries a compact marker naming that stage, e.g.
-``[Q] 2m0 3I/ATLAS``. **One module, ``solsys_code/status_vocabulary.py``,
+The event's title carries a compact marker naming that stage, then the
+telescope token, then the target, e.g. ``[Q] LCO-2m0 3I/ATLAS`` (the
+token is described in "The telescope token" below). **One module, ``solsys_code/status_vocabulary.py``,
 defines every marker below, its label and the calendar legend** -- the
 entry titles, the calendar legend and the campaign table's Progress cell
 (see "What does a run's or a campaign's public tally show?" below) all
@@ -216,17 +247,49 @@ every state, final as of this phase:
    * - ``[O]``
      - Observed -- a successful terminal status.
    * - ``[X]``
-     - Window expired -- drawn over the whole request window when no block
-       counts, or over the block when one started and was aborted or failed
-       after taking data, or, when no block took data, over a placed block
-       that never ran (see the one-block paragraph above).
+     - Window expired -- a request whose window expired without taking data
+       (or whose took-data check has not run yet, see ``[o]``). Drawn over
+       the whole request window when no block counts, or over the block when
+       one started and was aborted or failed after taking data and the check
+       has not run yet, or, when no block took data, over a placed block that
+       never ran (see the one-block paragraph above).
+   * - ``[o]``
+     - Part observed -- a request whose window expired, one of whose blocks
+       took data (at least one of its configurations reports some time
+       completed). A lower-case ``o``, distinct from ``[O]`` Observed. The
+       projector sweep checks this once per record, with one portal lookup
+       of the block the record's stored start came from, for a window-expired
+       record that holds both a scheduled start and end; the answer, yes or
+       no, is stored on the record (``parameters['took_data']``) and never
+       looked up again. The lookup is counted under ``site_lookups``, and one
+       that fails is counted under ``site_lookup_failed``, keeps ``[X]`` and
+       is retried on the next sweep. A window-expired record with no stored
+       block never took data and stays ``[X]``. A ``--dry-run`` makes no
+       portal lookup, so it cannot show ``[o]``: the marker appears after the
+       first real sweep. In the campaign table's Progress cell a part-observed
+       night counts in the existing ``[X/F]`` Expired/failed segment.
    * - ``[C]``
      - Cancelled -- by whichever layer owns the entry: a staff decision on
        a campaign run (the approval queue's "Mark Cancelled" button, see
        "How do I mark a run cancelled or weathered-out?" below) or a
        portal cancellation on an LCO/SOAR observation record. ``[C]``
        itself never says which -- the pop-up's own "Run status:" line is
-       what distinguishes the two.
+       what distinguishes the two. On an LCO/SOAR observation record,
+       ``[C]`` marks a cancelled request that held a block, drawn over that
+       block. A request cancelled before any block was placed has no event
+       at all: the next sweep removes the event it had and counts it under
+       ``cancelled_unplaced``, unless a staff member confirmed that event.
+       A confirmed event of a request cancelled before any block was placed
+       is kept, with its confirmation and attribution untouched, and is
+       re-marked ``[C]`` on the next sweep (or the next save of that
+       record), so it never keeps a stale ``[Q]`` or ``[S]``; it is counted
+       under ``cancelled_unplaced_kept`` (see "When would I run the sweep?"
+       below). Only the marker changes: the pop-up's ``Status:`` and
+       ``Stage:`` lines keep the values they had before the cancellation
+       (for example ``Status: PENDING`` and ``Stage: queued``), so the
+       ``[C]`` marker is the authority on such an event, not those two
+       lines. This was accepted on 2026-10-14 (WR-05, 41.1-REVIEW.md), when
+       no such event existed on the live database.
    * - ``[F]``
      - Failed (failure limit reached, or never attempted).
    * - ``[W]``
@@ -246,19 +309,50 @@ every state, final as of this phase:
        nothing scheduled or observed on it. Never stored in a title: it is
        added only when the calendar page is rendered, on a muted chip, so
        an operator reading a stored ``CalendarEvent.title`` directly (in
-       the admin, say) never sees it. See "What does a run's or a
+       the admin, say) never sees it. The muted chip has a dashed outline
+       drawn in the chip's own text colour, so the outline shows on a
+       filled all-day bar in any proposal colour as well as on a timed chip;
+       it still has no ring of its own. See "What does a run's or a
        campaign's public tally show?" below.
 
 You do not need to come back to this runbook to decode a marker on the
 calendar page itself: the calendar carries its own status **legend** row,
 listing every marker above beside its meaning, so an operator reading a
-month cell can decode it at a glance. The ring drawn around a month cell
-follows the same vocabulary: a Queued or an Inconsistent record entry is
-ringed, a Scheduled or Observed entry is not, and an expired, cancelled,
-failed or weathered entry carries the terminal ring. The unused marker
-(``[U]``) adds no ring of its own -- it is shown only by that muted chip
-and its ``[U]`` text token, precisely so the signal never depends on
-colour alone.
+month cell can decode it at a glance. The legend row also explains the
+ring drawn around a month cell, with one entry for each ring. A grey ring
+marks a Queued (``[Q]``) entry. A red ring marks an expired (``[X]``),
+part-observed (``[o]``), cancelled (``[C]``), failed (``[F]``), weathered
+(``[W]``) or inconsistent (``[?]``) entry, so an Inconsistent record has
+the red ring, not the grey one. A Scheduled or Observed entry has no
+ring. The unused marker (``[U]``) adds no ring of its own -- it is shown
+only by its muted chip with the dashed outline and its ``[U]`` text token,
+precisely so the signal never depends on colour alone.
+
+**The telescope token.** The word between the marker and the target -- also
+stored in the event's ``telescope`` field -- names where the request runs,
+as precisely as FOMO knows it. It takes one of three forms, the first that
+applies:
+
+* **The observed telescope**, once it is stored: an observed record's
+  one-time observed-telescope lookup (see "When would I run the sweep?"
+  below) stores the site and telescope that observed it, e.g.
+  ``[O] CPT-1m0 11P`` or ``[O] FTN 11P``.
+* **The site the request is restricted to**, when the request names one
+  (discovery stores it on the record as ``request_site``): ``LSC-1m0``,
+  ``COJ-1m0``, ``CPT-0m4`` and so on, with ``FTN`` and ``FTS`` for the two
+  2m0 sites (Haleakala and Siding Spring), the same labels the observed
+  telescope uses -- e.g. ``[Q] LSC-1m0 11P``. A site FOMO has no label for
+  reads as its upper-cased site code and the aperture class.
+* **Otherwise ``LCO-`` and the aperture class**, for a request the LCO
+  scheduler may place at any site: ``[Q] LCO-1m0 11P``.
+
+A SOAR record always reads ``SOAR`` (SOAR is a single telescope), and an
+instrument type that names no aperture class is shown as it is. The token
+does not change when the scheduler places a block: the observed-telescope
+lookup runs only once a record is observed, so a placed record still shows
+its restricted site or ``LCO-1m0`` (``[S] LCO-1m0 11P``). The marker, not
+the token, says whether a block was placed. A title is at most 200
+characters; a long target name is cut at the end.
 
 Alongside that status legend, the calendar's colour legend lists each
 proposal code visible in the month in its colour, with entries that have no
@@ -341,7 +435,7 @@ naming ``--proposal`` is asking for.
 
 The final summary line reports these counters per facility::
 
-   Done. failed: 0 | LCO: created: 3, updated: 156, unchanged: 0, unprojectable: 0, site_lookups: 59, site_lookup_failed: 1 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+   Done. failed: 0 | LCO: created: 3, updated: 156, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 59, site_lookup_failed: 1 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 0, site_lookup_failed: 0
 
 ``created``/``updated``/``unchanged`` are the events the sweep drew, refreshed,
 or left alone; ``unprojectable`` counts a record the sweep could not project
@@ -351,16 +445,33 @@ write itself failed once attempted (for example, a pre-existing duplicate
 calendar-event URL). Either way the record's event is left exactly as it
 was before the sweep touched it, and the top-level ``failed`` count (and a
 matching stderr line naming the ``observation_id``) tracks 1:1 with every
-row counted ``unprojectable``; ``site_lookups`` counts a successful
-one-time observed-telescope lookup; ``site_lookup_failed`` counts a lookup
-that has not yet succeeded, retried automatically on the next sweep.
+row counted ``unprojectable``; ``cancelled_unplaced`` counts the events the
+sweep removed because their request was cancelled before any block was placed
+(such a request has no event, see the ``[C]`` row above);
+``cancelled_unplaced_kept`` counts those events it kept because a
+staff member confirmed them (a real sweep also re-marks each one ``[C]``,
+changing nothing but the marker at the start of its title); ``site_lookups`` counts a successful
+one-time portal lookup -- the observed-telescope lookup for an observed
+record, or the took-data check for a window-expired record that holds both
+times (see the ``[o]`` row above); ``site_lookup_failed`` counts a lookup
+that has not yet succeeded, retried automatically on the next sweep. Every
+facility lists the counters in this order, and the unattended runner's
+project_sweep step prints the same line.
 
 A ``--dry-run`` pass agrees with a real sweep's counts for every field derived
 from a record's own already-stored state, with two exceptions. First: a dry
-run never performs the one-time observed-site lookup, so its ``site_lookups``
-is always 0, and a record whose only pending change is the coarse-to-observed
-telescope token (e.g. ``2m0`` to ``FTN``) is reported ``unchanged`` by
-``--dry-run`` but ``updated`` by the real sweep that follows it. Second:
+run never performs the one-time observed-site lookup or the took-data check,
+because it makes no portal lookup (so it cannot show an ``[o]`` title that the
+real sweep would write), and it prints ``site_lookups: not attempted (dry run),
+site_lookup_failed: not attempted (dry run)`` for every facility instead of
+two numbers, and a record whose only pending change is the coarse-to-observed
+telescope token (e.g. ``LCO-2m0`` to ``FTN``) is reported ``unchanged`` by
+``--dry-run`` but ``updated`` by the real sweep that follows it. Its
+``cancelled_unplaced`` count is the number of events the real sweep will
+remove, its ``cancelled_unplaced_kept`` count is the number of confirmed
+events the real sweep will keep and re-mark ``[C]`` (a dry run leaves their
+titles as they are), and a second real sweep reports
+``cancelled_unplaced: 0``. Second:
 ``--dry-run`` can only predict a write failure it can detect *without*
 writing -- today, a pre-existing duplicate calendar-event URL, which it
 counts as ``unprojectable`` just like a real sweep would. A write failure
@@ -466,10 +577,13 @@ counted, never fatal, and the already-created record is not rolled back.
 
 The final summary line reports these counters::
 
-   Created: 4, already existed: 12, unmatched target: 1, no usable configuration: 0, created field targets: 1, status sync failed: 0, schedules rechecked: 0, blocks found: 0, system links: 10, links skipped: 0
+   Created: 4, already existed: 12, unmatched target: 1, no usable configuration: 0, created field targets: 1, status sync failed: 0, schedules rechecked: 0, blocks found: 0, system links: 10, links skipped: 0, links failed: 0
 
 Under ``--dry-run`` the two new fields read ``schedules would recheck: N,
-blocks found: n/a (dry-run)``.
+blocks found: n/a (dry-run)``. ``links skipped`` and ``links failed`` mean the
+same as for ``backfill_lco_observations`` (see "System links" in the next
+section). A request restricted to one site is created with that site stored as
+``request_site``, as described there.
 
 How do I backfill ObservationRecords without a campaign?
 ------------------------------------------------------------
@@ -494,7 +608,9 @@ situation is an easy mistake.
   three observed-site keys (``observed_site``, ``observed_telescope``,
   ``observed_enclosure``) that the projector sweep's one-time lookup stores
   in ``parameters`` are carried forward and never erased, so a re-run over
-  unchanged portal data reports the record ``unchanged``. A record already
+  unchanged portal data reports the record ``unchanged``. The ``took_data``
+  value the projector sweep stores for a record whose window expired with a
+  stored block is carried forward the same way, ``False`` included. A record already
   in a finished state, which the portal still reports in the same portal
   state, keeps its stored ``scheduled_start`` and ``scheduled_end`` while its
   status and parameters are still compared and refreshed; no per-request
@@ -598,9 +714,25 @@ links by itself" in the attribution section below). Each link prints one
 (``proposal + target + window`` or
 ``proposal unique within campaign + window``); a dry run prints ``Would system-link ...`` instead and writes
 nothing. A target the sweep adds to its own ``<proposal>_targets`` list
-counts as a campaign member from the next run. ``links skipped`` counts a
-record whose link check or link write failed; the failure is named on
-stderr by its error class only and never stops the sweep.
+counts as a campaign member from the next run. The summary line ends
+``system links: N, links skipped: N, links failed: N`` (``would link: N`` under
+``--dry-run``). ``links skipped`` counts a record whose link check raised, so
+it could not be judged (stderr line ``System link check failed for ...``);
+``links failed`` counts a record that matched a run but whose link write raised
+(stderr line ``Could not system-link ...``; always 0 under ``--dry-run``, which
+writes nothing). A record with no match is in neither count. Each failure is
+named on stderr by its error class only, never stops the sweep, and the record
+is offered again on the next sweep. In the unattended runner only a failed link
+write fails the discovery step (see "How do I run everything unattended?").
+
+**Site restriction.** A request restricted to one LCO site (its ``location``
+names a ``site`` as well as a ``telescope_class``) keeps that site code in its
+record's ``parameters`` as ``request_site``, so the record's calendar title can
+name the site before a block is placed. A request that names only a telescope
+class gets no ``request_site`` key, so a record swept before this change stays
+``unchanged``; a restricted record swept for the first time since is
+``updated`` once. The key is never ``site``, which the LCO submission form
+already uses in the same ``parameters`` for its own constraint.
 
 **Scheduled times.** Unlike the sibling command's post-create live status call,
 this command resolves each request's observed block from an embedded block list
@@ -755,13 +887,13 @@ proposal, without making a single network call beyond the initial
 
 The final summary line reports these counters. A real pass::
 
-   requestgroups seen: 6, created: 4, updated: 8, unchanged: 3, skipped: 1, targets created: 2, groups created: 1, groups reused: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: 0, target list: created 'LCO2026A-001_targets', targets added to list: 11, system links: 9, links skipped: 0
+   requestgroups seen: 6, created: 4, updated: 8, unchanged: 3, skipped: 1, targets created: 2, groups created: 1, groups reused: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: 0, target list: created 'LCO2026A-001_targets', targets added to list: 11, system links: 9, links skipped: 0, links failed: 0
 
 A ``--dry-run`` pass over the same proposal -- same counts, would-forms,
 and ``block lookups failed`` reported as not applicable since the live
 fallback lookup that would produce it is skipped entirely::
 
-   requestgroups seen: 6, would create: 4, would update: 8, unchanged: 3, skipped: 1, targets would create: 2, groups would create: 1, groups would reuse: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: n/a (dry-run), target list: would reuse 'LCO2026A-001_targets', targets would add to list: 11, would link: 9, links skipped: 0
+   requestgroups seen: 6, would create: 4, would update: 8, unchanged: 3, skipped: 1, targets would create: 2, groups would create: 1, groups would reuse: 2, embedded blocks: 5, fallback lookups needed: 7, fallback lookups skipped: 3, block lookups failed: n/a (dry-run), target list: would reuse 'LCO2026A-001_targets', targets would add to list: 11, would link: 9, links skipped: 0, links failed: 0
 
 **Campaign-surface consequence.** A ``TargetList`` is also what FOMO's
 campaign surfaces treat as a campaign, so a backfill-created list shows up
@@ -930,23 +1062,112 @@ separate facts side by side, never collapsed into one cell: the matched
 telescope, the date overlap between the orphan's window and the run's
 window (stated in words, including the mismatch when there is one), the
 campaign the run belongs to, and the instrument-string similarity between
-the orphan's instrument text and the run's. The numeric score is
-additional to these facts, never a replacement for them -- it renders as a
-small, visually subordinate chip after the evidence, there for staff to
-sanity-check the banding while the matcher is new, not to be read on its
-own. Each row is also tagged with a named confidence band -- **High**,
+the orphan's instrument text and the run's. The instrument fact reads the
+instrument's model name: the LCO family word ``SCICAM``, shared by every
+LCO imager name (``1M0-SCICAM-SINISTRO``, ``0M4-SCICAM-QHY600``), counts
+only as partial evidence, a similarity of 0.50. A model name that shares
+no close spelling with the other side's -- ``SINISTRO`` against ``SOPHIA``,
+or ``QHY600`` against ``SBIG`` -- scores that family-only 0.50, while
+similar model names are still compared by spelling (``MUSCAT3`` against
+``MUSCAT4`` scores 0.86). A different model at the matching telescope can
+still be High, because the date and telescope facts carry most of the
+score, but it gets no bulk-confirm checkbox (see "The checkbox gate."
+below). The numeric score is additional to these facts, never a
+replacement for them -- it renders as a small, visually subordinate chip
+after the evidence, there for staff to sanity-check the banding while the
+matcher is new, not to be read on its own. Each row is also tagged with a named confidence band -- **High**,
 **Medium** or **Low** -- and the band filter at the top of the page
-narrows either worklist to one band at a time.
+narrows either worklist to one band at a time: choose a band and press
+**Apply filter** (or Enter). Choosing an option alone changes nothing, so
+you can move through the options with the keyboard; applying a filter
+starts a fresh view, with both worklists and both tables back on page 1.
+Every High-band candidate row shows the **High** badge, and is also marked
+with a green bar down its left edge, so the strongest candidates stand out
+while you scan a long list.
 
-**The checkbox gate.** A checkbox appears on a candidate row only when it
-is a High-band candidate *and* the only High-band candidate for its
-orphan -- if two candidates for the same orphan are both High, neither
-gets a checkbox, and a staff member must pick one explicitly with the
-per-row Confirm button instead. The server re-checks both conditions
-again when a bulk "Confirm selected" submission arrives, never trusting
-that a checkbox was only rendered for an eligible row. A checkbox is
-therefore a shortcut for a decision a human would make unhesitatingly for
-an unambiguous pair, not a bulk guess across ambiguous ones.
+**How the Telescope fact is matched.** On "Calendar events awaiting
+attribution" the Telescope fact compares the event's telescope with the
+run. It is a site-level match when the event's telescope is ``FTN``,
+``FTS`` or ``SOAR``, or an LCO site and aperture class such as ``LSC-1m0``
+that FOMO lists, and the run's site is one of that site's listed telescopes
+of that class (for ``LSC-1m0``, a run whose site is W85, W86 or W87). A run
+whose site is another listed LCO telescope -- a CPT 1-metre telescope, or
+the Siding Spring 2-metre E10 for a ``COJ-1m0`` event -- reads as a
+mismatch. A run with no site, or whose site is not one of the listed LCO
+telescopes, is compared by aperture class only, and the evidence says so;
+this costs precision, never a wrong mismatch. When the aperture classes
+are compared, the orphan's class is read from its telescope token -- the
+``1m0`` of ``LSC-1m0``, ``COJ-1m0`` or ``LCO-1m0`` -- and from its
+instrument only when the token names no class, so a hand-entered
+``COJ-1m0`` event with no instrument is still compared as a 1-metre. The
+list is
+``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` (the 0.4-metre, 1-metre and
+2-metre telescopes at Siding Spring, Cerro Tololo, Sutherland, Tenerife,
+McDonald and Haleakala); its 0.4-metre lists were confirmed by the developer
+on 2026-12-17, so a ``COJ-0m4`` token now reaches the site level too. The
+coverage-gap analysis reads the same list. An observation record
+on "Observation records awaiting attribution" -- the calendar event drawn
+from it is attributed through its record -- is matched with its own
+telescope token: the token on the calendar event drawn from it (for
+example ``LSC-1m0`` for a request restricted to Cerro Tololo, or
+``CPT-1m0`` once it was observed at Sutherland) or, for a record with no
+calendar event (such as a request cancelled before any block was placed),
+the token FOMO would draw for it. The same site-level rules then apply, so
+that record reaches the site level against a single-site run at one of that
+telescope's listed sites. An unrestricted request still in the queue
+reads ``LCO-1m0`` and is compared by aperture class, and so is any record
+against a run with no site, which is the usual case for an LCO queue run.
+A request restricted to one site (stored as ``request_site``)
+shows that site's token on the calendar while it is queued, for example
+``COJ-1m0``; an unrestricted request shows ``LCO-1m0`` until it is
+observed. An LCO queue run normally has no site. For a single-site run,
+resolving the run's site to that telescope's own ``Observatory`` record (a
+COJ 1-metre run to Q63 or Q64) gives an event scored against it the
+site-level match. If that record is missing, create it from Observatories
+-> Create with the telescope's MPC code.
+
+**The checkbox gate.** A checkbox appears on a candidate row only when
+all four conditions hold: it is a High-band candidate, it is the only
+High-band candidate for its orphan, its Telescope fact is not a site
+mismatch, and its instrument similarity is above 0.50, the score the shared
+``SCICAM`` family word alone gives. The **High** badge sits beside
+the checkbox. If two candidates for the same orphan are both High, both
+show the badge but neither gets a checkbox, and a staff member must pick
+one explicitly with the per-row Confirm button instead. A candidate whose
+Telescope fact is a site mismatch between an LCO ``<SITE>-<class>`` token
+and a run at another listed LCO telescope (its evidence reads "none of
+which is the run's site obscode ...") never gets a checkbox, even when it
+is the only High-band candidate. A site-mismatched pair can still be High,
+because a full date overlap (0.40) and a matching instrument (0.35)
+already reach 0.75, the lowest High score, and no single fact rules a pair
+out. It keeps its **High** badge and its place in the list, and it can be
+confirmed one at a time with its Confirm button. The same holds for a
+different camera at the matching telescope (a developer decision of
+2026-10-15, review WR-07): an ``LSC-1m0`` observation taken with
+``1M0-SCICAM-SOPHIA`` against a run at W85 with ``1M0-SCICAM-SINISTRO``
+scores 0.82 (date 0.40, telescope 0.25 and the family word's 0.50 giving
+0.175), so it is High and keeps its badge and its Confirm button, but gets
+no checkbox. Other telescope mismatches -- an ``FTN``, ``FTS`` or ``SOAR``
+observation against a run at another site, a classical telescope at
+another site, or a different aperture class -- keep the checkbox when they
+are the only High-band candidate and their instrument similarity is above
+0.50 (a developer decision of 2026-10-15), so read the Telescope fact
+before ticking a box. Instrument text that shares other words -- model
+names spelt alike, such as ``MUSCAT3`` and ``MUSCAT4``, or a classical
+run's telescope name, such as ``NTT/EFOSC2`` and ``NTT/SOFI`` -- can score
+above 0.50, so read the Instrument fact too. A screen reader announces each
+checkbox by the run's instrument, the run number and the orphan it would
+be confirmed for. The server re-checks all four conditions again when a
+bulk "Confirm selected" submission arrives, never trusting that a checkbox
+was only rendered for an eligible row. A selected pair that no longer
+passes them -- for example because its run moved to another telescope or
+its instrument was edited after the page was drawn -- is not confirmed,
+and you see "Some selected
+candidates are no longer eligible for bulk confirm; confirm them one at a time."
+A pair someone else confirmed or dismissed first still gives "This
+candidate was already confirmed or dismissed by someone else." A checkbox
+is therefore a shortcut for a decision a human would make unhesitatingly
+for an unambiguous pair, not a bulk guess across ambiguous ones.
 
 **What a dismissal means.** Dismissing a candidate records that a
 suggested pair was rejected -- who rejected it, when, and why, from a
@@ -956,11 +1177,38 @@ an unconfirmed guess can never be mistaken for a confirmed attribution. It exist
 the queue can actually drain -- without it, a rejected candidate would
 return on every page load -- and it is fully reversible from the
 "Dismissed" section on the same page, which is folded away until you click
-its **Dismissed** heading and stays open while you page through it. It lists
-who dismissed each pair and offers an Undo button for every row. That reason box is
-required for Dismiss only -- clicking Confirm on the same row never asks
-for one, because a confirmation records the pair itself rather than a
-rejection of it.
+its **Dismissed** heading and stays open while you page through it or sort
+it. It lists who dismissed each pair and offers an Undo button for every row.
+That reason box is required for Dismiss only -- clicking Confirm on the same
+row never asks for one, because a confirmation records the pair itself rather
+than a rejection of it. Like Confirm, Dismiss is checked again on the server
+before anything is written: if the pair is no longer on offer when you press
+it -- someone else confirmed or dismissed it first, or the page was out of
+date -- you see "This candidate was already confirmed or dismissed by someone
+else." and no dismissal is recorded.
+
+The page keeps your place. Each worklist shows 25 orphans a page; when it
+has more, a **Previous** / **Page n of m** / **Next** pager sits under its
+"Confirm selected" button, and paging one worklist leaves the other
+worklist's page alone. Pressing Undo on a Dismissed row brings you back
+to the same page of the Dismissed section, still open and with your band
+filter, so you can work down the list pressing Undo on the next row without
+re-opening the section or re-paging. Every other action on the page --
+Confirm, Dismiss, Confirm selected, and Undo in the Confirmed section --
+likewise keeps the band filter, both worklists' pages, and each table's page,
+page size and sort: a Confirm pressed on page 2 of a worklist returns you to
+page 2 of it. If the row you acted on was the only one left on its page, you
+land on the last page that still has rows rather than on an empty page or back
+on page 1. The pages, page sizes, sorts and filter are carried in the page's
+own forms and links and checked again by the server, so a hand-edited value is
+ignored rather than followed. A page size above 100 is shown as 100 and a page
+size of zero or less is shown as 25. A page size written with a leading zero,
+a plus sign, spaces or underscores (for example ``010``) is read as the plain
+number, and if the address gives a table's sort more than once, the last one
+is used. A page number, size or sort the page cannot use is ignored, so the
+table opens at its default instead of showing an error. The approval queue's three tables follow the same rule.
+The confirmation prompts on the two Undo buttons are plain browser dialogs;
+cancel one and nothing changes.
 
 Undoing a *confirmed* attribution writes a dismissal for that same pair
 as part of the same action. This is what keeps the undo attributable (the
@@ -968,7 +1216,10 @@ link's own audit fields are cleared by the undo, so the trace has to live
 somewhere else) and what stops the matcher immediately re-suggesting the
 exact pair a staff member just decided was wrong. A freshly-undone
 confirmation therefore appears in the Dismissed section, not directly
-back in an open worklist, until that dismissal is itself undone.
+back in an open worklist, until that dismissal is itself undone. After the
+Undo the page comes back on the Confirmed section, on the same page, and the
+Dismissed section stays as it was -- folded, if it was folded -- so open its
+heading to find the pair.
 
 A linked record's own calendar entry follows the link, so the Confirmed
 table lists that pair once, as the record's row, and that row's Undo is the
@@ -1055,6 +1306,14 @@ new prefix without creating duplicate events or losing any data.
    tick, because both re-titling sweeps run every tick (see "How do I run
    everything unattended?" below).
 
+**Which run status for an awarded allocation that is still running?** Use
+**Planned**. Planned covers an allocation that is awarded and ongoing, such
+as a semester-long queue allocation; there is no separate "awarded" or "in
+progress" status, and none is planned (Phase 41.1, FIX-05). The admin's
+**Run status** field says the same under the dropdown. Move the run on to
+**Observed** (or **Cancelled**/**Weather/Technical Failure**) once the
+allocation is over.
+
 Can I correct a run's source?
 ----------------------------------
 
@@ -1106,20 +1365,50 @@ it runs. If the correction moves the run into the other family -- for
 example, setting a ``telescope_class`` on a run that previously had a
 resolved site, or correcting a run's ``site`` to a satellite site -- the
 next reconcile (either a full ``reconcile_campaign_runs`` sweep, or the
-run's own next staff-action reconcile) automatically detaches the old
-family's events from the run rather than leaving them on the calendar
-looking like a live commitment forever -- unless a staff member has
-already confirmed one of those events to this run, in which case the
-sweep leaves it alone entirely (see ``detach_declined`` below): a human
-decision always outranks an automated sweep. Detaching, not deleting: the
-old events stay on the calendar but return to the attribution page's
-worklist (``campaigns:attribution``, see "How do I attribute existing
-calendar events and observation records to a run?" above), where a staff
-member can re-confirm them. Re-confirming a released entry is a permanent
-decision -- once a person has confirmed it, no later automated sweep
-releases it again. The correction itself does not trigger the detach -- it
-happens on the *next* reconcile, same as any other calendar-visibility
-change only renders correctly once a sweep runs afterward.
+run's own next staff-action reconcile) automatically deletes the run's own
+leftover entries from the old family rather than leaving them on the
+calendar looking like a live commitment forever, and counts them under
+``legacy_deleted``. That covers both directions: a run moved into the
+whole-window form loses its old per-night entries, and a run moved back to
+per-night entries -- for example, clearing the ``telescope_class`` of a run
+that has a resolved site -- loses its own whole-window ``RUN:{pk}`` entry.
+Two exceptions, both because a person's decision always outranks an
+automated sweep: an entry a staff member has already confirmed to this run
+is kept and counted under ``detach_declined`` (see below), and an entry a
+staff member has attributed to a *different* run is left alone and counted
+under ``blocked``. Deleting, not detaching: before Phase 41.1 (FIX-02) a
+run's old whole-window entry was detached instead -- it stayed on the
+calendar and went back into the attribution page's worklist
+(``campaigns:attribution``), where it was offered to the same run again at
+HIGH band even though it marked nothing that would happen. The sweep no
+longer puts anything into that worklist. If you want to keep an old entry,
+confirm it to the run on the attribution page *before* the next reconcile.
+The correction itself does not trigger the delete -- it happens on the
+*next* reconcile, same as any other calendar-visibility change only
+renders correctly once a sweep runs afterward; run
+``reconcile_campaign_runs --dry-run`` first and its ``would_delete_legacy``
+count shows what the real sweep will delete.
+
+**Setting a telescope class on a run that already has a site turns it into
+one whole-window entry.** *Telescope class allocation* (``telescope_class``)
+is for a class-wide allocation with no single site -- "LCO 1m0 network
+time", for example. It is easy to read it as "this is a 1m0 proposal" and
+set it on a run whose site has already resolved, but a run with both a site
+and a telescope class becomes one whole-window container at the next
+reconcile, and its per-night events are removed (as described just above).
+Nothing refuses that save, and the class is never cleared for you: a
+telescope class and a resolved site can legitimately sit on the same run.
+Since Phase 41.1 (FIX-03) the edit point says so: the field's help text
+under the dropdown explains it, and when a save in the Django admin changes
+the run's telescope class or site and leaves it with both set, the admin
+shows a yellow warning after saving: "This run now has both a site and a
+telescope class. At the next reconcile it becomes one whole-window container
+and its per-night events are removed. Clear the telescope class to keep
+per-night events." An unrelated edit to a run that already has both stays
+quiet. To keep the per-night events, clear the telescope class (set it back
+to blank) before the next reconcile. Resolving a site from the approval
+page's "Sites Needing Review" queue keeps the run's telescope class and
+does not show this warning; the warning is only for an edit in the admin.
 
 **The cost:** if a ``web`` run's source really is wrong, correcting it now
 needs a shell or a data migration. This is the same restriction the CSV
@@ -1492,8 +1781,8 @@ The final summary line reports these counters -- ``would_create``/
 counters -- ``would_retire``/``retired``, ``would_rekey``/``rekeyed`` and
 ``would_delete_legacy``/``legacy_deleted``::
 
-   Done (dry run). runs: 19, would_create: 0, would_update: 0, would_leave_unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, would_detach: 1, detach_declined: 0, remint_declined: 0, would_retire: 0, would_rekey: 0, would_delete_legacy: 0
-   Done. runs: 19, created: 0, updated: 0, unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, detached: 1, detach_declined: 0, remint_declined: 0, retired: 0, rekeyed: 0, legacy_deleted: 0
+   Done (dry run). runs: 19, would_create: 0, would_update: 0, would_leave_unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, would_detach: 0, detach_declined: 0, remint_declined: 0, would_retire: 0, would_rekey: 0, would_delete_legacy: 1
+   Done. runs: 19, created: 0, updated: 0, unchanged: 15, skipped: 4, failed: 0, blocked: 0, skipped_nights: 2, detached: 0, detach_declined: 0, remint_declined: 0, retired: 0, rekeyed: 0, legacy_deleted: 1
 
 ``retired`` counts an allocation night removed from the calendar for any of
 five reasons (35-REVIEW.md NF-07): (1) a run's linked ``ObservationRecord``
@@ -1577,8 +1866,9 @@ the ongoing per-run takeover every reconcile performs for a run that still
 dispatches per-night.
 
 ``legacy_deleted`` counts one-time churn from a run's dispatch changing --
-never per-sweep, always zero again on the next reconcile of the same run --
-covering three distinct origins (35-REVIEW.md NF-07): (1) a run with a queue
+one per deleted calendar event, never per-sweep, always zero again on the
+next reconcile of the same run -- covering four distinct origins
+(35-REVIEW.md NF-07; FIX-02, Phase 41.1): (1) a run with a queue
 source (``lco_queue``/``soar_queue``/``gemini_queue``/``eso_queue``) leaves
 behind leftover per-night ``RUN:{pk}:{date}`` events from before that
 dispatch rule applied; (2) a run re-classified (a ``telescope_class``/
@@ -1588,39 +1878,47 @@ nights behind, with no other code path left to reach them
 (35-REVIEW.md CR-02) -- not a queue source at all; and (3), after this
 change (35-REVIEW.md NF-01), a leftover per-night row in either family with
 no ``CalendarEventMeta`` companion row at all, or one whose ``run`` is
-unset, is deleted here too rather than left unreachable. The sibling claim
-"this run now keeps a single whole-window entry" applies ONLY when the run
-is actually container-dispatched after the reconcile that reported the
-count (origins (1) and (2) above): a run that still dispatches per-night
-(origin (3), or a night re-minted under reason (2) above) can report a
-non-zero ``legacy_deleted`` while continuing to keep many entries, not one.
+unset, is deleted here too rather than left unreachable; and (4), since
+Phase 41.1 (FIX-02), a run re-classified the other way -- from the
+whole-window form back to per-night entries -- loses its own whole-window
+``RUN:{pk}`` entry, which used to be detached into the attribution queue
+instead (see the re-classification note in "Can I correct a run's
+source?" above). A stale entry a staff member confirmed is never deleted
+(``detach_declined``), and one attributed to a different run is left alone
+(``blocked``); each stale ``RUN:`` entry lands in exactly one of those
+three counters. Because the origins point in both directions, the per-run
+line that accompanies this counter does not claim which form the run now
+keeps::
+
+   Run pk=12: 1 leftover calendar event(s) deleted -- left over from a calendar form this run no longer uses (it changed between one entry per night and a single whole-window entry)
 
 ``skipped_nights`` counts classical nights whose calendar entry already
 comes from another writer attributed to that run -- so
 ``created: 0, updated: 0`` alongside a non-zero ``skipped_nights`` means
 "this run's nights are covered elsewhere", not "already converged" (those
-read identically without this counter). ``detached`` counts entries the
-reconciler released back into the attribution queue, for either of two
-reasons: a night superseded by another attributed entry (the skip rule
-below), or events left over from a key family a run no longer belongs to
-after a ``telescope_class``/``site`` correction (see the re-classification
-note above). ``--dry-run``'s ``would_detach`` reports the same number a
-real sweep would detach -- the count is a pure read, so there is nothing
-stopping the preview from showing it.
+read identically without this counter). ``detached`` counted entries the
+reconciler released back into the attribution queue. It is always ``0``
+since Phase 41.1 (FIX-02): the last thing it counted, a re-classified run's
+own leftover whole-window entry, is now deleted and counted under
+``legacy_deleted`` instead (see the re-classification note in "Can I
+correct a run's source?" above). ``detached`` and ``--dry-run``'s
+``would_detach`` stay in the summary line so anything that reads it keeps
+working; a non-zero value there now means something is wrong.
 
 ``detach_declined`` counts declines caused ONLY by a human confirmation --
 ``confirmed_by`` on a night's companion row -- because a person's decision
 always outranks an automated sweep, and this counter exists so that fact
-is reported rather than left to look identical to "nothing to release".
+is reported rather than left to look identical to "nothing to delete".
 Two causes, both confirmation-caused:
 
-The first is a companion row the sweep did not RELEASE: a
+The first is a leftover entry the sweep did not DELETE: a
 ``telescope_class``/``site`` correction moved the run out of the
-calendar-event family that row belongs to, but a staff member had already
-confirmed that row's attribution, so it is left alone rather than detached
-back into the attribution queue (see "What happens to an already-reconciled
-run's calendar events when you correct its ``telescope_class`` or ``site``"
-above).
+calendar-event family that entry belongs to -- including a run's own
+whole-window entry after the run went back to per-night entries (FIX-02,
+Phase 41.1) -- but a staff member had already confirmed that entry's
+attribution, so it is kept on the calendar rather than deleted (see "What
+happens to an already-reconciled run's calendar events when you correct its
+``telescope_class`` or ``site``" above).
 
 The second, new this round: an allocation night the sweep did not DELETE
 when a linked ``ObservationRecord`` would otherwise have retired it (see
@@ -1634,8 +1932,10 @@ companion row and re-runs the sweep -- clearing it lets the retirement
 proceed on the next sweep, and the duplicate resolves down to the
 observation's entry alone.
 
-For a declined attribution release, there is nothing for an operator to
-do: it is a report that a human decision was respected. For a declined
+For a declined delete of a leftover entry, there is nothing for an operator
+to do: it is a report that a human decision was respected. If you do want
+the entry gone, press Undo on its confirmed row on the attribution page and
+re-run the sweep. For a declined
 retirement, there is a remedy if the duplicate is unwanted: clear the
 confirmation on that night's companion row in the Django admin and re-run
 the sweep, or leave it as is and accept the duplicate.
@@ -1709,11 +2009,12 @@ unverified companion row that the sweep will not correct on its own --
 see ``remint_declined`` above for the remedy.
 
 A per-run line accompanies each non-zero counter: a skipped-night line on
-stdout (normal, expected convergence, not a failure); a detached line on
-stderr alongside the existing ``blocked`` line, naming the run and stating
-that entries were released back into the attribution queue; and, when a
-confirmed row was left alone, a declined line on stderr naming the run and
-the count.
+stdout (normal, expected convergence, not a failure); a leftover-entries
+line on stdout for ``legacy_deleted`` (quoted above); the ``blocked`` line
+on stderr; and, when a confirmed row was left alone, a declined line on
+stderr naming the run and the count. A detached line ("released back into
+the attribution queue") can no longer appear, since ``detached`` is always
+``0`` (FIX-02, Phase 41.1).
 
 A run that does not project onto the calendar at all is reported on stderr
 with one of these skip reasons, one line per run:
@@ -1874,20 +2175,29 @@ this fixed order, in one process:
    (``UnexpectedBlockPayloadError``), never as an empty block list, so it never
    erases a stored time either.
 2. **project_sweep** -- the observation projector's backstop sweep (the
-   same logic ``project_observation_calendar`` runs), including the
-   one-time observed-telescope lookup for a newly observed record.
+   same logic ``project_observation_calendar`` runs, with the same summary
+   line), including the one-time observed-telescope lookup for a newly
+   observed record and the removal of the event of a request cancelled
+   before any block was placed (``cancelled_unplaced``).
 3. **discovery** -- ``backfill_lco_observations`` run with no arguments,
    sweeping every active ``WatchedProposal`` row (see "Adding a proposal
    to watch" below). It also system-links records that exactly match one
    approved run (see "What links by itself" in the attribution section).
+   Its summary reads ``swept: N, failed: M, linked: N, links skipped: N,
+   links failed: N``; the failing proposal codes follow ``failed: M`` in
+   parentheses when a sweep failed. Only a failed link write marks the step
+   failed (so the tick exits non-zero and the failure email goes out); a
+   skipped link check shows only in the counts and the log.
 4. **reconcile** -- the campaign reconciler sweep, the same logic
    ``reconcile_campaign_runs`` runs.
 5. **proposal_allocation** -- refreshes the time allocation of every
    active watched proposal, and of every proposal code carried by a run
    that can hold an LCO/SOAR portal proposal (a run that came from the
-   LCO or SOAR queue, or a run whose resolved site is one of the LCO/SOAR
-   telescopes FOMO has a verified observatory code for -- today FTN, FTS
-   and SOAR), from the LCO Observation Portal
+   LCO or SOAR queue, or a run whose resolved site is one of the LCO
+   telescopes FOMO lists -- FTN, FTS and each listed LCO 1-metre and
+   0.4-metre telescope, the obscodes in
+   ``campaign_attribution.LCO_SITE_CLASS_OBSCODES`` -- or
+   SOAR), from the LCO Observation Portal
    (``timeallocation_set``) and stores it, one row per proposal code /
    semester / instrument type / allocation type, in
    ``ProposalTimeAllocation``. Public pages only ever read these stored
@@ -1932,6 +2242,34 @@ rather than a blank page or a stale figure -- a portal outage is never
 visible to a public visitor as missing content, only as an honest "not yet
 known".
 
+Every request a tick sends to the LCO portal has a timeout on each wait for
+the portal (Phase 42.1): 10 seconds for a per-request read and 30 seconds for a
+page of a request-group listing. A wait that gets no answer in that time raises
+an exception, so one stalled read no longer holds the cron lock for days. Which
+class it is depends on where the stall happens: ``ConnectTimeout`` while
+connecting, ``ReadTimeout`` while waiting for the reply to start, and
+``ConnectionError`` while the body of a reply is being read (``requests`` reports
+that last case as a connection error, not as a timeout). The log, the summaries
+and the email show whichever class it was, so search for all three.
+What a timeout does depends on where it happens. A timed-out **status_refresh**
+read fails that step, and the existing failure email names it. A timed-out
+listing page in **discovery** fails that one proposal (its row's last-run
+summary reads ``failed: ReadTimeout``, ``failed: ConnectTimeout`` or
+``failed: ConnectionError``) and the step, while the other watched
+proposals still run. A timed-out per-request block lookup in **discovery** is
+counted under ``block lookups failed`` in that proposal's summary, keeps any
+time the record already holds, is retried on the next tick and does not fail
+the step. The **project_sweep** and **proposal_allocation** steps already had
+10-second timeouts. The log, the summaries and the email name the exception by
+its class only, never its message, a host or a URL. The timeout bounds each
+wait, not the request or the tick: a portal that answers every request slowly,
+or sends a page a few bytes at a time, can still hold a tick past its slot. And
+when the portal stops answering altogether, the **status_refresh** step still
+tries every unfinished record, about 10 seconds each, so a large backlog can
+hold a tick past its slot too. Such a tick does not end by itself. The
+"Repeated 'lock held' lines in the unattended log" entry below says how to
+end one.
+
 A proposal code on any other run is never sent to the portal -- for
 example an ESO code bracketed onto an NTT line of a classical schedule
 file. The step counts it under ``not fetchable: N`` in its log line, and
@@ -1947,100 +2285,20 @@ every tick.
 Setting it up on a fresh host
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-1. The runner needs two directories: one for its locks, one for its log.
-   Only the log directory's shipped default is safe to use as-is.
+These steps set up the unattended runner. Installing FOMO on the host, the web
+service and the web server's own settings are in :doc:`/deploy/gunicorn_systemd`.
 
-   The shipped ``FOMO_LOCK_DIR`` default, ``/var/lock/fomo``, is not
-   durable. ``/var/lock`` is a symlink to ``/run/lock``, which is a
-   tmpfs, so anything created there -- including that directory itself --
-   is gone after the next reboot. This is not something that might
-   happen; it is a property of the path.
+1. The runner needs a lock-and-state directory that survives a reboot: the
+   shipped ``/var/lock/fomo`` is on a tmpfs, so it vanishes at every reboot
+   and every tick then fails. Create a durable one as the cron account
+   (absolute path -- ``~`` is not expanded), and the log directory with ``sudo``::
 
-   That makes the failure permanent, not self-healing. After a reboot,
-   the crontab's own ``flock`` guard can no longer open its lock file at
-   all, so every tick dies before Python even starts. Pointing the
-   crontab line somewhere else does not fix it by itself either --
-   ``command_lock()`` tries to create the directory itself on every tick,
-   and an unprivileged cron account cannot create anything inside
-   root-owned ``/run/lock``. Nothing in the runner repairs this on its
-   own; it stays broken until an operator changes the configuration.
+      >> mkdir -p /home/<cron-user>/.local/state/fomo
+      >> sudo mkdir -p /var/log/fomo && sudo chown <cron-user> /var/log/fomo
 
-   **Recommended: point** ``FOMO_LOCK_DIR`` **at a durable location owned
-   by the cron account** -- for example ``~/.local/state/fomo`` -- and
-   create it as that account. This route needs no ``sudo`` at all, which
-   is part of why it is the recommendation::
-
-      >> mkdir -p ~/.local/state/fomo
-
-   **Alternative, for operators who want to keep the conventional
-   location:** add a ``/etc/tmpfiles.d/fomo.conf`` entry so
-   ``systemd-tmpfiles`` recreates ``/var/lock/fomo`` at every boot,
-   naming the cron account as owner so the directory is never recreated
-   world-writable::
-
-      d /var/lock/fomo 0750 <cron-user> <cron-group> -
-
-   This restores the directory on every boot, but not what the previous
-   boot left inside it -- so the state file must not live there.
-
-   **The second-order trap.** ``FOMO_STATE_DIR`` takes its default from
-   ``FOMO_LOCK_DIR`` at the point ``settings.py`` defines it, and
-   ``local_settings.py`` is imported only after that point -- so
-   overriding ``FOMO_LOCK_DIR`` alone in ``local_settings.py`` leaves
-   ``FOMO_STATE_DIR`` pointed at the old, tmpfs-backed default. Both
-   variables must be set explicitly, together. Leave ``FOMO_STATE_DIR``
-   behind and the D-11 suppression-state file sits on the tmpfs too: its
-   contents are dropped at every reboot, so the runner re-decides
-   "newly failing" and re-mails the failure notice all over again after
-   each one.
-
-   Set both ``FOMO_LOCK_DIR`` and ``FOMO_STATE_DIR`` in
-   ``local_settings.py`` before running the preflight in step 6 below --
-   the cron line it prints carries this host's *resolved* lock path, so
-   setting them first means the printed line already matches this
-   host's configuration.
-
-   ``/var/log/fomo`` is unaffected by any of this -- it is on real disk,
-   not tmpfs, and was never part of this failure. Create it exactly as
-   before, with ``sudo``, owned by the cron account::
-
-      /var/log/fomo
-
-   If the primary state file cannot be written at tick time -- for
-   example ``FOMO_STATE_DIR`` fills up or loses write permission for the
-   cron account sometime *after* setup, past this section entirely --
-   the tick logs an error naming both paths and writes the suppression
-   state to a fallback file in the system temp directory (typically
-   ``/tmp``) instead of failing (WR-17, 36-REVIEW.md). That fallback
-   location is deliberately outside ``FOMO_STATE_DIR``: that directory is
-   precisely what may have gone bad, and ``run_unattended`` is a fresh
-   process per cron tick with nothing in memory surviving between ticks,
-   so only a file somewhere still writable can carry the suppression
-   decision forward. The fallback's filename is scoped to this
-   deployment (a hash of the checkout path) and to the cron account's
-   uid -- ``fomo-unattended-state.<uid>.<deployment-tag>.fallback.json``
-   -- so two FOMO instances on the same host (staging/prod, or a test run
-   beside a live cron deployment) can never collide on the same fallback
-   path (CR-05/WR-33, 36-REVIEW.md). The next tick reads whichever of the
-   primary and fallback files was written most recently, but **only**
-   trusts a fallback file it can verify this account itself wrote --
-   owned by the same uid, a regular file (never a symlink), with no
-   group/other permission bits set (matching the mode every write below
-   sets explicitly). A fallback file that fails that check -- for example
-   one planted or overwritten by a different local account, since the
-   system temp directory remains world-writable regardless of the
-   filename -- is ignored rather than trusted, no matter how new its
-   mtime is. Honoring a fallback tick's decision instead of ignoring it
-   is what stops the next tick from deciding "newly failing" all over
-   again and mailing the identical failure notice every 15 minutes for as
-   long as the outage lasts (D-11 failing open). Once a later tick
-   succeeds in writing the primary location again, it deletes the stale
-   fallback by itself, so the runner reverts to reading the primary alone
-   with no operator action needed. Both files are written atomically and
-   with mode 0600; that mode covers confidentiality only, and it is the
-   uid/regular-file check above -- not the mode alone -- that keeps a
-   state file living in the shared system temp directory from being a
-   silent integrity or availability exposure.
+   Set **both** ``FOMO_LOCK_DIR`` and ``FOMO_STATE_DIR`` to the first path in
+   ``src/fomo/local_settings.py`` before step 6 -- both, because
+   ``FOMO_STATE_DIR`` defaults from ``FOMO_LOCK_DIR`` before that file is read.
 
 2. Put the real ``EMAIL_BACKEND`` (and its ``EMAIL_HOST_*`` settings) and
    the LCO/SOAR API key (from the LCO Observation Portal and the
@@ -2062,15 +2320,9 @@ Setting it up on a fresh host
    (Gemini and ESO have their own credentials; this key does not reach
    them.)
 
-   This host must also override three development defaults in the same
-   file, or it will serve the site with a signing key that is public in
-   this repository: ``SECRET_KEY`` (generate a fresh one --
-   ``python -c "from django.core.management.utils import
-   get_random_secret_key; print(get_random_secret_key())"``),
-   ``DEBUG = False``, and ``ALLOWED_HOSTS`` set to this host's real
-   name(s) -- ``DEBUG = False`` with the committed single-entry
-   ``ALLOWED_HOSTS`` makes every request return 400, so the two must
-   change together.
+   The host's web-server overrides (``SECRET_KEY``, ``DEBUG = False`` and
+   ``ALLOWED_HOSTS``) go in the same file and are described once, in
+   step 2 of the Installation section of :doc:`/deploy/gunicorn_systemd`.
 3. Create the heartbeat check. This is a dead-man's switch on a
    third-party service: it catches a tick that never ran at all or hung
    partway through -- the one failure class FOMO's own error handling
@@ -2121,7 +2373,9 @@ Setting it up on a fresh host
    process -- cron and web -- picks up the same value. A deployment that
    exports it for cron only gets a green preflight and unusable
    ``http://localhost:8000/...`` links in every emailed notice the web
-   process builds.
+   process builds. On a gunicorn + systemd host the web server's
+   environment is ``~/.config/fomo/fomo.env`` (see the Configuration
+   section of :doc:`/deploy/gunicorn_systemd`).
 6. Run the preflight check **as the account that will actually run
    unattended** (the cron user), not as root:
 
@@ -2135,10 +2389,13 @@ Setting it up on a fresh host
    suppression-state directories exist and are writable (this
    suppression-state check is a setup-time preflight only: it catches an
    unwritable ``FOMO_STATE_DIR`` before an operator ever installs the
-   cron line, but it cannot see that directory going bad afterwards -- a
-   full ``/var/lock`` tmpfs is the realistic trigger; that case is
-   handled at runtime by the fallback described in step 1 above, not by
-   this check (WR-17, 36-REVIEW.md)), whether the
+   cron line, but it cannot see that directory going bad afterwards (its
+   filesystem filling up, or its permissions changing); that case is
+   handled at runtime instead: a tick that cannot write ``FOMO_STATE_DIR``
+   writes its suppression state to a fallback file in the system temp
+   directory (typically ``/tmp``), readable only by the cron account, and
+   goes back to the primary file once it is writable again (WR-17,
+   36-REVIEW.md)), whether the
    email backend can actually deliver and at least one staff
    user has an email on file, whether ``FOMO_HEARTBEAT_URL`` is set (and
    reminds you that the check at the other end still needs its own
@@ -2208,10 +2465,17 @@ Adding a proposal to watch
 Go to **Django admin -> Solsys code -> Watched proposals**, add a row with
 the LCO/SOAR proposal code, and leave **Active** checked. That is the
 whole of what widening discovery requires -- no redeploy, and no
-command-line argument. **TargetList name override** and **Attribute
-records to** are optional per-row overrides (they default to the same
-``<code>_targets`` naming and unattributed records the sibling
+command-line argument. **TargetList name override** and **Owner of
+discovered records** are optional per-row overrides (they default to the
+same ``<code>_targets`` naming and unowned records the sibling
 command-line ``--target-list``/``--username`` flags already produce).
+**Owner of discovered records** (relabelled in Phase 41.1, FIX-04, so it no
+longer reads like campaign attribution) only sets the owner of the observation records the
+sweep newly creates for this proposal. Records that already exist keep
+their current owner, so changing it applies going forward; to re-own past
+records, change them by hand in the Django shell. It is not the campaign
+attribution -- linking a record to a campaign run happens on the
+attribution page, and this field has no part in it.
 Unchecking **Active** narrows discovery just as immediately, and the row's
 history (``Last swept at``/``Last sweep summary``) is kept for reference.
 
@@ -2259,11 +2523,15 @@ what any one step's own output looks like.
 
    A healthy dry run reports::
 
-      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run) | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run)
 
    This dry run writes no calendar event, and it skips the one-time
-   observed-telescope lookup entirely, so the ``site_lookups`` counters
-   above stay at zero where a real tick would do one.
+   observed-telescope lookup entirely because it makes no portal lookup, so
+   both site-lookup counters read ``not attempted (dry run)`` where a real
+   tick prints the number of lookups it made. ``cancelled_unplaced`` is the
+   number of events of requests cancelled before any block was placed that a
+   real tick would remove (``cancelled_unplaced_kept``: the staff-confirmed
+   ones a real tick would keep and re-mark ``[C]``); see "When would I run the sweep?" for every counter.
 4. Run **discovery**:
 
    .. code-block:: console
@@ -2272,7 +2540,10 @@ what any one step's own output looks like.
 
    Against your newly-watched proposal, a healthy dry run reports::
 
-      step discovery: ok | swept: 1, failed: 0
+      step discovery: ok | swept: 1, failed: 0, would link: 0, links skipped: 0, links failed: 0
+
+   A dry run says ``would link`` where a real tick says ``linked``, and its
+   ``links failed`` is always 0 because it writes nothing.
 
    An empty watch list reports a different line that is just as healthy::
 
@@ -2320,7 +2591,7 @@ what any one step's own output looks like.
 
       === FOMO unattended run START 2026-09-22T14:00:00+00:00 (local 2026-09-22T07:00:00-07:00) ===
       step status_refresh: ok | skipped (dry run)
-      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+      step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run) | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run)
       step discovery: ok | 0 watched proposals, nothing to discover
       step reconcile: ok | runs: 3, failed: 0
       step proposal_allocation: ok | skipped (dry run)
@@ -2406,7 +2677,7 @@ this::
    === FOMO unattended run START 2026-09-26T18:45:02+00:00 (local 2026-09-26T11:45:02-07:00) ===
    observation_id=4378036 HTTPError 502
    step status_refresh: FAILED | LCO: failed 1 | SOAR: failed 0 | classes: HTTPError 502
-   step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, site_lookups: 0, site_lookup_failed: 0
+   step project_sweep: ok | failed: 0 | LCO: created: 0, updated: 1, unchanged: 4, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 0, site_lookup_failed: 0 | SOAR: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 0, cancelled_unplaced_kept: 0, site_lookups: 0, site_lookup_failed: 0
    step discovery: ok | 0 watched proposals, nothing to discover
    step reconcile: ok | runs: 3, failed: 0
    step proposal_allocation: ok | proposals: 1, rows written: 1, failed: 0, not fetchable: 0
@@ -2481,11 +2752,18 @@ Work through these in order:
    watch" above) -- start here before assuming anything is broken. If a
    row exists, its **Last sweep summary** column shows what its most recent
    sweep reported, success or failure. The summary now ends with
-   ``system links: N, links skipped: N`` -- how many records the sweep linked
-   to a run by itself, and how many link checks failed. Each link also
-   appears in the log as its own
-   ``discovery stdout: System-linked ObservationRecord ...`` line, while the ``step discovery:`` line itself
-   still reads ``swept: N, failed: M``.
+   ``system links: N, links skipped: N, links failed: N`` -- how many records
+   the sweep linked to a run by itself, how many could not be judged because
+   the link check raised (``links skipped``), and how many matched a run but
+   whose link write raised (``links failed``). Each link also appears in the
+   log as its own ``discovery stdout: System-linked ObservationRecord ...``
+   line at INFO. The two failure lines (``discovery stderr: System link check
+   failed for ...`` and ``discovery stderr: Could not system-link ...``) are
+   logged at WARNING and name the error class only. The ``step discovery:``
+   line itself reads ``swept: N, failed: M, linked: N, links skipped: N,
+   links failed: N`` (codes in parentheses after ``failed: M`` when a sweep
+   failed); a failed link write marks the step failed and sends the failure
+   email, a skipped check does not.
 2. **The log file** (``settings.FOMO_LOG_FILE``, ``/var/log/fomo/unattended.log``
    by default). Every tick writes a START/per-step/END banner, so a
    single tick is readable in isolation even without the heartbeat
@@ -2521,9 +2799,9 @@ Work through these in order:
    the cron guard, trailing in parentheses for the runner. Only the cron
    guard's line above is what this checklist item means. One occurrence
    is normal (an overrunning tick colliding with the next scheduled one);
-   several in a row means a previous tick is stuck and needs
+   several in a row means a previous tick is still running and needs
    investigating -- see "Repeated 'lock held' lines in the unattended
-   log" below.
+   log" below, which says how to end a tick that does not finish by itself.
 
 Running it by hand
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -2604,20 +2882,30 @@ after logging in the browser simply opens that address, which changes
 nothing -- the delete and todo addresses refuse a plain visit, and the
 create and edit addresses show a bare, unstyled copy of the event form.
 Do not use that copy: its Save saves nothing and silently discards what
-was typed; go back to the calendar page and make the change there.
+was typed; go back to the calendar page and make the change there. In this
+second case the login page may also say "You do not have permission to
+access this page. Please login as a user with the correct permissions or
+contact your PI." That message comes from the TOM Toolkit and here only
+means the form had expired: signing in again is all that is needed, and
+there is no one to contact.
 
 Before chasing a missing attribution, first confirm the pop-up opens at
 all: clicking a calendar entry opens the pop-up through the Bootstrap 5
 modal API, because the TOM Toolkit 3.x base page this site is built on
-loads the Bootstrap 5 bundle, htmx and Alpine and no jQuery. These are two
-different faults with two different fixes. A pop-up that opens but shows
+loads the Bootstrap 5 bundle, htmx and Alpine and no jQuery. These are three
+different faults with three different fixes. A pop-up that opens but shows
 no Attributed campaign run block means the entry carries no attribution
 link -- the situation the rest of this section covers. A pop-up that does
 not open at all, on any entry, or -- when logged in -- on a day cell or the "+ New Event" button,
 is a client-side JavaScript fault in the calendar page, not a missing
 attribution. Exactly that fault was found and fixed in Phase 33
 (UAT G-33-2); if it recurs, report it as a front-end regression and check
-the browser console, rather than looking for a missing campaign link.
+the browser console, rather than looking for a missing campaign link. A
+pop-up that opens but stays empty (no form and no event card) usually means
+the server answered with an error rather than the page: check the server
+log for a 500 on ``/calendar/create/`` or ``/calendar/update/<id>/`` before
+looking at the browser console. Exactly that happened to a staff account's
+New Event pop-up in Phase 39 (UAT G-39-4).
 
 **That "View campaign ↗" link carries the run's row anchor but no page
 number.** The campaign run table paginates at 25 rows, sorted by window
@@ -2743,7 +3031,16 @@ and ``ObservationRecord``\ s are linked to the run, and four night counts
 this, staff or not** -- it is not gated behind a login, exactly like the
 campaign table and the calendar itself. In a run row's Progress cell the
 group and record counts are on the first line and the four night counts on
-the second.
+the second (three when the run's unused figure is its proposal's estimate,
+shown once above the table -- see below).
+
+**Each row links to its run.** The instrument text in a row's first column
+is a link. A staff member opens the run in the admin (the run's change
+page, in the same tab). Anyone else gets a link to that row on the same
+page (``#run-<pk>``, keeping the current page, sort and filter), which they
+can copy and share: opening it highlights the row. The public page never
+carries an admin link. A row with no instrument text reads ``Run <pk>``.
+(Phase 41.1, FIX-13.)
 
 **Each record's night is taken at the site where it was observed.** A
 linked record's night is the site-local observing night (the
@@ -2785,8 +3082,10 @@ different ways depending on the run:
   presented as an exact count.
 * Before the proposal-allocation step has ever successfully fetched that
   run's proposal, or when the run has no allocation events and no
-  proposal code at all, that run's own Progress cell or the pop-up
-  block's own figure shows as **not yet known** -- never as a bare zero,
+  proposal code at all, the figure shows as **not yet known** -- on the
+  campaign table, on the proposal's line above the table for a run with a
+  proposal code, or in the run's own Progress cell for a run with none;
+  in the pop-up block, in its own figure -- never as a bare zero,
   which would read as "definitely nothing unused" rather than "nothing
   to compute this from yet". In the **campaign roll-up strip**, which
   sums across runs, a run whose own figure is not yet known is never
@@ -2797,13 +3096,38 @@ different ways depending on the run:
   nothing more unused", the same false certainty a bare zero carries for
   a single run.
 
+**A proposal's estimate is shown once, above the table.** The estimate
+belongs to the whole proposal, not to any one run, so the campaign table
+shows it once per proposal code, as its own line in the roll-up card
+under the strip -- for example ``KEY2026B-004: [U] ≈14 unused nights``
+(``night`` when the count is 1), or
+``KEY2026B-009: [U] unused nights not yet known``
+before that proposal has been fetched. The ``≈`` marks an
+estimate. There is one line per proposal code among the campaign's
+approved, publicly visible runs that has at least one run with no
+allocation events of its own, sorted by code. The lines cover the whole
+campaign, so paging, sorting and the status filter do not change them;
+when no such code exists there is no line and no heading.
+
+Those runs' own Progress cells then show three night counts (observed,
+scheduled, expired-or-failed) and no ``[U]`` segment, so nobody reads the
+proposal's figure as each run's own. A run with its own allocation events
+keeps its exact ``[U] n``, even when it shares a code with a line above. A
+run with a blank proposal code has no line to carry its figure, so it
+keeps ``[U] not yet known`` in its own cell. On the staff view, a
+pending-review run (not counted in the roll-up) drops its ``[U]`` only
+when its code already has a line; otherwise it keeps its own. The roll-up
+strip's own unused total and the calendar pop-up's attributed-run block
+are unchanged. Before Phase 41.1 (FIX-10), every KEY2026B-004 row showed
+the whole proposal's estimate as if it were its own.
+
 The estimate qualifier (the ``≈`` sign, spelled ``&approx;`` on the
 roll-up strip) means something stricter than "a proposal code was looked
 up": it appears only when a proposal-derived estimate actually
 contributed a number to the total. A campaign whose only proposal has
 never been fetched shows no estimate qualifier at all -- its figure reads
-as not yet known instead, on both the run's own cell and the roll-up
-strip -- because there is no estimate behind the figure to qualify. This
+as not yet known instead, on both the proposal's line above the table and
+the roll-up strip -- because there is no estimate behind the figure to qualify. This
 changed in Phase 37's gap-closure plan (G-37-6/D-20): an operator who
 remembers seeing the qualifier on a total with nothing estimated behind
 it was seeing the defect, not the design.
@@ -2844,11 +3168,27 @@ calendar? The button is disabled, with explanatory text in its place, when
 the campaign has no targets at all, or none of its runs has a resolved
 site -- there is nothing to compute observability against either way.
 
-The page computes over a requested date range: 90 days by default, capped
-at 180 days even if a caller asks for more. The result is cached for one
-hour (``GAP_CACHE_TTL_SECONDS`` in ``solsys_code/campaign_gap.py``); "Last
-computed" on the page names when that cached result was actually
-produced, not the time of the current page load.
+The page computes over a date range that begins on the chosen start date:
+the **Start date** field is pre-filled with today, and a past or future
+date is accepted, so a window that has already happened (for example the
+July 2026 Didymos nights) can be analysed after the fact. A link or
+bookmark with no start date starts today. The start date must lie
+within five years of today in either direction (for example, on
+2026-10-14, any date from 2021-10-14 to 2031-10-14); a date outside that
+range is reported under the field with the range the page accepts, and
+nothing is computed. The range runs 90 days from the
+start by default (when **End date** is left empty) and at most 180 days
+from it: a later end date is cut back to start + 180 days, and an end date
+before the start is moved up to the start. Because the end can be
+adjusted this way, the result names the range it actually covered in a
+"Window analysed: <start> to <end>" line. A date the page cannot read
+(anything other than ``YYYY-MM-DD``) is reported as "Enter a valid date."
+under the field, with the other values kept.
+
+The result is cached for one hour (``GAP_CACHE_TTL_SECONDS`` in
+``solsys_code/campaign_gap.py``), separately for each campaign, target,
+site, start and end; "Last computed" on the page names when that cached
+result was actually produced, not the time of the current page load.
 
 **What claims a night** (so it does NOT show up as a gap):
 
@@ -2873,13 +3213,47 @@ that has not yet been placed by the scheduler is not a set of owned
 nights), and an expired, cancelled, or failed observation record's
 window.
 
-**Site assignment for an observation.** An observation's own recorded
-observed site takes priority; failing that, the site of the
-``CampaignRun`` it is attributed to; failing that, the observation cannot
-be assigned to any site at all. That last case is reported on the page as
-a **claimed, site unknown** count -- listed, never silently dropped --
-and it closes no gap for any specific site, because the page cannot tell
-which site's gaps it would have closed.
+**Site assignment for an observation.** An observation is matched to a
+telescope by its own observed site and aperture class, not by the dome. The
+page looks the pair up in ``campaign_attribution.LCO_SITE_CLASS_OBSCODES``, the
+same list the attribution evidence reads, and counts the observation at every
+telescope of that class at that site: a COJ 1-metre observation closes the gap
+at both Q63 and Q64 and never at E10, the Siding Spring 2-metre, while a COJ
+2-metre observation closes it at E10 and not at Q63. FTN, FTS and SOAR are
+matched by their own obscodes. The order is: the observation's own observed
+site and aperture class first; failing that, the site of the ``CampaignRun``
+it is attributed to; failing that, the observation cannot be assigned to any
+site at all. A class-wide run (one with no site, such as an LCO 1-metre queue
+run) has no site to fall back on, so an observation of one is placed through
+its own observed site. The last case is reported on the page as a **claimed,
+site unknown** count -- listed, never silently dropped -- and it closes no gap
+for any specific site, because the page cannot tell which site's gaps it would
+have closed. The page caches its result for up to an hour, so after an upgrade
+it can show the old answer for that long.
+
+**Which telescopes the site list offers, and the "claimed at another
+telescope" line.** The site list on the gap page is unchanged: a telescope
+appears in it only when a run of the campaign sits at it and an Observatory
+row exists for it. A campaign with one class-wide 1-metre run and one run at
+E10 therefore offers E10 and nothing else, and the twelve 0.4-metre
+telescopes, which have no Observatory row, cannot be selected at all. An
+observation can resolve only to telescopes the list does not offer, such as
+an LSC 1-metre observation of a campaign that has no run at W85, W86 or W87.
+Its night cannot appear on any page that can be selected, so the page counts
+it on a separate line, **claimed at another telescope**, beside the **claimed,
+site unknown** line. The two lines mean different things: site unknown says the
+observation's telescope could not be worked out; claimed at another telescope
+says it was worked out and is not one the list offers. An observation that
+resolves to at least one telescope the list does offer is not on the new line,
+because it shows on that telescope's own page. Neither line closes a gap on the
+page being read. The page cannot select such a telescope. Do not add a
+campaign run only to make a telescope selectable: a run is listed on the
+campaign table (to staff at once, and publicly once it is approved or rejected,
+so rejecting it later does not hide it), is offered as an attribution match for
+the campaign's unattributed observations, has its proposal code fetched from the
+portal when it sits at an LCO telescope and, once approved, claims its window's
+nights and is drawn on the calendar. If the campaign really does have a run at
+that telescope, record that run, and the telescope joins the list.
 
 The page also carries forward the needs-review lists that predate this
 phase: runs with no date at all (**undated**), approved runs not
@@ -2991,7 +3365,7 @@ summary count.
   summary line, e.g.::
 
       Line 1: invalid Observatory.timezone 'America/Santigo' for site 'NTT' (obscode '809'): 'No time zone found with key America/Santigo' (line text: 'NTT EFOSC2 allocation 9-13 July')
-      Done. lines processed: 1, created: 0, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0
+      Done. lines processed: 1, created: 0, updated: 0, unchanged: 0, skipped: 1, skipped_collision: 0, comments: 0
 
 * ``project_observation_calendar`` counts, rather than skips, a record it
   cannot project under ``unprojectable`` -- whether its own fields could
@@ -3222,6 +3596,24 @@ grace; see "The two failure signals" in :ref:`unattended-operation`
 above) is the structural backstop for exactly this case -- a permanently
 contended lock eventually alerts there too.
 
+Since Phase 42.1 every portal request a tick makes has a timeout on each wait
+for the portal (10 seconds; 30 seconds for a page of a request-group listing). A
+timed-out status refresh or listing fails its step; a timed-out block lookup is
+counted and retried (see "How do I run everything unattended?" above). The
+timeout bounds each wait, not the request or the tick: when the portal stops
+answering, the status refresh still tries every unfinished record, about 10
+seconds each, so a large backlog can hold a tick past its slot, and such a tick
+does not end by itself. To end one, run ``pgrep -af run_unattended``. It lists
+three processes: the ``/bin/sh -c`` line cron started, the ``flock`` wrapper it
+runs, and the Python process (``... manage.py run_unattended``). End only the
+Python process, with ``kill <pid>``, and use ``kill -9 <pid>`` only if it is
+still there a minute later. Killing the shell or the ``flock`` wrapper leaves
+the Python process running and the lock held. Once the Python process has
+exited, the kernel releases both the cron lock and the runner's own lock, and
+the next cron tick (at most 15 minutes later) runs normally. A tick ended this
+way writes no END banner and sends no completion ping, so the heartbeat stays
+late until the next good tick; that is expected.
+
 A status_refresh failure names an HTTP status code
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3369,10 +3761,17 @@ and change the crontab's ``flock`` path to match -- all three, because
 fixing any subset leaves one of the two failure forms above in place.
 Then re-run ``check_unattended`` as the cron account, not as root, to
 confirm. See "Setting it up on a fresh host" in :ref:`unattended-operation`
-above for the durable-path recommendation and the reasoning behind it.
+above (step 1) for how to set up the durable path.
 
 The unused figure says it is not yet known
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+On the campaign table this reads, for a run with a proposal code, on that
+proposal's line above the table, for example
+``KEY2026B-009: [U] unused nights not yet known``;
+for a run with a blank proposal code it reads ``[U] not yet known`` in the
+run's own Progress cell. The calendar pop-up's
+attributed-run block reads not yet known in its own figure.
 
 **Cause:** either the **proposal_allocation** unattended step has never
 successfully fetched this run's proposal from the LCO Observation Portal
@@ -3395,6 +3794,39 @@ events (see "How do LCO/SOAR queue observations get onto the calendar?"
 above). Nothing needs fixing for a non-LCO run. For a run that should be
 fetchable, check its ingest source and resolved site, as in "How do I run
 everything unattended?".
+
+The gap page counts one observation at every telescope of its site
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The gap page ("How do I find nights that were observed but never claimed by
+any approved run?") closes the gap at more than one telescope for a single
+observation: a COJ 1-metre observation of 10P is counted at both Q63 and Q64,
+and a COJ 0.4-metre one at both Q58 and Q59. It never counts a COJ 1-metre or
+0.4-metre observation at E10, the Siding Spring 2-metre.
+
+**Cause:** this is the rule, not a fault. The gap page matches an observation
+to a telescope by site and aperture class through
+``campaign_attribution.LCO_SITE_CLASS_OBSCODES``, the same list the
+attribution evidence reads, and does not use the dome (Phase 42.1, D-19). Two
+telescopes of one class at one site are therefore not told apart, so one
+observation on either dome closes the gap at both.
+
+**Fix:** nothing to fix. Matching by dome is recorded as later work. Do not
+edit the list by hand to force a dome.
+
+A telescope appears in the page's site list only when a run of the campaign
+sits at it and an Observatory row exists for it, so the telescopes an
+observation is counted at are not all ones you can select. An observation that
+resolves only to telescopes the list does not offer is shown on the **claimed
+at another telescope** line instead; it is not lost, and it is not site
+unknown. The page cannot select such a telescope. Do not add a campaign run
+only to make a telescope selectable: a run is listed on the campaign table (to
+staff at once, and publicly once it is approved or rejected, so rejecting it
+later does not hide it), is offered as an attribution match for the campaign's
+unattributed observations, has its proposal code fetched from the portal when it
+sits at an LCO telescope and, once approved, claims its window's nights and is
+drawn on the calendar. If the campaign really does have a run at that
+telescope, record that run, and the telescope joins the list.
 
 See also
 -----------

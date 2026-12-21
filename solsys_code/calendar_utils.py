@@ -9,8 +9,7 @@ used by all of them.
 """
 
 import re
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urljoin
 
@@ -23,6 +22,7 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.facilities.ocs import make_request
 from tom_observations.models import ObservationRecord
 
+from solsys_code.constants import PORTAL_REQUEST_TIMEOUT_SECONDS
 from solsys_code.observation_blocks import select_schedule_block
 from solsys_code.observer_codes import HORIZONS_OBSERVER_TO_OBSCODE
 
@@ -94,11 +94,16 @@ OBSERVED_TELESCOPE_SITE_CODES: dict[str, str] = {
 # different meaning (34-RESEARCH.md Pitfall 4/Assumption A3).
 OBSERVED_SITE_PARAMETER_KEYS = ('observed_site', 'observed_telescope', 'observed_enclosure')
 
+# FIX-15: the ObservationRecord.parameters key the projector sweep writes once, for an expired record
+# with a stored block, saying whether that block took data. The discovery sweep carries it across its
+# rebuild of parameters (backfill_lco_observations._preserve_observed_site_keys, pitfall P1).
+TOOK_DATA_PARAMETER_KEY = 'took_data'
+
 # SYNC-08/D-10: explicit timeout, single attempt, no retry/backoff loop. This is the
 # first explicit HTTP timeout introduced anywhere in solsys_code/ -- there is no
 # existing precedent to follow (JPLSBDBQuery.run_query() calls requests.get() with no
 # timeout at all, a known anti-pattern, not a convention to mirror here).
-_API_TIMEOUT_SECONDS = 10
+_API_TIMEOUT_SECONDS = PORTAL_REQUEST_TIMEOUT_SECONDS
 
 # EXTRACT-01/D-01: configuration_type values that mark a config as the scientifically
 # meaningful one, as opposed to a calibration config (ARC/LAMP_FLAT, SOAR) or an
@@ -506,6 +511,44 @@ def coarse_telescope_label(instrument_type: str, facility_name: str) -> str:
     return instrument_type
 
 
+# FIX-12: the aperture classes a request token can carry; any other coarse label is a raw
+# instrument type and is shown unchanged.
+_APERTURE_CLASSES = frozenset({'0m4', '1m0', '2m0', '4m0'})
+
+
+def request_telescope_label(request_site: str | None, instrument_type: str, facility_name: str) -> str:
+    """Return the request's telescope token, used before an observed site is stored (FIX-12, D-11).
+
+    A SOAR record keeps its single-site label ``'SOAR'`` (assumption A3, never ``'LCO-4m0'``).
+    Otherwise the aperture class comes from ``coarse_telescope_label()``; a label that is not
+    one of ``0m4``/``1m0``/``2m0``/``4m0`` is a raw instrument type and is returned unchanged.
+    A request restricted to a site (``parameters['request_site']``, written by discovery) reads
+    ``SITE_TELESCOPE_MAP[(site, class)]`` when the pair is known -- ``'LSC-1m0'``, and
+    ``'FTN'``/``'FTS'`` for the two 2m0 sites, the same labels the observed token uses
+    (assumption A2) -- else ``f'{SITE}-{class}'`` with the site upper-cased. An unrestricted
+    request reads ``f'LCO-{class}'``.
+
+    Args:
+        request_site: the request's site restriction (e.g. ``'lsc'``), or None/blank when the
+            request may run at any site.
+        instrument_type: the record's extracted instrument type (e.g. ``'1M0-SCICAM-SINISTRO'``).
+        facility_name: the record's facility string (``'LCO'``/``'SOAR'``).
+
+    Returns:
+        str: the token, e.g. ``'LSC-1m0'``, ``'FTS'``, ``'XYZ-1m0'``, ``'LCO-0m4'``, ``'SOAR'``
+            or the raw instrument type. Never raises.
+    """
+    if facility_name.upper() == 'SOAR':
+        return SITE_TELESCOPE_MAP[('sor', '4m0')]
+    aperture_class = coarse_telescope_label(instrument_type, facility_name)
+    if aperture_class not in _APERTURE_CLASSES:
+        return aperture_class
+    if isinstance(request_site, str) and request_site.strip():
+        site = request_site.strip()
+        return SITE_TELESCOPE_MAP.get((site.lower(), aperture_class), f'{site.upper()}-{aperture_class}')
+    return f'LCO-{aperture_class}'
+
+
 def coerce_schedule_datetime(value: datetime | str | None) -> datetime | None:
     """Coerce a schedule field value to an aware UTC datetime, whatever shape it arrives in.
 
@@ -557,8 +600,8 @@ def coerce_schedule_datetime(value: datetime | str | None) -> datetime | None:
     elif not isinstance(value, datetime):
         raise ValueError(f'Unusable schedule datetime value: {value!r}')
     if value.tzinfo is None:
-        return value.replace(tzinfo=dt_timezone.utc)
-    return value.astimezone(dt_timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def record_time_window(record: ObservationRecord) -> tuple[datetime, datetime]:

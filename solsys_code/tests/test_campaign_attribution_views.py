@@ -10,14 +10,17 @@ context assembly). Plan 28-04's classes below are written against the real templ
 GET-render the page directly through ``self.client.get()``, now that it exists.
 """
 
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+import html.parser
+import re
+import urllib.parse
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.db.models.signals import post_save
-from django.test import RequestFactory, TestCase
+from django.http import QueryDict
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape
@@ -28,11 +31,27 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import campaign_attribution
 from solsys_code.allocation_projector import allocation_events
-from solsys_code.campaign_attribution import candidates_for_event, event_attribution_backlog
+from solsys_code.campaign_attribution import (
+    LCO_SITE_CLASS_OBSCODES,
+    candidates_for_event,
+    candidates_for_record,
+    event_attribution_backlog,
+)
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.campaign_tables import AttributionConfirmedTable, AttributionDismissedTable
 from solsys_code.campaign_utils import unlink_event_from_run
-from solsys_code.campaign_views import AttributionQueueView, _confirmed_attribution_rows
+from solsys_code.campaign_views import (
+    _RETURN_STATE_PAGE_KEYS,
+    _RETURN_STATE_PER_PAGE_KEYS,
+    _RETURN_STATE_SORT_KEYS,
+    DEFAULT_TABLE_PER_PAGE,
+    MAX_TABLE_PER_PAGE,
+    AttributionQueueView,
+    _confirmed_attribution_rows,
+    _is_sole_high_candidate,
+    attribution_return_state,
+    sanitised_table_query,
+)
 from solsys_code.models import (
     CalendarEventDismissal,
     CalendarEventMeta,
@@ -93,8 +112,8 @@ class AttributionViewTestBase(TestCase):
         """One orphan CalendarEvent, High-band against cls.campaign_run by default, plus its
         unowned CalendarEventMeta companion (RESEARCH.md Pitfall 2 shape: the companion row
         exists, run is unset)."""
-        start = datetime(2026, 7, 7 + night_offset, 22, 0, tzinfo=dt_timezone.utc)
-        end = datetime(2026, 7, 8 + night_offset, 6, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 7, 7 + night_offset, 22, 0, tzinfo=UTC)
+        end = datetime(2026, 7, 8 + night_offset, 6, 0, tzinfo=UTC)
         fields = {
             'title': f'[QUEUED] 2m0 2M0-SCICAM-MUSCAT (night {night_offset})',
             'start_time': start,
@@ -255,7 +274,7 @@ class TestConfirmUndo(AttributionViewTestBase):
         dismissal = CalendarEventDismissal.objects.get(event=event, run=self.campaign_run)
         self.assertEqual(dismissal.dismissed_by, self.staff_user)
         self.assertIsNotNone(dismissal.dismissed_at)
-        self.assertIn('Confirmation undone — back in the queue.', self._message_strings(response))
+        self.assertIn('Confirmation undone — the pair is now in Dismissed.', self._message_strings(response))
         # The orphan does NOT return to the backlog while the undo's dismissal stands.
         backlog_pks = {g.orphan.pk for g in event_attribution_backlog()}
         self.assertNotIn(event.pk, backlog_pks)
@@ -275,7 +294,7 @@ class TestConfirmUndo(AttributionViewTestBase):
         dismissal = ObservationRecordDismissal.objects.get(observation_record=record, run=self.campaign_run)
         self.assertEqual(dismissal.dismissed_by, self.staff_user)
         self.assertIsNotNone(dismissal.dismissed_at)
-        self.assertIn('Confirmation undone — back in the queue.', self._message_strings(response))
+        self.assertIn('Confirmation undone — the pair is now in Dismissed.', self._message_strings(response))
 
     def test_orphan_returns_to_backlog_only_after_dismissal_is_itself_undone(self):
         event = self._make_event()
@@ -415,7 +434,7 @@ class TestUndoConfirmationOrdering(AttributionViewTestBase):
         dismissal = CalendarEventDismissal.objects.get(event=event, run=self.campaign_run)
         self.assertEqual(dismissal.dismissed_by, self.staff_user)
         self.assertIsNotNone(dismissal.dismissed_at)
-        self.assertIn('Confirmation undone — back in the queue.', self._message_strings(response))
+        self.assertIn('Confirmation undone — the pair is now in Dismissed.', self._message_strings(response))
 
 
 class TestDismissAndUndoDismissal(AttributionViewTestBase):
@@ -516,6 +535,79 @@ class TestDismissAndUndoDismissal(AttributionViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertIn('This candidate no longer exists.', self._message_strings(response))
 
+    # FIX-01 (Phase 41.1): Dismiss makes the same server-side offer check every confirm path
+    # makes, so a stale or tampered POST cannot dismiss a pair the queue never offered.
+    NOT_OFFERED_WARNING = 'This candidate was already confirmed or dismissed by someone else.'
+
+    def _post_dismiss(self, kind: str, orphan_pk: int, run_pk: int):
+        return self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'dismiss', 'kind': kind, 'orphan_pk': orphan_pk, 'run_pk': run_pk, 'reason': 'Not ours.'},
+        )
+
+    def _assert_refused(self, response):
+        """302 back to the attribution page with the confirm path's warning, and nothing else."""
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urllib.parse.urlsplit(response['Location']).path, reverse('campaigns:attribution'))
+        stored = [(m.level_tag, str(m)) for m in get_messages(response.wsgi_request)]
+        self.assertEqual(stored, [('warning', self.NOT_OFFERED_WARNING)])
+
+    def test_dismiss_of_a_run_in_another_campaign_is_refused_and_writes_nothing(self):
+        event = self._make_event()
+        response = self._post_dismiss('event', event.pk, self.other_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(CalendarEventDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_nonexistent_event_is_refused_and_writes_nothing(self):
+        event = self._make_event()
+        missing_pk = event.pk + 1000
+        self.assertFalse(CalendarEvent.objects.filter(pk=missing_pk).exists())
+        response = self._post_dismiss('event', missing_pk, self.campaign_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(CalendarEventDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_nonexistent_run_is_refused_and_writes_nothing(self):
+        event = self._make_event()
+        missing_run_pk = max(self.campaign_run.pk, self.other_run.pk) + 1000
+        self.assertFalse(CampaignRun.objects.filter(pk=missing_run_pk).exists())
+        response = self._post_dismiss('event', event.pk, missing_run_pk)
+        self._assert_refused(response)
+        self.assertEqual(CalendarEventDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_never_offered_record_pair_is_refused_and_writes_nothing(self):
+        record = self._make_record()
+        response = self._post_dismiss('record', record.pk, self.other_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(ObservationRecordDismissal.objects.count(), 0)
+
+    def test_dismiss_of_a_nonexistent_record_is_refused_and_writes_nothing(self):
+        record = self._make_record()
+        missing_pk = record.pk + 1000
+        self.assertFalse(ObservationRecord.objects.filter(pk=missing_pk).exists())
+        response = self._post_dismiss('record', missing_pk, self.campaign_run.pk)
+        self._assert_refused(response)
+        self.assertEqual(ObservationRecordDismissal.objects.count(), 0)
+
+    def test_dismiss_of_an_offered_record_pair_still_writes_one_row(self):
+        record = self._make_record()
+        response = self._post_dismiss('record', record.pk, self.campaign_run.pk)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            ObservationRecordDismissal.objects.filter(observation_record=record, run=self.campaign_run).count(), 1
+        )
+        self.assertIn('Candidate dismissed.', self._message_strings(response))
+
+    def test_dismissing_an_already_dismissed_pair_warns_and_keeps_one_row(self):
+        """The pair is no longer offered once dismissed, so a second Dismiss (a double submit or a
+        stale tab) gets the warning rather than ``Candidate dismissed.``, and the first row stands."""
+        event = self._make_event()
+        first = self._post_dismiss('event', event.pk, self.campaign_run.pk)
+        self.assertIn('Candidate dismissed.', self._message_strings(first))
+        self.client.get(first['Location'])  # follow the redirect so its message is shown (consumed)
+        second = self._post_dismiss('event', event.pk, self.campaign_run.pk)
+        self._assert_refused(second)
+        self.assertEqual(CalendarEventDismissal.objects.filter(event=event, run=self.campaign_run).count(), 1)
+
 
 class TestBulkConfirmGate(AttributionViewTestBase):
     """ATTRIB-02/D-09: confirm_selected accepts only server-verified sole-High-band
@@ -529,8 +621,8 @@ class TestBulkConfirmGate(AttributionViewTestBase):
         # (TELESCOPE_MATCH_INDETERMINATE) keeps this pair's total score in the Medium band --
         # see test_campaign_attribution.py's own scoring tests for the same three-signal math.
         event = self._make_event(
-            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=UTC),
             telescope='Unresolved-1m0',
         )
         candidate = next(c for c in candidates_for_event(event) if c.run.pk == self.campaign_run.pk)
@@ -543,7 +635,8 @@ class TestBulkConfirmGate(AttributionViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
         self.assertIn(
-            'This candidate was already confirmed or dismissed by someone else.', self._message_strings(response)
+            'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.',
+            self._message_strings(response),
         )
 
         single_response = self.client.post(
@@ -573,7 +666,8 @@ class TestBulkConfirmGate(AttributionViewTestBase):
         self.assertEqual(response.status_code, 302)
         self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
         self.assertIn(
-            'This candidate was already confirmed or dismissed by someone else.', self._message_strings(response)
+            'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.',
+            self._message_strings(response),
         )
 
     def test_several_sole_high_candidates_across_different_runs_all_confirm(self):
@@ -807,12 +901,13 @@ class TestEvidenceColumns(AttributionViewTestBase):
         # The score is ALSO present -- additional to the evidence, never a replacement.
         self.assertIn(str(candidate.score), content)
         # This candidate is the sole High-band candidate for its orphan, so per the
-        # Checkbox Gate Contract (28-UI-SPEC.md) its leading cell renders a checkbox
-        # instead of the confidence badge -- the row's border-left border-success is
-        # the High-band signal here. TestBandFilterAndBanner's
+        # Checkbox Gate Contract (28-UI-SPEC.md) its leading cell renders a checkbox, and since
+        # D-13 (a) (Phase 41.1) the High badge beside it, so the band is named in text as well as
+        # by the row's left-bar marker. TestBandFilterAndBanner's
         # test_checkbox_absent_when_orphan_has_two_high_band_candidates exercises the
-        # non-checkboxable High case where text-bg-success itself renders.
-        self.assertIn('border-success', content)
+        # non-checkboxable High case (badge only).
+        self.assertIn('class="border-0 border-start border-4 border-success"', content)
+        self.assertIn('<span class="badge text-bg-success">High</span>', content)
 
     def test_non_staff_get_redirects(self):
         url = reverse('campaigns:attribution')
@@ -848,8 +943,8 @@ class TestBandFilterAndBanner(AttributionViewTestBase):
         """A candidate that lands Medium: partial date overlap plus an unrecognised telescope
         alias (TELESCOPE_MATCH_INDETERMINATE), matching TestBulkConfirmGate's own fixture shape."""
         return self._make_event(
-            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=UTC),
             telescope='Unresolved-1m0',
         )
 
@@ -909,9 +1004,9 @@ class TestBandFilterAndBanner(AttributionViewTestBase):
         content = self.client.get(reverse('campaigns:attribution')).content.decode()
         self.assertNotIn(f'value="event:{event.pk}:{self.campaign_run.pk}"', content)
         self.assertNotIn(f'value="event:{event.pk}:{second_run.pk}"', content)
-        # Neither candidate is checkboxable, so both render the confidence badge in the
-        # leading cell instead -- the one case where text-bg-success itself appears.
-        self.assertIn('text-bg-success', content)
+        # Neither candidate is checkboxable, so both render only the confidence badge in the
+        # leading cell (since D-13 (a) a sole-High row shows the same badge beside its checkbox).
+        self.assertEqual(content.count('<span class="badge text-bg-success">High</span>'), 2)
 
     def test_staff_campaign_list_banner_shows_count_and_link(self):
         self._make_event()
@@ -978,8 +1073,8 @@ class TestQueueDrainsToEmpty(AttributionViewTestBase):
         the "still have no matching run" count forever."""
         return CalendarEvent.objects.create(
             title='Conference (no campaign)',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 0, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 0, 0, tzinfo=UTC),
         )
 
     def test_confirming_and_dismissing_every_candidate_drains_the_queue(self):
@@ -1080,7 +1175,7 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
         meta = CalendarEventMeta.objects.get(event=event)
         meta.run = run or self.campaign_run
         meta.confirmed_by = self.staff_user
-        meta.confirmed_at = datetime(2026, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+        meta.confirmed_at = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
         meta.save()
         return event, meta
 
@@ -1109,8 +1204,8 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
     def test_no_companion_row_returns_zero_and_raises_nothing(self):
         event = CalendarEvent.objects.create(
             title='No companion row at all',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
 
         changed = unlink_event_from_run(event, self.campaign_run)
@@ -1129,7 +1224,7 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
         """T-33-21 / 33-REVIEWS.md Agreed Concern 2: run=None must never build a
         run_id=None filter, which would match every already-unlinked companion row and
         wipe audit stamps that belong to no attribution at all."""
-        stamped_at = datetime(2026, 6, 1, 8, 0, tzinfo=dt_timezone.utc)
+        stamped_at = datetime(2026, 6, 1, 8, 0, tzinfo=UTC)
         event = self._make_event(night_offset=1)
         meta = CalendarEventMeta.objects.get(event=event)
         # run stays unset (the fixture's default), but the audit fields are stale-populated
@@ -1169,7 +1264,8 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
 
     def test_queryset_clears_every_matching_event(self):
         """33-REVIEW.md WR-04: the queryset branch is the shape
-        ``campaign_reconciler._detach_stale_family_events()`` actually calls with."""
+        ``campaign_reconciler._detach_stale_family_events()`` called it with until FIX-02
+        (Phase 41.1) replaced that detach with a delete."""
         event_a, meta_a = self._linked_meta(night_offset=12)
         event_b, meta_b = self._linked_meta(night_offset=13)
         queryset = CalendarEvent.objects.filter(pk__in=[event_a.pk, event_b.pk])
@@ -1347,7 +1443,7 @@ class TestSystemLinkInConfirmedTable(AttributionViewTestBase):
         reconcile_run(run)
         self.assertEqual(allocation_events(run).count(), 3)
 
-        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=UTC)
         record = self._make_record(
             observation_id='SYSLINK-UNDO',
             scheduled_start=scheduled_start,
@@ -1369,7 +1465,7 @@ class TestSystemLinkInConfirmedTable(AttributionViewTestBase):
         self.assertFalse(CampaignRunObservation.objects.filter(observation_record=record).exists())
         dismissal = ObservationRecordDismissal.objects.get(observation_record=record, run=run)
         self.assertEqual(dismissal.dismissed_by, self.staff_user)
-        self.assertIn('Confirmation undone — back in the queue.', self._message_strings(response))
+        self.assertIn('Confirmation undone — the pair is now in Dismissed.', self._message_strings(response))
         self.assertEqual(allocation_events(run).count(), 3)
         self.assertTrue(CalendarEvent.objects.filter(url=retired_url).exists())
 
@@ -1392,3 +1488,1100 @@ class TestUndoDismissalPrompt(AttributionViewTestBase):
         html = str(AttributionDismissedTable([], request=None).render_actions(dismissal))
         self.assertIn('Undo this dismissal? It will return to the worklist above.', html)
         self.assertNotIn('link it to that run automatically', html)
+
+
+class _SectionFormParser(html.parser.HTMLParser):
+    """Collects every ``<form>`` (its ``action`` and its hidden inputs as ordered name/value pairs)
+    in the fragment of rendered page it is fed. Feed it one section's HTML so a test reads the real
+    rendered Undo form and posts exactly what a browser would."""
+
+    def __init__(self):
+        super().__init__()
+        self.forms: list[dict] = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs_dict = dict(attrs)
+        if tag == 'form':
+            self.forms.append({'action': attrs_dict.get('action'), 'hidden': []})
+        elif tag == 'input' and attrs_dict.get('type') == 'hidden' and self.forms:
+            self.forms[-1]['hidden'].append((attrs_dict['name'], attrs_dict.get('value', '')))
+
+
+class _SectionTagParser(html.parser.HTMLParser):
+    """Records the attributes of the two collapsible section ``div``s and their heading buttons."""
+
+    def __init__(self):
+        super().__init__()
+        self.sections: dict[str, dict] = {}
+        self.triggers: dict[str, dict] = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs_dict = dict(attrs)
+        if attrs_dict.get('id') in ('attribution-dismissed-section', 'attribution-confirmed-section'):
+            self.sections[attrs_dict['id']] = attrs_dict
+        if tag == 'button' and 'data-bs-target' in attrs_dict:
+            self.triggers[attrs_dict['data-bs-target']] = attrs_dict
+
+
+class TestAttributionReturnState(AttributionViewTestBase):
+    """WARN-07 (40-04, D-22 to D-28): every attribution action returns the staff member to the same
+    band, section, page and sort. The Undo tests read the real rendered form and post exactly its
+    hidden fields, so they prove the whole chain: table form, whitelisted redirect, section state."""
+
+    DISMISSED_ID = 'attribution-dismissed-section'
+    CONFIRMED_ID = 'attribution-confirmed-section'
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+
+    def _section_html(self, content: str, section_id: str) -> str:
+        """The page text from ``section_id``'s div to the next section's div (or the end)."""
+        start = content.index(f'id="{section_id}"')
+        if section_id == self.DISMISSED_ID:
+            return content[start : content.index(f'id="{self.CONFIRMED_ID}"')]
+        return content[start:]
+
+    def _undo_form(self, response, section_id: str) -> dict:
+        """The single Undo form inside ``section_id`` of a GET response."""
+        parser = _SectionFormParser()
+        parser.feed(self._section_html(response.content.decode(), section_id))
+        undo_forms = [f for f in parser.forms if f['action'] == reverse('campaigns:attribution_decide')]
+        self.assertEqual(len(undo_forms), 1, undo_forms)
+        return undo_forms[0]
+
+    def _sections(self, response) -> _SectionTagParser:
+        parser = _SectionTagParser()
+        parser.feed(response.content.decode())
+        return parser
+
+    def _dismiss_record(self, **record_kwargs) -> ObservationRecordDismissal:
+        return ObservationRecordDismissal.objects.create(
+            observation_record=self._make_record(**record_kwargs),
+            run=self.campaign_run,
+            dismissed_by=self.staff_user,
+            dismissed_at=timezone.now(),
+            reason='Wrong night',
+        )
+
+    def _confirm_record(self, **record_kwargs) -> CampaignRunObservation:
+        return CampaignRunObservation.objects.create(
+            run=self.campaign_run,
+            observation_record=self._make_record(**record_kwargs),
+            confirmed_by=self.staff_user,
+            confirmed_at=timezone.now(),
+        )
+
+    def test_undo_on_a_dismissed_row_reopens_the_dismissed_section_on_the_same_page(self):
+        """D-28: post the hidden fields of the rendered Undo form and land on the open section."""
+        dismissal = self._dismiss_record()
+        attribution_url = reverse('campaigns:attribution')
+        page = self.client.get(attribution_url, {'dismissed-page': '1'})
+        form = self._undo_form(page, self.DISMISSED_ID)
+
+        response = self.client.post(form['action'], dict(form['hidden']), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.redirect_chain[-1][0], f'{attribution_url}?dismissed-page=1#attribution-dismissed-section'
+        )
+        sections = self._sections(response)
+        section = sections.sections[self.DISMISSED_ID]
+        self.assertEqual(set(section['class'].split()), {'collapse', 'show'})
+        trigger = sections.triggers[f'#{self.DISMISSED_ID}']
+        self.assertEqual(trigger['aria-expanded'], 'true')
+        self.assertNotIn('collapsed', trigger['class'].split())
+        self.assertFalse(ObservationRecordDismissal.objects.filter(pk=dismissal.pk).exists())
+
+    def test_undo_from_the_dismissed_table_always_sends_its_page_even_on_a_plain_load(self):
+        """D-24: a section opened by click on a plain load still posts its page, and so does a table
+        built with ``request=None`` that was never paginated."""
+        dismissal = self._dismiss_record()
+        page = self.client.get(reverse('campaigns:attribution'))
+        form = self._undo_form(page, self.DISMISSED_ID)
+        self.assertIn(('dismissed-page', '1'), form['hidden'])
+
+        html_text = str(AttributionDismissedTable([], request=None).render_actions(dismissal))
+        self.assertIn('name="dismissed-page" value="1"', html_text)
+
+    def test_undo_on_a_confirmed_row_lands_on_the_confirmed_section_and_leaves_dismissed_as_it_was(self):
+        """D-25, D-26: the Confirmed Undo lands on its own fragment; Dismissed is open afterwards
+        only when its state was in the URL beforehand."""
+        attribution_url = reverse('campaigns:attribution')
+        for opened_dismissed in (False, True):
+            with self.subTest(dismissed_was_open=opened_dismissed):
+                CampaignRunObservation.objects.all().delete()
+                ObservationRecordDismissal.objects.all().delete()
+                self._confirm_record(observation_id=f'CONF-{opened_dismissed}')
+                query = {'dismissed-page': '1'} if opened_dismissed else {}
+                page = self.client.get(attribution_url, query)
+                form = self._undo_form(page, self.CONFIRMED_ID)
+                self.assertIn(('confirmed-page', '1'), form['hidden'])
+                self.assertEqual(('dismissed-page', '1') in form['hidden'], opened_dismissed)
+
+                response = self.client.post(form['action'], dict(form['hidden']), follow=True)
+
+                expected_query = '?dismissed-page=1&confirmed-page=1' if opened_dismissed else '?confirmed-page=1'
+                self.assertEqual(
+                    response.redirect_chain[-1][0],
+                    f'{attribution_url}{expected_query}#attribution-confirmed-section',
+                )
+                sections = self._sections(response)
+                dismissed_classes = set(sections.sections[self.DISMISSED_ID]['class'].split())
+                self.assertEqual('show' in dismissed_classes, opened_dismissed)
+                self.assertEqual(ObservationRecordDismissal.objects.count(), 1)
+
+    # ---- 40-04 Task 2: every action keeps the state; the clamp; tampering ----
+
+    FULL_STATE = {
+        'band': 'high',
+        'dismissed-page': '1',
+        'dismissed-sort': '-dismissed_at',
+        'confirmed-page': '1',
+        'confirmed-sort': 'confirmed_at',
+    }
+
+    def _post_decision(self, data, follow=False):
+        return self.client.post(reverse('campaigns:attribution_decide'), data, follow=follow)
+
+    def test_every_action_keeps_band_page_and_sort(self):
+        """D-23: all five actions redirect with the same five validated keys; only the two Undos add a
+        fragment, and it is the section they were pressed in."""
+        run_pk = self.campaign_run.pk
+        attribution_url = reverse('campaigns:attribution')
+        confirmed_pair = self._confirm_record(observation_id='KEEP-CONFIRMED')
+        dismissed_pair = self._dismiss_record(observation_id='KEEP-DISMISSED')
+        cases = {
+            'confirm': (
+                {'action': 'confirm', 'kind': 'event', 'orphan_pk': self._make_event(night_offset=1).pk},
+                '',
+            ),
+            'dismiss': (
+                {
+                    'action': 'dismiss',
+                    'kind': 'event',
+                    'orphan_pk': self._make_event(night_offset=2).pk,
+                    'reason': 'Not this one.',
+                },
+                '',
+            ),
+            'confirm_selected': (
+                {
+                    'action': 'confirm_selected',
+                    'candidate_ids': [f'event:{self._make_event(night_offset=3).pk}:{run_pk}'],
+                },
+                '',
+            ),
+            'undo_dismissal': (
+                {'action': 'undo_dismissal', 'kind': 'record', 'orphan_pk': dismissed_pair.observation_record.pk},
+                'attribution-dismissed-section',
+            ),
+            'undo_confirmation': (
+                {'action': 'undo_confirmation', 'kind': 'record', 'orphan_pk': confirmed_pair.observation_record.pk},
+                'attribution-confirmed-section',
+            ),
+        }
+        for action, (data, expected_fragment) in cases.items():
+            with self.subTest(action=action):
+                data = {**data, **self.FULL_STATE}
+                if action != 'confirm_selected':
+                    data['run_pk'] = run_pk
+                response = self._post_decision(data)
+                self.assertEqual(response.status_code, 302)
+                location = urllib.parse.urlsplit(response['Location'])
+                self.assertEqual(location.path, attribution_url)
+                self.assertEqual(urllib.parse.parse_qsl(location.query), list(self.FULL_STATE.items()))
+                self.assertEqual(location.fragment, expected_fragment)
+
+    def test_acting_on_the_only_row_of_the_last_page_lands_on_the_new_last_page(self):
+        """D-27: 26 dismissals fill page 1 and put one on page 2. Undoing that one posts page 2, which
+        no longer exists; the redirect keeps it and the table renders the last page that has rows."""
+        base = timezone.now()
+        oldest = None
+        for index in range(26):
+            oldest = ObservationRecordDismissal.objects.create(
+                observation_record=self._make_record(observation_id=f'CLAMP-{index}'),
+                run=self.campaign_run,
+                dismissed_by=self.staff_user,
+                dismissed_at=base - timedelta(minutes=index),
+                reason=f'Clamp {index}',
+            )
+        attribution_url = reverse('campaigns:attribution')
+        page = self.client.get(attribution_url, {'dismissed-page': '2'})
+        self.assertEqual(page.context['dismissed_table'].page.number, 2)
+        form = self._undo_form(page, self.DISMISSED_ID)
+        self.assertIn(('orphan_pk', str(oldest.observation_record.pk)), form['hidden'])
+        self.assertIn(('dismissed-page', '2'), form['hidden'])
+
+        response = self.client.post(form['action'], dict(form['hidden']), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.redirect_chain[-1][0], f'{attribution_url}?dismissed-page=2#attribution-dismissed-section'
+        )
+        self.assertEqual(response.context['dismissed_table'].page.number, 1)
+        sections = self._sections(response)
+        self.assertEqual(set(sections.sections[self.DISMISSED_ID]['class'].split()), {'collapse', 'show'})
+        self.assertEqual(ObservationRecordDismissal.objects.count(), 25)
+
+    def test_undoing_the_last_dismissal_shows_the_empty_section_open(self):
+        """Edge: the last remaining dismissal undone leaves an open, empty Dismissed section."""
+        self._dismiss_record()
+        page = self.client.get(reverse('campaigns:attribution'), {'dismissed-page': '1'})
+        form = self._undo_form(page, self.DISMISSED_ID)
+
+        response = self.client.post(form['action'], dict(form['hidden']), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        sections = self._sections(response)
+        self.assertEqual(set(sections.sections[self.DISMISSED_ID]['class'].split()), {'collapse', 'show'})
+        self.assertIn('No dismissals recorded yet.', self._section_html(response.content.decode(), self.DISMISSED_ID))
+
+    def test_tampered_return_state_is_dropped(self):
+        """V5, T-40-11: an invalid value or an unknown key never reaches the Location; the path is the
+        attribution URL and an undo_dismissal's fragment is the constant."""
+        record = self._make_record(observation_id='TAMPER')
+        attribution_url = reverse('campaigns:attribution')
+        tampered = [
+            ('band', 'evil'),
+            ('band', 'HIGH'),
+            ('band', 'high\r\nSet-Cookie: x=1'),
+            *(('dismissed-page', value) for value in ('0', '-1', 'abc', '1e3', '9999999', '\uff11', '')),
+            *(('dismissed-sort', value) for value in ('a b', 'x;y', 'dismissed_at,reason', 'Dismissed_at', '-')),
+            *(('event_page', value) for value in ('0', '-1', 'abc', '1234567', '01', '')),
+            *(('record_page', value) for value in ('0', '9999999', '2 ')),
+            *(('dismissed-per_page', value) for value in ('0', '1000', '05', '-5', 'all', '')),
+            *(('confirmed-per_page', value) for value in ('0', '1000', '05')),
+            ('next', 'https://evil.example/'),
+            ('fragment', 'evil'),
+        ]
+        for key, value in tampered:
+            with self.subTest(key=key, value=value):
+                response = self._post_decision(
+                    {
+                        'action': 'undo_dismissal',
+                        'kind': 'record',
+                        'orphan_pk': record.pk,
+                        'run_pk': self.campaign_run.pk,
+                        key: value,
+                    }
+                )
+                self.assertEqual(response.status_code, 302)
+                location = urllib.parse.urlsplit(response['Location'])
+                self.assertEqual(location.path, attribution_url)
+                self.assertEqual(location.netloc, '')
+                self.assertEqual(location.query, '')
+                self.assertEqual(location.fragment, 'attribution-dismissed-section')
+                self.assertNotIn('evil', response['Location'])
+                self.assertNotIn('\r', response['Location'])
+                self.assertNotIn('\n', response['Location'])
+
+    def test_the_return_state_keys_are_the_tables_own_field_names(self):
+        """The whitelist's key names are the constructed tables' own prefixed field names."""
+        response = self.client.get(reverse('campaigns:attribution'))
+        tables_on_page = (response.context['dismissed_table'], response.context['confirmed_table'])
+        self.assertEqual({t.prefixed_page_field for t in tables_on_page}, set(_RETURN_STATE_PAGE_KEYS))
+        self.assertEqual({t.prefixed_per_page_field for t in tables_on_page}, set(_RETURN_STATE_PER_PAGE_KEYS))
+        self.assertEqual({t.prefixed_order_by_field for t in tables_on_page}, set(_RETURN_STATE_SORT_KEYS))
+
+    def test_attribution_return_state_keeps_only_whitelisted_valid_values(self):
+        """Direct calls: only the nine valid keys survive, in the fixed order, whatever the input order
+        (D-15, 40 round-1 IN-03 and IN-04)."""
+        query = QueryDict(
+            'confirmed-sort=confirmed_at&bogus=1&confirmed-per_page=100&record_page=4&band=low&dismissed-page=3'
+            '&dismissed-sort=-a_b&event_page=2&dismissed-per_page=5&confirmed-page=0&next=http://x'
+        )
+        state = attribution_return_state(query)
+        self.assertEqual(
+            list(state.items()),
+            [
+                ('band', 'low'),
+                ('event_page', '2'),
+                ('record_page', '4'),
+                ('dismissed-page', '3'),
+                ('dismissed-per_page', '5'),
+                ('dismissed-sort', '-a_b'),
+                ('confirmed-per_page', '100'),
+                ('confirmed-sort', 'confirmed_at'),
+            ],
+        )
+        self.assertEqual(attribution_return_state(QueryDict('')), {})
+        self.assertEqual(attribution_return_state(QueryDict('dismissed-page=007&band=')), {})
+        self.assertEqual(attribution_return_state(dict(self.FULL_STATE)), self.FULL_STATE)
+
+    def test_all_nine_keys_survive_in_their_fixed_order(self):
+        """D-15: the nine keys, given in reverse order with junk between them, come back in the
+        Surface 5 order."""
+        nine = [
+            ('band', 'medium'),
+            ('event_page', '2'),
+            ('record_page', '3'),
+            ('dismissed-page', '4'),
+            ('dismissed-per_page', '5'),
+            ('dismissed-sort', '-dismissed_at'),
+            ('confirmed-page', '6'),
+            ('confirmed-per_page', '999'),
+            ('confirmed-sort', 'confirmed_at'),
+        ]
+        shuffled = QueryDict(mutable=True)
+        for key, value in reversed(nine):
+            shuffled[key] = value
+            shuffled[f'junk-{key}'] = value
+        self.assertEqual(list(attribution_return_state(shuffled).items()), nine)
+
+    def test_out_of_pattern_worklist_pages_and_per_page_sizes_are_dropped(self):
+        """T-41.1-19: a worklist page is 1-6 digits and a table size is 1-3 digits, neither with a
+        leading zero; anything else is dropped silently."""
+        for key, value in (
+            ('event_page', '0'),
+            ('event_page', '1234567'),
+            ('event_page', '02'),
+            ('record_page', 'x'),
+            ('dismissed-per_page', '0'),
+            ('dismissed-per_page', '1000'),
+            ('dismissed-per_page', '05'),
+            ('confirmed-per_page', '5x'),
+        ):
+            with self.subTest(key=key, value=value):
+                self.assertEqual(attribution_return_state({key: value}), {})
+        self.assertEqual(attribution_return_state({'event_page': '123456'}), {'event_page': '123456'})
+        self.assertEqual(attribution_return_state({'dismissed-per_page': '999'}), {'dismissed-per_page': '999'})
+
+    def test_an_undo_keeps_the_table_size_it_was_posted_under(self):
+        """40 round-1 IN-04: on page 2 of a Dismissed table shown five rows a page, the rendered Undo
+        form posts ``dismissed-per_page=5`` with its page, and the redirect keeps both, so it lands on
+        the same rows."""
+        base = timezone.now()
+        for index in range(7):
+            ObservationRecordDismissal.objects.create(
+                observation_record=self._make_record(observation_id=f'PER-PAGE-{index}'),
+                run=self.campaign_run,
+                dismissed_by=self.staff_user,
+                dismissed_at=base - timedelta(minutes=index),
+                reason=f'Per page {index}',
+            )
+        attribution_url = reverse('campaigns:attribution')
+        page = self.client.get(attribution_url, {'dismissed-per_page': '5', 'dismissed-page': '2'})
+        self.assertEqual(page.context['dismissed_table'].page.number, 2)
+        parser = _SectionFormParser()
+        parser.feed(self._section_html(page.content.decode(), self.DISMISSED_ID))
+        undo_forms = [f for f in parser.forms if f['action'] == reverse('campaigns:attribution_decide')]
+        self.assertEqual(len(undo_forms), 2, undo_forms)
+        form = undo_forms[0]
+        self.assertIn(('dismissed-per_page', '5'), form['hidden'])
+        self.assertIn(('dismissed-page', '2'), form['hidden'])
+
+        response = self.client.post(form['action'], dict(form['hidden']), follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        location = urllib.parse.urlsplit(response.redirect_chain[-1][0])
+        self.assertEqual(location.path, attribution_url)
+        self.assertEqual(urllib.parse.parse_qsl(location.query), [('dismissed-page', '2'), ('dismissed-per_page', '5')])
+        self.assertEqual(location.fragment, 'attribution-dismissed-section')
+        self.assertEqual(response.context['dismissed_table'].page.number, 2)
+        self.assertEqual(len(response.context['dismissed_table'].page.object_list), 1)
+
+    def test_a_table_size_alone_does_not_open_the_dismissed_section(self):
+        """IN-04 / UI-SPEC Surface 5: only ``dismissed-page`` or ``dismissed-sort`` opens Dismissed; a
+        ``dismissed-per_page`` alone is carried but leaves the section folded."""
+        self._dismiss_record()
+        response = self.client.get(reverse('campaigns:attribution'), {'dismissed-per_page': '5'})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['dismissed_section_open'])
+        self.assertEqual(response.context['return_state_fields'], [('dismissed-per_page', '5')])
+
+
+class TestAttributionWorklistPager(AttributionViewTestBase):
+    """D-15 / 40 round-1 IN-03: each worklist pages at 25 groups and a staff member stays on the
+    worklist page they acted from. The pager's links are built from the validated return state, so
+    they keep the other worklist's page and the tables' state and drop anything else."""
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+        self.attribution_url = reverse('campaigns:attribution')
+
+    def _make_events(self, count: int) -> list[CalendarEvent]:
+        """``count`` High-band orphan events, one group each (two weeks of nights, distinct titles)."""
+        return [
+            self._make_event(night_offset=index % 14, title=f'[QUEUED] pager event {index}') for index in range(count)
+        ]
+
+    def _make_records(self, count: int) -> list[ObservationRecord]:
+        return [self._make_record(night_offset=index % 14, observation_id=f'PAGER-{index}') for index in range(count)]
+
+    def _href(self, **state) -> str:
+        return f'{self.attribution_url}?{urllib.parse.urlencode(state)}'
+
+    def test_the_pager_context_is_built_from_the_validated_state(self):
+        """26 event groups make two pages. Page 1 has no Previous link and a Next link that keeps
+        every validated key, swaps in ``event_page=2`` and drops the junk key."""
+        self._make_events(26)
+        response = self.client.get(
+            self.attribution_url,
+            {
+                'band': 'high',
+                'record_page': '3',
+                'dismissed-sort': '-dismissed_at',
+                'confirmed-per_page': '5',
+                'x': '1',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        pager = response.context['event_pager']
+        self.assertEqual((pager['number'], pager['num_pages']), (1, 2))
+        self.assertIsNone(pager['prev_href'])
+        expected = {
+            'band': 'high',
+            'event_page': '2',
+            'record_page': '3',
+            'dismissed-sort': '-dismissed_at',
+            'confirmed-per_page': '5',
+        }
+        self.assertEqual(pager['next_href'], self._href(**expected))
+        self.assertNotIn('#', pager['next_href'])
+        self.assertIsNone(response.context['record_pager'])
+
+    def test_page_two_links_back_to_page_one_and_has_no_next(self):
+        self._make_events(26)
+        response = self.client.get(self.attribution_url, {'event_page': '2'})
+        pager = response.context['event_pager']
+        self.assertEqual((pager['number'], pager['num_pages']), (2, 2))
+        self.assertEqual(pager['prev_href'], self._href(event_page='1'))
+        self.assertIsNone(pager['next_href'])
+        self.assertEqual(len(response.context['event_groups'].object_list), 1)
+
+    def test_one_page_renders_no_pager(self):
+        self._make_events(1)
+        self._make_records(1)
+        response = self.client.get(self.attribution_url)
+        self.assertIsNone(response.context['event_pager'])
+        self.assertIsNone(response.context['record_pager'])
+        content = response.content.decode()
+        self.assertNotIn('Calendar events pages', content)
+        self.assertNotIn('Observation records pages', content)
+
+    def test_paging_one_worklist_keeps_the_other_worklists_page(self):
+        """D-15: on events page 2, the records pager's Next keeps ``event_page=2``; the events pager's
+        Previous keeps ``record_page``."""
+        self._make_events(26)
+        self._make_records(26)
+        response = self.client.get(self.attribution_url, {'event_page': '2', 'record_page': '1'})
+        self.assertEqual(response.context['record_pager']['next_href'], self._href(event_page='2', record_page='2'))
+        self.assertEqual(response.context['event_pager']['prev_href'], self._href(event_page='1', record_page='1'))
+
+    def test_an_out_of_range_or_tampered_worklist_page_renders_a_real_page(self):
+        """UI E7 error: ``event_page=99`` renders the last page with rows; a tampered value renders page
+        1 and never reaches a pager link."""
+        self._make_events(26)
+        response = self.client.get(self.attribution_url, {'event_page': '99'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['event_groups'].number, 2)
+        self.assertEqual(len(response.context['event_groups'].object_list), 1)
+        for tampered in ('abc', '0', '1234567', '<script>'):
+            with self.subTest(event_page=tampered):
+                response = self.client.get(self.attribution_url, {'event_page': tampered})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['event_groups'].number, 1)
+                self.assertEqual(response.context['event_pager']['next_href'], self._href(event_page='2'))
+                self.assertNotIn(('event_page', tampered), response.context['return_state_fields'])
+
+    def test_a_confirm_from_worklist_page_two_returns_to_page_two(self):
+        """D-15: the per-candidate form on events page 2 posts ``event_page=2`` and the redirect keeps it."""
+        events = self._make_events(27)
+        page = self.client.get(self.attribution_url, {'event_page': '2'})
+        self.assertIn(('event_page', '2'), page.context['return_state_fields'])
+        orphan = page.context['event_groups'].object_list[0].orphan
+        self.assertIn(orphan, events)
+
+        response = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {
+                'action': 'confirm',
+                'kind': 'event',
+                'orphan_pk': orphan.pk,
+                'run_pk': self.campaign_run.pk,
+                'event_page': '2',
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.redirect_chain[-1][0], self._href(event_page='2'))
+        self.assertEqual(response.context['event_groups'].number, 2)
+        self.assertEqual(CalendarEventMeta.objects.get(event=orphan).run, self.campaign_run)
+
+
+class TestAttributionTableQueryValues(AttributionViewTestBase):
+    """GC-03 (WR-01, 41.1-15): the Dismissed and Confirmed tables read only sanitised page, size and sort
+    values, so a hand-edited or stale link renders a page instead of a server error, and each table and
+    its hidden return-state fields agree on the page size."""
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+        self.attribution_url = reverse('campaigns:attribution')
+        ObservationRecordDismissal.objects.create(
+            observation_record=self._make_record(observation_id='GC03-DISMISSED'),
+            run=self.campaign_run,
+            dismissed_by=self.staff_user,
+            dismissed_at=timezone.now(),
+            reason='Wrong night',
+        )
+        CampaignRunObservation.objects.create(
+            run=self.campaign_run,
+            observation_record=self._make_record(night_offset=1, observation_id='GC03-CONFIRMED'),
+            confirmed_by=self.staff_user,
+            confirmed_at=timezone.now(),
+        )
+
+    def test_negative_dismissed_page_size_renders_the_default_page_size(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': '-1'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].paginator.per_page, DEFAULT_TABLE_PER_PAGE)
+
+    def test_negative_and_zero_confirmed_page_sizes_render(self):
+        for value in ('-1', '0'):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'confirmed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['confirmed_table'].paginator.per_page, DEFAULT_TABLE_PER_PAGE)
+
+    def test_zero_dismissed_page_size_renders(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': '0'})
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_oversized_page_size_is_shown_as_100_in_the_table_and_the_return_state(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': '1000'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].paginator.per_page, MAX_TABLE_PER_PAGE)
+        self.assertIn(('dismissed-per_page', '100'), response.context['return_state_fields'])
+
+    def test_a_usable_page_size_is_left_alone(self):
+        response = self.client.get(self.attribution_url, {'confirmed-per_page': '50'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['confirmed_table'].paginator.per_page, 50)
+        self.assertIn(('confirmed-per_page', '50'), response.context['return_state_fields'])
+
+    def test_a_negative_page_is_ignored_and_opens_page_one(self):
+        response = self.client.get(self.attribution_url, {'dismissed-page': '-3'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].page.number, 1)
+        self.assertNotIn(('dismissed-page', '-3'), response.context['return_state_fields'])
+
+    def test_an_unusable_sort_is_ignored(self):
+        for table_key in ('dismissed-sort', 'confirmed-sort'):
+            with self.subTest(table_key=table_key):
+                response = self.client.get(self.attribution_url, {table_key: 'Bad;Sort'})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn((table_key, 'Bad;Sort'), response.context['return_state_fields'])
+
+    def test_a_non_canonical_page_size_is_read_as_its_number_by_the_table_and_the_return_state(self):
+        """GC-03 / IN-08: '010', '+10', '1_0', ' 10' and full-width '１０' are all 10 on both sides."""
+        for value in ('010', '+10', '1_0', ' 10', '\uff11\uff10'):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'dismissed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['dismissed_table'].paginator.per_page, 10)
+                self.assertIn(('dismissed-per_page', '10'), response.context['return_state_fields'])
+
+    def test_a_non_canonical_confirmed_page_size_is_read_as_its_number(self):
+        response = self.client.get(self.attribution_url, {'confirmed-per_page': '010'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['confirmed_table'].paginator.per_page, 10)
+        self.assertIn(('confirmed-per_page', '10'), response.context['return_state_fields'])
+
+    def test_a_repeated_page_size_uses_its_last_value_on_both_sides(self):
+        response = self.client.get(self.attribution_url, {'dismissed-per_page': ['5', '010']})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['dismissed_table'].paginator.per_page, 10)
+        self.assertIn(('dismissed-per_page', '10'), response.context['return_state_fields'])
+
+    def test_a_repeated_sort_uses_its_last_value_on_both_sides(self):
+        cases = (
+            (['reason', '-dismissed_at'], ['-dismissed_at'], ('dismissed-sort', '-dismissed_at')),
+            (['Bad;Sort', 'reason'], ['reason'], ('dismissed-sort', 'reason')),
+            (['reason', 'Bad;Sort'], [], None),
+        )
+        for values, expected_order, expected_state in cases:
+            with self.subTest(values=values):
+                response = self.client.get(self.attribution_url, {'dismissed-sort': values})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([str(o) for o in response.context['dismissed_table'].order_by], expected_order)
+                state = response.context['return_state_fields']
+                if expected_state is None:
+                    self.assertNotIn('dismissed-sort', [key for key, _value in state])
+                else:
+                    self.assertIn(expected_state, state)
+
+    def test_an_empty_or_non_numeric_page_size_is_dropped_from_the_table_and_the_return_state(self):
+        for value in ('', 'abc', '10.0'):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'dismissed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['dismissed_table'].paginator.per_page, DEFAULT_TABLE_PER_PAGE)
+                self.assertNotIn('dismissed-per_page', [key for key, _value in response.context['return_state_fields']])
+
+    def test_the_page_size_bounds(self):
+        for value, expected in (('1', 1), ('100', 100), ('101', 100), ('1000', 100), ('0', 25), ('-0', 25), ('-1', 25)):
+            with self.subTest(value=value):
+                response = self.client.get(self.attribution_url, {'dismissed-per_page': value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['dismissed_table'].paginator.per_page, expected)
+                self.assertIn(('dismissed-per_page', str(expected)), response.context['return_state_fields'])
+
+
+class TestSanitisedTableQueryCanonicalValues(SimpleTestCase):
+    """GC-03 / IN-08 (41.1-19): after ``sanitised_table_query()`` each table's page, size and sort key holds
+    at most one value, the last, and a page size is plain ASCII digits; nothing else is touched."""
+
+    KEYS = [('d-page', 'd-per_page', 'd-sort')]
+
+    def _sanitise(self, query_string):
+        return sanitised_table_query(QueryDict(query_string), self.KEYS)
+
+    def test_a_leading_zero_page_size_is_written_back_as_plain_digits(self):
+        self.assertEqual(self._sanitise('d-per_page=010').getlist('d-per_page'), ['10'])
+
+    def test_a_repeated_page_keeps_its_last_value(self):
+        self.assertEqual(self._sanitise('d-page=2&d-page=3').getlist('d-page'), ['3'])
+
+    def test_a_repeated_sort_keeps_its_last_value(self):
+        self.assertEqual(self._sanitise('d-sort=a&d-sort=-b').getlist('d-sort'), ['-b'])
+
+    def test_a_repeated_sort_ending_in_an_unusable_value_is_removed(self):
+        self.assertEqual(self._sanitise('d-sort=a&d-sort=Bad;Sort').getlist('d-sort'), [])
+
+    def test_other_keys_are_left_untouched(self):
+        sanitised = self._sanitise('band=high&other=x&event_page=2&record_page=3&e-per_page=010&d-per_page=7')
+        self.assertEqual(sanitised.getlist('band'), ['high'])
+        self.assertEqual(sanitised.getlist('other'), ['x'])
+        self.assertEqual(sanitised.getlist('event_page'), ['2'])
+        self.assertEqual(sanitised.getlist('record_page'), ['3'])
+        self.assertEqual(sanitised.getlist('e-per_page'), ['010'])
+        self.assertEqual(sanitised.getlist('d-per_page'), ['7'])
+
+    def test_a_query_with_no_table_keys_is_returned_unchanged(self):
+        query = QueryDict('band=high&other=x')
+        self.assertEqual(dict(sanitised_table_query(query, self.KEYS).lists()), dict(query.lists()))
+
+    def test_the_input_is_not_modified(self):
+        query = QueryDict('d-per_page=010&d-sort=a&d-sort=-b&d-page=2&d-page=3')
+        before = dict(query.lists())
+        sanitised_table_query(query, self.KEYS)
+        self.assertEqual(dict(query.lists()), before)
+
+    def test_a_second_pass_changes_nothing(self):
+        once = self._sanitise('d-per_page=%EF%BC%91%EF%BC%90&d-sort=a&d-sort=-b&d-page=2&d-page=3&d-per_page=1_0')
+        twice = sanitised_table_query(once, self.KEYS)
+        self.assertEqual(dict(twice.lists()), dict(once.lists()))
+        self.assertEqual(once.getlist('d-per_page'), ['10'])
+
+
+class TestRecordWorklistTelescopeToken(AttributionViewTestBase):
+    """WR-06 (41.1-19; FIX-12): the staff page's record worklist scores a record with its own telescope
+    token, so an ``LSC-1m0`` record shows the site-level Telescope evidence against a run at a listed LSC
+    1m0 telescope and the mismatch against a run at a CPT 1m0 telescope. Obscodes come from the table."""
+
+    def test_the_record_worklist_shows_the_site_tier_evidence_of_the_records_own_token(self):
+        lsc_obscodes = sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])
+        cpt_obscodes = sorted(LCO_SITE_CLASS_OBSCODES[('cpt', '1m0')])
+        lsc_site = Observatory.objects.create(obscode=lsc_obscodes[0], name='LSC 1m first', short_name='LSC')
+        cpt_site = Observatory.objects.create(obscode=cpt_obscodes[0], name='CPT 1m first', short_name='CPT')
+        runs = {
+            name: CampaignRun.objects.create(
+                campaign=self.campaign,
+                telescope_instrument=f'{name} 1m0 SINISTRO',
+                telescope_class='1m0',
+                window_start=date(2026, 9, 1),
+                window_end=date(2026, 9, 2),
+                site=site,
+            )
+            for name, site in (('LSC', lsc_site), ('CPT', cpt_site))
+        }
+        record = self._make_record(
+            observation_id='WR06-PAGE',
+            parameters={
+                'proposal': 'TEST',
+                'instrument_type': '1M0-SCICAM-SINISTRO',
+                'request_site': 'lsc',
+                'start': datetime(2026, 9, 1, 22, 0).isoformat(),
+                'end': datetime(2026, 9, 2, 6, 0).isoformat(),
+            },
+        )
+        self.assertEqual(CalendarEventMeta.objects.get(observation_record=record).event.telescope, 'LSC-1m0')
+        listing = ', '.join(lsc_obscodes)
+        site_evidence = (
+            f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {listing}, "
+            f"which include the run's site obscode {lsc_obscodes[0]}"
+        )
+        none_evidence = (
+            f"orphan LCO site code 'lsc' (1m0) resolves to obscodes {listing}, "
+            f"none of which is the run's site obscode {cpt_obscodes[0]} (listed for 'cpt' 1m0)"
+        )
+
+        self.client.force_login(self.staff_user)
+        response = self.client.get(reverse('campaigns:attribution'))
+
+        self.assertEqual(response.status_code, 200)
+        group = next(g for g in response.context['record_groups'] if g.orphan.pk == record.pk)
+        by_run = {c.run.pk: c for c in group.candidates}
+        self.assertEqual(by_run[runs['LSC'].pk].telescope_evidence, site_evidence)
+        self.assertEqual(by_run[runs['CPT'].pk].telescope_evidence, none_evidence)
+        self.assertContains(response, escape(site_evidence))
+
+
+class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
+    """41.1-21 (WR-02 decision (a); FIX-12): a sole High candidate whose Telescope fact is a site mismatch is
+    listed with its High badge but offered no bulk-confirm checkbox, the server refuses it in a bulk POST,
+    and a single Confirm still writes the link. 41.1-25 (WR-07 option (b)): a sole High whose instrument is a
+    different camera at a matching site (instrument similarity 0.50) is withheld the same way. The class has a
+    campaign and target of its own, so the base E10 July run is never eligible. Obscodes come from
+    ``LCO_SITE_CLASS_OBSCODES``."""
+
+    INSTRUMENT = '1M0-SCICAM-SINISTRO'
+    GATE_REFUSAL = 'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.'
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.mm_campaign = TargetList.objects.create(name='WR-02 mismatch campaign')
+        cls.mm_target = NonSiderealTargetFactory.create()
+        cls.mm_campaign.targets.add(cls.mm_target)
+        cls.lsc_site = Observatory.objects.create(
+            obscode=sorted(LCO_SITE_CLASS_OBSCODES[('lsc', '1m0')])[0], name='LSC 1m first', short_name='LSC'
+        )
+        cls.cpt_site = Observatory.objects.create(
+            obscode=sorted(LCO_SITE_CLASS_OBSCODES[('cpt', '1m0')])[0], name='CPT 1m first', short_name='CPT'
+        )
+
+    def setUp(self):
+        self.client.force_login(self.staff_user)
+
+    def _mm_run(self, site):
+        """A run in this class's campaign that fully overlaps 2026-09-01..02 and matches the instrument."""
+        widen = CampaignRun.objects.filter(campaign=self.mm_campaign).count()
+        return CampaignRun.objects.create(
+            campaign=self.mm_campaign,
+            telescope_instrument=self.INSTRUMENT,
+            telescope_class='1m0',
+            window_start=date(2026, 9, 1) - timedelta(days=widen),
+            window_end=date(2026, 9, 2) + timedelta(days=widen),
+            site=site,
+        )
+
+    def _mm_record(self, observation_id='WR02-VIEW', target=None, instrument=None):
+        """A queued LCO record restricted to lsc; bulk_create draws no calendar event for it."""
+        record = ObservationRecord(
+            target=self.mm_target if target is None else target,
+            user=self.record_owner,
+            facility='LCO',
+            observation_id=observation_id,
+            status='PENDING',
+            parameters={
+                'proposal': 'TEST',
+                'instrument_type': instrument or self.INSTRUMENT,
+                'request_site': 'lsc',
+                'start': datetime(2026, 9, 1, 22, 0).isoformat(),
+                'end': datetime(2026, 9, 2, 6, 0).isoformat(),
+            },
+        )
+        ObservationRecord.objects.bulk_create([record])
+        return ObservationRecord.objects.get(observation_id=observation_id)
+
+    def _mm_event(self):
+        return self._make_event(
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
+            telescope='COJ-1m0',
+            instrument=self.INSTRUMENT,
+            target_list=self.mm_campaign,
+        )
+
+    def _second_campaign_run(self, name, site):
+        """A second campaign (own target and list) whose only run sits at ``site``; returns (target, run)."""
+        campaign = TargetList.objects.create(name=name)
+        target = NonSiderealTargetFactory.create()
+        campaign.targets.add(target)
+        run = CampaignRun.objects.create(
+            campaign=campaign,
+            telescope_instrument=self.INSTRUMENT,
+            telescope_class='1m0',
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=site,
+        )
+        return target, run
+
+    def _page(self):
+        response = self.client.get(reverse('campaigns:attribution'))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def _row(self, response, run_pk):
+        content = response.content.decode()
+        match = re.search(rf'<tr class="[^"]*" data-candidate-run="{run_pk}">.*?</tr>', content, re.DOTALL)
+        self.assertIsNotNone(match, f'no row for run {run_pk}')
+        return match.group(0)
+
+    def _bulk_post(self, kind, orphan_pk, run_pk):
+        return self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm_selected', 'candidate_ids': [f'{kind}:{orphan_pk}:{run_pk}']},
+        )
+
+    def _linked(self, record, run):
+        return CampaignRunObservation.objects.filter(observation_record=record, run=run).exists()
+
+    def test_a_site_mismatched_sole_high_has_no_checkbox_and_a_refused_bulk_post(self):
+        cpt_run = self._mm_run(self.cpt_site)
+        record = self._mm_record()
+
+        response = self._page()
+        self.assertNotContains(response, f'value="record:{record.pk}:{cpt_run.pk}"')
+        row = self._row(response, cpt_run.pk)
+        self.assertIn('badge text-bg-success">High', row)
+        self.assertNotIn('type="checkbox"', row)
+
+        bulk = self._bulk_post('record', record.pk, cpt_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, cpt_run))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_site_mismatched_sole_high_is_still_confirmable_one_at_a_time(self):
+        cpt_run = self._mm_run(self.cpt_site)
+        record = self._mm_record()
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'record', 'orphan_pk': record.pk, 'run_pk': cpt_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(self._linked(record, cpt_run))
+
+    def test_a_sole_high_at_a_matching_site_keeps_its_checkbox_and_bulk_confirms(self):
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record()
+
+        response = self._page()
+        self.assertContains(response, f'value="record:{record.pk}:{lsc_run.pk}"')
+        self.assertIn('class="attribution-check-target"', self._row(response, lsc_run.pk))
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertTrue(self._linked(record, lsc_run))
+
+    def test_the_server_gate_and_the_display_gate_agree_on_every_fixture(self):
+        lsc_run = self._mm_run(self.lsc_site)
+        cpt_run = self._mm_run(self.cpt_site)
+        record = self._mm_record()
+        event_run = self._mm_run(self.observatory)  # E10, listed for ('coj', '2m0')
+        event = self._mm_event()
+
+        # IN-01: a group with exactly one matching High candidate, so a True outcome is possible.
+        sole_target, sole_run = self._second_campaign_run('WR-02 sole High campaign', self.lsc_site)
+        sole_record = self._mm_record('WR02-SOLE', target=sole_target)
+
+        # WR-07: a sole High whose instrument is a different camera at a matching site, a False outcome.
+        camera_target, camera_run = self._second_campaign_run('WR-07 different camera campaign', self.lsc_site)
+        camera_record = self._mm_record('WR07-PARITY', target=camera_target, instrument='1M0-SCICAM-SOPHIA')
+
+        record_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == record.pk)
+        sole_group = next(g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == sole_record.pk)
+        camera_group = next(
+            g for g in campaign_attribution.record_attribution_backlog() if g.orphan.pk == camera_record.pk
+        )
+        event_group = next(g for g in event_attribution_backlog() if g.orphan.pk == event.pk)
+        outcomes = []
+        for kind, orphan, group, runs in (
+            ('record', record, record_group, (lsc_run, cpt_run, event_run)),
+            ('event', event, event_group, (lsc_run, cpt_run, event_run)),
+            ('record', sole_record, sole_group, (sole_run,)),
+            ('record', camera_record, camera_group, (camera_run,)),
+        ):
+            for run in runs:
+                with self.subTest(kind=kind, run=run.pk):
+                    outcome = _is_sole_high_candidate(kind, orphan.pk, run.pk)
+                    outcomes.append(outcome)
+                    self.assertEqual(outcome, group.sole_high_candidate_pk == run.pk)
+        self.assertIn(True, outcomes)
+
+    def test_a_site_mismatched_sole_high_event_gets_no_checkbox_or_bulk_confirm(self):
+        e10_run = self._mm_run(self.observatory)
+        event = self._mm_event()
+
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertTrue(candidate.site_mismatch)
+        self.assertNotContains(self._page(), f'value="event:{event.pk}:{e10_run.pk}"')
+        self.assertFalse(_is_sole_high_candidate('event', event.pk, e10_run.pk))
+
+        bulk = self._bulk_post('event', event.pk, e10_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_different_camera_sole_high_record_has_no_checkbox_and_a_refused_bulk_post(self):
+        """WR-07 option (b) (UAT G-41.1-1): SOPHIA against a SINISTRO run at the matching site is High 0.82 but
+        its instrument similarity is only the family-only 0.50, so it gets no checkbox and a bulk POST is refused."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record('WR07-SOPHIA', instrument='1M0-SCICAM-SOPHIA')
+
+        candidate = candidates_for_record(record)[0]
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertEqual(candidate.score, 0.82)
+        self.assertFalse(candidate.site_mismatch)
+
+        response = self._page()
+        self.assertNotContains(response, f'value="record:{record.pk}:{lsc_run.pk}"')
+        row = self._row(response, lsc_run.pk)
+        self.assertIn('badge text-bg-success">High', row)
+        self.assertNotIn('type="checkbox"', row)
+        self.assertFalse(_is_sole_high_candidate('record', record.pk, lsc_run.pk))
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, lsc_run))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_different_camera_sole_high_record_is_still_confirmable_one_at_a_time(self):
+        """The single Confirm checks only that the pair is offered, so it still writes the link."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record('WR07-SINGLE', instrument='1M0-SCICAM-SOPHIA')
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'record', 'orphan_pk': record.pk, 'run_pk': lsc_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(self._linked(record, lsc_run))
+        self.assertIn('Attribution confirmed.', self._message_strings(single))
+
+    def test_a_different_camera_sole_high_event_gets_no_checkbox_or_bulk_confirm(self):
+        lsc_run = self._mm_run(self.lsc_site)
+        event = self._make_event(
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
+            telescope='LSC-1m0',
+            instrument='1M0-SCICAM-SOPHIA',
+            target_list=self.mm_campaign,
+        )
+
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertEqual(candidate.score, 0.82)
+        response = self._page()
+        self.assertNotContains(response, f'value="event:{event.pk}:{lsc_run.pk}"')
+        self.assertIn('badge text-bg-success">High', self._row(response, lsc_run.pk))
+        self.assertFalse(_is_sole_high_candidate('event', event.pk, lsc_run.pk))
+
+        bulk = self._bulk_post('event', event.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(CalendarEventMeta.objects.filter(event=event, run__isnull=False).exists())
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'event', 'orphan_pk': event.pk, 'run_pk': lsc_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(CalendarEventMeta.objects.filter(event=event, run=lsc_run).exists())
+
+    def test_a_run_whose_instrument_changed_after_the_render_is_refused_at_post_time(self):
+        """Edge FIX-12 concurrency (WR-07): the POST re-scores from the database, nothing is cached."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record('WR07-MOVED')
+        self.assertContains(self._page(), f'value="record:{record.pk}:{lsc_run.pk}"')
+
+        CampaignRun.objects.filter(pk=lsc_run.pk).update(telescope_instrument='1M0-SCICAM-SOPHIA')
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, lsc_run))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_an_observed_telescope_mismatch_sole_high_keeps_its_checkbox_by_the_step_2_scope(self):
+        """WR-02 developer decision keep-step-2 (2026-10-15, 41.1-WR02-SCOPE-DECISION.md): the checkbox gate covers
+        only step 2's site mismatch (an LCO ``<SITE>-<class>`` token against a run at another listed LCO
+        telescope). An ``FTN`` observation (F65) against a sole run at E10, both ``2M0-SCICAM-MUSCAT``, is a
+        definite telescope mismatch of another kind: it is High at 0.75, keeps its checkbox and bulk-confirms.
+        A later widening of the gate is a deliberate change that turns this test red."""
+        e10_run = CampaignRun.objects.create(
+            campaign=self.mm_campaign,
+            telescope_instrument='2M0-SCICAM-MUSCAT',
+            telescope_class='2m0',
+            window_start=date(2026, 9, 1),
+            window_end=date(2026, 9, 2),
+            site=self.observatory,
+        )
+        event = self._make_event(
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
+            telescope='FTN',
+            instrument='2M0-SCICAM-MUSCAT',
+            target_list=self.mm_campaign,
+        )
+
+        candidate = candidates_for_event(event)[0]
+        self.assertEqual(candidate.run.pk, e10_run.pk)
+        self.assertEqual(candidate.band, campaign_attribution.BAND_HIGH)
+        self.assertEqual(candidate.score, 0.75)
+        self.assertFalse(candidate.site_mismatch)
+
+        response = self._page()
+        self.assertContains(response, f'value="event:{event.pk}:{e10_run.pk}"')
+        self.assertIn('class="attribution-check-target"', self._row(response, e10_run.pk))
+        self.assertTrue(_is_sole_high_candidate('event', event.pk, e10_run.pk))
+
+        bulk = self._bulk_post('event', event.pk, e10_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertTrue(CalendarEventMeta.objects.filter(event=event, run=e10_run).exists())
+        self.assertIn('1 candidates confirmed.', self._message_strings(bulk))
+
+    def test_a_run_moved_to_another_telescope_after_the_render_is_refused_at_post_time(self):
+        """Edge FIX-12 concurrency (WR-02): the POST re-scores from the database, nothing is cached."""
+        lsc_run = self._mm_run(self.lsc_site)
+        record = self._mm_record()
+        self.assertContains(self._page(), f'value="record:{record.pk}:{lsc_run.pk}"')
+
+        CampaignRun.objects.filter(pk=lsc_run.pk).update(site=self.cpt_site)
+
+        bulk = self._bulk_post('record', record.pk, lsc_run.pk)
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(record, lsc_run))
+        self.assertIn(self.GATE_REFUSAL, self._message_strings(bulk))
+
+    def test_a_bulk_post_with_a_claimed_and_a_refused_pair_shows_both_messages(self):
+        """IN-03: a gate refusal and a pair no longer offered are told apart in one POST."""
+        refused_run = self._mm_run(self.cpt_site)  # a site-mismatched sole High: offered, refused by the gate
+        refused_record = self._mm_record('WR02-REFUSED')
+        claimed_target, claimed_run = self._second_campaign_run('WR-02 claimed campaign', self.lsc_site)
+        claimed_record = self._mm_record('WR02-CLAIMED', target=claimed_target)
+
+        single = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {'action': 'confirm', 'kind': 'record', 'orphan_pk': claimed_record.pk, 'run_pk': claimed_run.pk},
+        )
+        self.assertEqual(single.status_code, 302)
+        self.assertTrue(self._linked(claimed_record, claimed_run))
+
+        bulk = self.client.post(
+            reverse('campaigns:attribution_decide'),
+            {
+                'action': 'confirm_selected',
+                'candidate_ids': [
+                    f'record:{refused_record.pk}:{refused_run.pk}',
+                    f'record:{claimed_record.pk}:{claimed_run.pk}',
+                ],
+            },
+        )
+        self.assertEqual(bulk.status_code, 302)
+        self.assertFalse(self._linked(refused_record, refused_run))
+        self.assertEqual(CampaignRunObservation.objects.filter(observation_record=claimed_record).count(), 1)
+        messages_shown = self._message_strings(bulk)
+        self.assertIn(self.GATE_REFUSAL, messages_shown)
+        self.assertIn('This candidate was already confirmed or dismissed by someone else.', messages_shown)

@@ -7,12 +7,12 @@ code handles (CLAUDE.md convention). No test performs a real HTTP call.
 """
 
 import re
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
 from django.db.models.signals import post_save
 from django.test import TestCase
@@ -22,8 +22,9 @@ from tom_observations.models import ObservationRecord
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import observation_projector as op
-from solsys_code.calendar_utils import resolve_placement_block
+from solsys_code.calendar_utils import insert_or_create_calendar_event, resolve_placement_block
 from solsys_code.management.commands.project_observation_calendar import _parse_proposal_arg, resolve_observed_site
+from solsys_code.models import CalendarEventMeta
 from solsys_code.observation_blocks import FomoLCOFacility
 from solsys_code.tests.helpers import observations_block_response
 from solsys_code.tests.test_observation_blocks import REAL_FAILED_BLOCKS, portal_side_effect
@@ -116,8 +117,9 @@ class TestBareInvocationAndSummary(_ProjectObservationCalendarTestBase):
         call_command('project_observation_calendar', stdout=out, stderr=StringIO())
         output = out.getvalue()
 
-        for label in ('created:', 'updated:', 'unchanged:', 'unprojectable:', 'site_lookups:', 'site_lookup_failed:'):
-            self.assertIn(label, output)
+        for key in op.SWEEP_COUNTER_KEYS:
+            self.assertIn(f'{key}:', output)
+        self.assertIn('cancelled_unplaced: 0, cancelled_unplaced_kept: 0', output)
         self.assertEqual(CalendarEvent.objects.count(), 2)
 
     def test_second_sweep_over_unchanged_data_reports_created_zero_updated_zero(self) -> None:
@@ -232,6 +234,225 @@ class TestDryRun(_ProjectObservationCalendarTestBase):
             self.assertEqual(dry_summary[facility]['created'], real_summary[facility]['created'])
 
 
+class _CancelledUnplacedTestBase(_ProjectObservationCalendarTestBase):
+    """Fixtures for FIX-14 (Phase 41.1): a CANCELED record and the ``[C]`` event the projector
+    drew for it before FIX-14, written directly so the sweep finds it already there."""
+
+    def _seed_old_event(self, record: ObservationRecord) -> CalendarEvent:
+        """Write the event and companion row the projector made for ``record`` before FIX-14."""
+        facility = op.facility_for(record)
+        fields, _stage = op.event_fields_for(record, facility)
+        event, _action = insert_or_create_calendar_event({'url': op.event_url(record, facility)}, fields)
+        op.write_event_meta(event, record)
+        return event
+
+    def _make_cancelled_unplaced(self, observation_id: str, facility: str = 'LCO') -> CalendarEvent:
+        """A CANCELED record with no stored times, plus its pre-FIX-14 ``[C]`` event."""
+        instrument_type = 'SOAR_GHTS_REDCAM' if facility == 'SOAR' else '2M0-SCICAM-MUSCAT'
+        record = self._make_record(
+            observation_id, status='CANCELED', facility=facility, instrument_type=instrument_type
+        )
+        event = self._seed_old_event(record)
+        self.assertTrue(event.title.startswith('[C] '))
+        return event
+
+
+class TestCancelledUnplaced(_CancelledUnplacedTestBase):
+    """FIX-14: a cancelled request that never held a block has no calendar event."""
+
+    def test_sweep_removes_the_event_and_its_companion_row_and_counts_it(self) -> None:
+        event = self._make_cancelled_unplaced('cancelled-unplaced-1')
+
+        out = StringIO()
+        call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+
+        self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['cancelled_unplaced'], 1)
+        self.assertEqual(summary['LCO']['cancelled_unplaced_kept'], 0)
+        self.assertEqual(summary['LCO']['created'], 0)
+
+    def test_second_sweep_reports_cancelled_unplaced_zero_and_mints_nothing(self) -> None:
+        self._make_cancelled_unplaced('cancelled-unplaced-twice')
+
+        call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        second_out = StringIO()
+        call_command('project_observation_calendar', stdout=second_out, stderr=StringIO())
+
+        summary = _parse_summary(second_out.getvalue())
+        self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
+        self.assertEqual(summary['LCO']['created'], 0)
+        self.assertEqual(summary['LCO']['unchanged'], 1)
+        self.assertEqual(CalendarEvent.objects.count(), 0)
+
+    def test_dry_run_counts_the_removal_keeps_the_event_and_says_site_lookups_not_attempted(self) -> None:
+        event = self._make_cancelled_unplaced('cancelled-unplaced-dry')
+
+        out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=out, stderr=StringIO())
+        output = out.getvalue()
+
+        self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
+        self.assertTrue(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        self.assertEqual(_parse_summary(output)['LCO']['cancelled_unplaced'], 1)
+        self.assertIn('site_lookups: not attempted (dry run)', output)
+
+    def test_cancelled_record_holding_a_block_keeps_its_c_event_over_the_block(self) -> None:
+        block_start = datetime(2026, 9, 1, 3, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 1, 3, 19, tzinfo=UTC)
+        record = self._make_record(
+            'cancelled-with-block', status='CANCELED', scheduled_start=block_start, scheduled_end=block_end
+        )
+        event = self._seed_old_event(record)
+
+        out = StringIO()
+        call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+
+        event.refresh_from_db()
+        self.assertTrue(event.title.startswith('[C] '))
+        self.assertEqual(event.start_time, block_start)
+        self.assertEqual(event.end_time, block_end)
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['cancelled_unplaced'], 0)
+        self.assertEqual(summary['LCO']['unchanged'], 1)
+
+    def test_a_staff_confirmed_event_is_kept_counted_and_re_marked_only_by_the_real_sweep(self) -> None:
+        """GC-02 (supersedes 41.1-08's A7): both modes keep and count the confirmed event; only the
+        real sweep re-marks its title ``[C]``, a second real sweep writes nothing."""
+        event = self._make_cancelled_unplaced('cancelled-unplaced-confirmed')
+        staff = User.objects.create_user(username='sweep-confirmer')
+        CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff)
+        queued_title = f'[Q] {event.title.split(" ", 1)[1]}'
+        CalendarEvent.objects.filter(pk=event.pk).update(title=queued_title)
+        event.refresh_from_db()
+        staff_fields = (event.start_time, event.end_time, event.description, event.telescope, event.instrument)
+
+        dry_out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=dry_out, stderr=StringIO())
+        dry_summary = _parse_summary(dry_out.getvalue())
+        self.assertEqual(dry_summary['LCO']['cancelled_unplaced_kept'], 1)
+        self.assertEqual(dry_summary['LCO']['cancelled_unplaced'], 0)
+        event.refresh_from_db()
+        modified_after_dry_run = event.modified
+        self.assertEqual(event.title, queued_title)
+
+        real_out = StringIO()
+        call_command('project_observation_calendar', stdout=real_out, stderr=StringIO())
+        real_summary = _parse_summary(real_out.getvalue())
+        self.assertEqual(real_summary['LCO']['cancelled_unplaced_kept'], 1)
+        self.assertEqual(real_summary['LCO']['cancelled_unplaced'], 0)
+        event.refresh_from_db()
+        self.assertEqual(event.title, f'[C] {queued_title[4:]}')
+        self.assertEqual(
+            (event.start_time, event.end_time, event.description, event.telescope, event.instrument), staff_fields
+        )
+        self.assertEqual(CalendarEventMeta.objects.get(event=event).confirmed_by, staff)
+        modified_after_real_sweep = event.modified
+        self.assertGreater(modified_after_real_sweep, modified_after_dry_run)
+
+        again_out = StringIO()
+        call_command('project_observation_calendar', stdout=again_out, stderr=StringIO())
+        self.assertEqual(_parse_summary(again_out.getvalue())['LCO']['cancelled_unplaced_kept'], 1)
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.modified), (f'[C] {queued_title[4:]}', modified_after_real_sweep))
+
+    def test_dry_run_and_real_counts_agree_then_a_second_sweep_reports_zero(self) -> None:
+        """Precision and idempotency: the counter counts events removed (or a dry run would
+        remove), so for one database state both runs report the same integer."""
+        for index in range(3):
+            self._make_cancelled_unplaced(f'cancelled-unplaced-precision-{index}')
+
+        dry_out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=dry_out, stderr=StringIO())
+        self.assertEqual(CalendarEvent.objects.count(), 3)
+        real_out = StringIO()
+        call_command('project_observation_calendar', stdout=real_out, stderr=StringIO())
+        again_out = StringIO()
+        call_command('project_observation_calendar', stdout=again_out, stderr=StringIO())
+
+        self.assertEqual(_parse_summary(dry_out.getvalue())['LCO']['cancelled_unplaced'], 3)
+        self.assertEqual(_parse_summary(real_out.getvalue())['LCO']['cancelled_unplaced'], 3)
+        self.assertEqual(_parse_summary(again_out.getvalue())['LCO']['cancelled_unplaced'], 0)
+        self.assertEqual(CalendarEvent.objects.count(), 0)
+
+    def test_the_sweep_touches_only_the_records_own_url(self) -> None:
+        """Adjacency: an ALLOC: event and another record's event on the same night survive."""
+        alloc_event = CalendarEvent.objects.create(
+            url='ALLOC:1:2026-09-01',
+            title='[A] 2m0 allocation',
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
+        )
+        self._make_record('cancelled-unplaced-neighbour', status='PENDING')
+        self._make_cancelled_unplaced('cancelled-unplaced-adjacent')
+
+        call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+
+        neighbour = ObservationRecord.objects.get(observation_id='cancelled-unplaced-neighbour')
+        neighbour_url = op.event_url(neighbour, op.facility_for(neighbour))
+        self.assertTrue(CalendarEvent.objects.filter(pk=alloc_event.pk).exists())
+        self.assertTrue(CalendarEvent.objects.filter(url=neighbour_url).exists())
+        self.assertEqual(CalendarEvent.objects.count(), 2)
+
+
+class TestSweepSummaryLine(_ProjectObservationCalendarTestBase):
+    """The shared summary formatter: key order, and FIX-06's dry-run site-lookup wording."""
+
+    def _segments(self, output: str) -> list[str]:
+        line = next(line for line in output.splitlines() if line.startswith('Done'))
+        return line.split(' | ')[1:]
+
+    def test_every_facility_segment_lists_the_counters_in_sweep_counter_keys_order(self) -> None:
+        self._make_record('order-lco', facility='LCO')
+        for args in (('--dry-run',), ()):
+            with self.subTest(args=args):
+                out = StringIO()
+                call_command('project_observation_calendar', *args, stdout=out, stderr=StringIO())
+                segments = self._segments(out.getvalue())
+                self.assertEqual([segment.split(': ', 1)[0] for segment in segments], ['LCO', 'SOAR'])
+                for segment in segments:
+                    keys = re.findall(r'(\w+): ', segment.split(': ', 1)[1] + ', ')
+                    self.assertEqual(tuple(keys), op.SWEEP_COUNTER_KEYS, segment)
+
+    def test_real_run_prints_site_lookup_numbers(self) -> None:
+        self._make_record('fix06-real', facility='LCO')
+        out = StringIO()
+        call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        output = out.getvalue()
+        self.assertNotIn('not attempted', output)
+        for segment in self._segments(output):
+            self.assertRegex(segment, r'site_lookups: \d+, site_lookup_failed: \d+$')
+
+    def test_dry_run_says_both_site_lookup_counters_were_not_attempted_for_every_facility(self) -> None:
+        self._make_record('fix06-dry', facility='LCO')
+        out = StringIO()
+        call_command('project_observation_calendar', '--dry-run', stdout=out, stderr=StringIO())
+        segments = self._segments(out.getvalue())
+        self.assertEqual(len(segments), 2)
+        for segment in segments:
+            self.assertTrue(
+                segment.endswith('site_lookups: not attempted (dry run), site_lookup_failed: not attempted (dry run)'),
+                segment,
+            )
+
+    def test_format_sweep_counters_wording(self) -> None:
+        counters = {'LCO': dict.fromkeys(op.SWEEP_COUNTER_KEYS, 0)}
+        counters['LCO'].update(cancelled_unplaced=2, site_lookups=1)
+        self.assertEqual(
+            op.format_sweep_counters(counters, dry_run=False),
+            'LCO: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 2, '
+            'cancelled_unplaced_kept: 0, site_lookups: 1, site_lookup_failed: 0',
+        )
+        self.assertEqual(
+            op.format_sweep_counters(counters, dry_run=True),
+            'LCO: created: 0, updated: 0, unchanged: 0, unprojectable: 0, cancelled_unplaced: 2, '
+            'cancelled_unplaced_kept: 0, site_lookups: not attempted (dry run), '
+            'site_lookup_failed: not attempted (dry run)',
+        )
+        self.assertEqual(op.format_sweep_counters({}, dry_run=True), '')
+
+
 class TestFailureIsolation(_ProjectObservationCalendarTestBase):
     def test_one_raising_record_is_reported_and_isolated_command_exits_0(self) -> None:
         good = self._make_record('fail-good')
@@ -259,8 +480,8 @@ class TestFailureIsolation(_ProjectObservationCalendarTestBase):
             url=url,
             title='pre-existing',
             description='untouched',
-            start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2020, 1, 1, tzinfo=UTC),
+            end_time=datetime(2020, 1, 2, tzinfo=UTC),
         )
         before = (stale_event.title, stale_event.description, stale_event.start_time, stale_event.end_time)
 
@@ -286,8 +507,8 @@ class TestFailureIsolation(_ProjectObservationCalendarTestBase):
             CalendarEvent.objects.create(
                 url=url,
                 title=f'dup {i}',
-                start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-                end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+                start_time=datetime(2020, 1, 1, tzinfo=UTC),
+                end_time=datetime(2020, 1, 2, tzinfo=UTC),
             )
 
         result = op.project_queryset(ObservationRecord.objects.filter(pk=record.pk))
@@ -321,8 +542,8 @@ class TestFailureIsolation(_ProjectObservationCalendarTestBase):
             CalendarEvent.objects.create(
                 url=url,
                 title=f'dup {i}',
-                start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-                end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+                start_time=datetime(2020, 1, 1, tzinfo=UTC),
+                end_time=datetime(2020, 1, 2, tzinfo=UTC),
             )
 
         dry_result = op.project_queryset(ObservationRecord.objects.filter(pk=record.pk), dry_run=True)
@@ -356,8 +577,8 @@ class TestNamespaceIsolation(_ProjectObservationCalendarTestBase):
             url='ALLOC:1:2026-09-01',
             title='[CANCELLED] classical run',
             description='allocation-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='FTN',
             instrument='muscat',
         )
@@ -365,8 +586,8 @@ class TestNamespaceIsolation(_ProjectObservationCalendarTestBase):
             url='GEM:gemini-obs-1',
             title='Gemini submission echo',
             description='gemini-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='GN',
             instrument='GMOS',
         )
@@ -374,8 +595,8 @@ class TestNamespaceIsolation(_ProjectObservationCalendarTestBase):
             url='',
             title='classical schedule night',
             description='load_telescope_runs-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='FTS',
             instrument='',
         )
@@ -457,8 +678,8 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
             facility=facility,
             observation_id=observation_id,
             status='COMPLETED',
-            scheduled_start=scheduled_start or datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=scheduled_end or datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=scheduled_start or datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=scheduled_end or datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
             parameters={
                 'proposal': 'TESTPROP',
                 'instrument_type': instrument_type,
@@ -501,13 +722,13 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         block gets the rule's choice for a finished request (coj)."""
         failed = self._make_observed_record(
             'site-on-failed',
-            scheduled_start=datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 12, 15, 0, 31, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC),
         )
         pending = self._make_observed_record(
             'site-on-pending',
-            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=UTC),
         )
         neither = self._make_observed_record('site-on-neither')
         response = MagicMock()
@@ -540,7 +761,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
                 self.assertEqual(event.telescope, telescope)
                 self.assertTrue(event.title.startswith(f'[O] {telescope} '))
         event = CalendarEvent.objects.get(url=op.facility_for(pending).get_observation_url('site-on-pending'))
-        self.assertEqual(event.start_time, datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 9, 7, 10, 0, tzinfo=UTC))
         self.assertEqual(default_block['site'], 'ogg')
 
     def test_the_documented_correction_moves_a_record_to_the_rules_block_and_then_its_telescope(self) -> None:
@@ -559,8 +780,8 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         blocks = [dict(REAL_FAILED_BLOCKS['4253588']), pending_block]
         record = self._make_observed_record(
             '4253588',
-            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=UTC),
         )
         record.parameters.update({'observed_site': 'ogg', 'observed_telescope': '2m0a', 'observed_enclosure': 'clma'})
         record.save(update_fields=['parameters'])
@@ -573,7 +794,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         ):
             FomoLCOFacility().update_observation_status('4253588')
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
 
         # The stored telescope is not looked up again, so the sweep makes no portal call and keeps 'ogg'.
         response = MagicMock()
@@ -596,7 +817,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         self.assertEqual(record.parameters['observed_site'], 'coj')
         event = CalendarEvent.objects.get(url=event_url)
         self.assertEqual(event.telescope, 'FTS')
-        self.assertEqual(event.start_time, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
 
     def test_second_sweep_issues_no_portal_call_and_reports_unchanged(self) -> None:
         self._make_observed_record('site-second')
@@ -642,7 +863,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         for record in (none_block_record, unmapped_record):
             facility = op.facility_for(record)
             event = CalendarEvent.objects.get(url=facility.get_observation_url(record.observation_id))
-            self.assertEqual(event.telescope, '2m0')
+            self.assertEqual(event.telescope, 'LCO-2m0')
 
         # Retried on the next sweep -- both succeed this time.
         with patch(
@@ -701,3 +922,146 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         increment, message = resolve_observed_site(record, facility)
         self.assertIsNone(increment)
         self.assertIsNone(message)
+
+
+_RESOLVE_PLACEMENT_BLOCK = 'solsys_code.management.commands.project_observation_calendar.resolve_placement_block'
+
+
+def _block_with_time_completed(time_completed: float, state: str = 'FAILED') -> dict:
+    """One portal block whose only configuration reports ``time_completed`` seconds."""
+    return {
+        'site': 'coj',
+        'enclosure': 'clma',
+        'telescope': '2m0a',
+        'state': state,
+        'start': '2026-07-12T08:55:50Z',
+        'end': '2026-07-12T15:00:31Z',
+        'configuration_statuses': [{'state': state, 'summary': {'time_completed': time_completed}}],
+    }
+
+
+class TestTookDataLookup(_ProjectObservationCalendarTestBase):
+    """FIX-15: the sweep's one-time took-data lookup for a WINDOW_EXPIRED record holding both stored times, and
+    the ``[o]`` Part observed title it leads to. ``resolve_placement_block`` is mocked; no test makes an HTTP call."""
+
+    STORED_START = datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC)
+    STORED_END = datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC)
+
+    def _make_expired_record(
+        self, observation_id: str, *, with_times: bool = True, **extra_parameters
+    ) -> ObservationRecord:
+        """Create a WINDOW_EXPIRED LCO record through a normal save, so its ``[X]`` event exists before the sweep."""
+        parameters = {
+            'proposal': 'TESTPROP',
+            'instrument_type': '2M0-SCICAM-MUSCAT',
+            'start': '2026-07-11T00:00:00',
+            'end': '2026-07-13T00:00:00',
+        }
+        parameters.update(extra_parameters)
+        return ObservationRecord.objects.create(
+            target=self.target,
+            facility='LCO',
+            observation_id=observation_id,
+            status='WINDOW_EXPIRED',
+            scheduled_start=self.STORED_START if with_times else None,
+            scheduled_end=self.STORED_END if with_times else None,
+            parameters=parameters,
+        )
+
+    def _event(self, record: ObservationRecord) -> CalendarEvent:
+        return CalendarEvent.objects.get(url=op.facility_for(record).get_observation_url(record.observation_id))
+
+    def test_an_expired_request_whose_block_took_data_reads_part_observed_after_one_sweep(self) -> None:
+        record = self._make_expired_record('took-data-tracer')
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(120.0)) as mocked:
+            out = StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        mocked.assert_called_once()
+        args, kwargs = mocked.call_args
+        self.assertEqual(args[0], 'took-data-tracer')
+        self.assertIs(kwargs['request_finished'], True)
+        self.assertEqual(kwargs['stored_start'], self.STORED_START)
+
+        record.refresh_from_db()
+        self.assertIs(record.parameters['took_data'], True)
+        event = self._event(record)
+        self.assertEqual(event.title, f'[o] {event.telescope} {self.target.name}')
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['site_lookups'], 1)
+        self.assertEqual(summary['LCO']['site_lookup_failed'], 0)
+        self.assertEqual(summary['LCO']['updated'], 1)
+
+    def test_a_second_sweep_makes_no_lookup_and_leaves_the_record_unchanged(self) -> None:
+        record = self._make_expired_record('took-data-second-sweep')
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(120.0)):
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            out = StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        mocked.assert_not_called()
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['site_lookups'], 0)
+        self.assertEqual(summary['LCO']['unchanged'], 1)
+        record.refresh_from_db()
+        self.assertTrue(self._event(record).title.startswith('[o] '))
+
+    def test_a_stored_block_that_took_no_data_stores_false_keeps_x_and_is_not_looked_up_again(self) -> None:
+        """A leftover PENDING block at the stored start: ``took_data`` False is stored and is final."""
+        record = self._make_expired_record('took-data-pending-leftover')
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(0.0, state='PENDING')):
+            out = StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=StringIO())
+        self.assertEqual(_parse_summary(out.getvalue())['LCO']['site_lookups'], 1)
+        record.refresh_from_db()
+        self.assertIs(record.parameters['took_data'], False)
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+
+    def test_a_failed_lookup_stores_nothing_counts_a_failure_and_is_retried_next_sweep(self) -> None:
+        record = self._make_expired_record('took-data-failed-lookup')
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=None):
+            out, err = StringIO(), StringIO()
+            call_command('project_observation_calendar', stdout=out, stderr=err)
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['LCO']['site_lookup_failed'], 1)
+        self.assertEqual(summary['LCO']['site_lookups'], 0)
+        self.assertIn("observation_id='took-data-failed-lookup'", err.getvalue())
+        record.refresh_from_db()
+        self.assertNotIn('took_data', record.parameters)
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+        with patch(_RESOLVE_PLACEMENT_BLOCK, return_value=_block_with_time_completed(120.0)) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_called_once()
+        record.refresh_from_db()
+        self.assertIs(record.parameters['took_data'], True)
+
+    def test_a_record_already_holding_took_data_is_never_looked_up(self) -> None:
+        for observation_id, took_data in (('took-data-stored-true', True), ('took-data-stored-false', False)):
+            self._make_expired_record(observation_id, took_data=took_data)
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+
+    def test_an_expired_record_without_both_stored_times_is_never_looked_up_and_keeps_x(self) -> None:
+        record = self._make_expired_record('took-data-never-scheduled', with_times=False)
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+        record.refresh_from_db()
+        self.assertNotIn('took_data', record.parameters)
+        self.assertTrue(self._event(record).title.startswith('[X] '))
+
+    def test_a_dry_run_makes_no_took_data_lookup(self) -> None:
+        record = self._make_expired_record('took-data-dry-run')
+        with patch(_RESOLVE_PLACEMENT_BLOCK) as mocked:
+            call_command('project_observation_calendar', '--dry-run', stdout=StringIO(), stderr=StringIO())
+        mocked.assert_not_called()
+        record.refresh_from_db()
+        self.assertNotIn('took_data', record.parameters)

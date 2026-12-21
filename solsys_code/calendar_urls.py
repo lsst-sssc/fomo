@@ -7,7 +7,9 @@ prefetch_related + Count annotation (DISPLAY-09).
 The five write routes (create, update, delete, todo create, todo update) delegate to tomtoolkit
 3.1.0's tom_calendar view functions, which carry no login check and act on any HTTP method.  They
 are wrapped in the guards in solsys_code/calendar_access.py (Phase 39, ACCESS-01): an anonymous
-caller is redirected to login with next set to the calendar page.  update-event's GET and HEAD stay
+caller is redirected to login with next set to the calendar page by the guard; a write that fails
+the CSRF check is refused earlier than the guard, with next set to the refused path (see
+calendar_access.py).  update-event's GET and HEAD stay
 open because that is the event pop-up (D-04).  delete-event, create-todo and update-todo also
 refuse non-POST methods (require_POST), because upstream acts on a plain GET (it deletes an event or
 blanks a todo).  The upstream view bodies run unchanged.

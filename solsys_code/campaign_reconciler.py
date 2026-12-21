@@ -20,9 +20,10 @@ run that already had a resolved, non-satellite site -- see 29-CONTEXT.md D-07's 
 forward-pointer). ``reconcile_run()`` re-derives which family a run belongs to from its
 *current* state on every call, so a re-classification (an admin correction to
 ``telescope_class``/``site`` on an already-reconciled run) is detected and converged on:
-``_detach_stale_family_events()`` detaches (never deletes) any event left over from the
-family the run no longer belongs to, back into Phase 28's attribution queue
-(29-REVIEW.md CR-01).
+``_detach_stale_family_events()`` deletes this run's own events left over from the family the
+run no longer belongs to (29-REVIEW.md CR-01) -- since FIX-02 (Phase 41.1) that includes the
+run's own unconfirmed ``RUN:{pk}`` container, which used to be detached back into Phase 28's
+attribution queue -- and leaves a staff-confirmed or other-run-attributed one alone.
 
 Like ``campaign_gap.py``/``campaign_utils.py``, this module must NEVER import the views
 module or the heavy SPICE-loading ephemeris module -- the latter triggers a ~1.6 GB SPICE
@@ -48,9 +49,8 @@ gain the same event attribution a per-night run's do (F5, quick task 261001-smo)
 
 import logging
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from datetime import time as dt_time
-from datetime import timezone as dt_timezone
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -91,20 +91,20 @@ class ReconcileResult(NamedTuple):
     """Classical nights left untouched because a non-``RUN:`` event is already attributed
     to this run for that night (D-01, ANNOT-01) -- the reconciler wrote nothing for them."""
     detached: int = 0
-    """Companion rows the sweep actually released during the stale/superseded detach step
-    (CR-03, 33-REVIEW.md WR-03). By construction (Task 1, 33-10) a released row never had
-    ``confirmed_by`` set -- a human-confirmed attribution is never counted here, see
-    ``detach_declined`` instead. Includes both a re-classified run's old-family events
-    (29-REVIEW.md CR-01) and a classical night that became attributed through a non-``RUN:``
-    event after this reconciler had already minted its own event for it: that superseded
-    event is detached, never deleted, back into Phase 28's attribution queue."""
+    """Companion rows the sweep released back into Phase 28's attribution queue. Always 0
+    since FIX-02 (Phase 41.1): the last detach -- a re-classified run's own stale ``RUN:{pk}``
+    container -- is now deleted and counted under ``legacy_deleted``, because detaching it only
+    moved an entry that marks nothing into the staff worklist, where the same run was offered it
+    again at HIGH band (run 1, event 418, live). Kept in this result and in the reconcile
+    command's summary line so anything that reads the field keeps working."""
     detach_declined: int = 0
-    """Superseded or stale companion rows -- and, since Phase 35 plan 35-23, an allocation
-    night's own retirement -- the sweep deliberately did NOT release/delete because
+    """Stale companion rows -- a re-classified run's own ``RUN:{pk}`` container (FIX-02, Phase
+    41.1), a leftover ``RUN:{pk}:{date}`` or ``ALLOC:`` night, and, since Phase 35 plan 35-23,
+    an allocation night's own retirement -- the sweep deliberately did NOT delete because
     ``confirmed_by`` is set (UAT decision, 2026-09-09 ``## Decisions``: option B -- a human
-    decision outranks an automated sweep). Exists so an operator is told a release was
-    declined rather than left to infer it from an unchanged ``detached`` -- silence and
-    'nothing to release' are otherwise indistinguishable. A re-mint the sweep declined to
+    decision outranks an automated sweep). Exists so an operator is told a delete was
+    declined rather than left to infer it from an unchanged ``legacy_deleted`` -- silence and
+    'nothing to delete' are otherwise indistinguishable. A re-mint the sweep declined to
     perform is a SEPARATE cause and is counted under ``remint_declined`` instead (35-23,
     WR-06/CR-04) -- one counter carrying both meanings made both printed messages false for
     one of them, so the two are kept apart."""
@@ -124,15 +124,21 @@ class ReconcileResult(NamedTuple):
     """Legacy ``RUN:{pk}:{night}`` events re-keyed in place into the ``ALLOC:`` namespace,
     keeping their primary key, start_time and end_time (D-16, Phase 35)."""
     legacy_deleted: int = 0
-    """Date-bearing ``RUN:{pk}:{date}`` events left over from the retired per-night key
-    family, belonging to a run that now dispatches to the whole-window container, deleted
-    as one-time cutover churn (D-16, Phase 35 Task 1). Deliberately a DELETE, not a
-    DETACH: the whole per-night form of this module's own ``RUN:`` namespace retires in
-    this phase, so every one of its events is either re-keyed by the allocation projector
-    (a per-night-dispatched run's own takeover, counted under ``rekeyed``) or removed here
-    -- there is no third outcome that leaves the calendar coherent. The
-    detach-never-delete rule (CR-01) continues to govern the bare ``RUN:{pk}`` container
-    key, still counted under ``detached``/``detach_declined``."""
+    """``CalendarEvent`` rows of this run's own namespace deleted because the run no longer uses
+    the calendar form they belong to -- one per deleted event, from three origins:
+
+    - a run's own ``RUN:{pk}`` whole-window container after the run went back to one entry per
+      night (FIX-02, Phase 41.1);
+    - a ``RUN:{pk}:{date}`` night of the retired per-night key family, left on a run that now
+      dispatches to the whole-window container (D-16, Phase 35 Task 1);
+    - an ``ALLOC:{pk}:{night}`` night left on a run re-classified into the whole-window
+      container (CR-02, 35-REVIEW.md).
+
+    Deliberately a DELETE, not a DETACH: none of these entries marks anything that will happen,
+    and detaching only moves it into the attribution queue. A staff-confirmed entry is kept
+    (``detach_declined``) and one a staff member attributed to a different run is left alone
+    (counted in ``blocked`` for the two ``RUN:`` origins), so each stale ``RUN:`` entry lands in
+    exactly one of the three counters."""
     skipped_reason: str | None = None
 
 
@@ -398,8 +404,8 @@ def _write_container_event(run: CampaignRun, *, dry_run: bool) -> ReconcileResul
         'proposal': run.proposal_code,
         'telescope': telescope,
         'instrument': instrument,
-        'start_time': datetime.combine(run.window_start, dt_time(0, 0), tzinfo=dt_timezone.utc),
-        'end_time': datetime.combine(run.window_end, dt_time(23, 59), tzinfo=dt_timezone.utc),
+        'start_time': datetime.combine(run.window_start, dt_time(0, 0), tzinfo=UTC),
+        'end_time': datetime.combine(run.window_end, dt_time(23, 59), tzinfo=UTC),
     }
     existing = CalendarEvent.objects.filter(url=url).first()
     if not _may_write(existing, run):
@@ -582,34 +588,50 @@ def _clearable_declined_and_unattributed(run: CampaignRun, candidates) -> tuple[
     return clearable + unattributed_deletable_ids, declined + stray_confirmed
 
 
-def _stale_attributions(run: CampaignRun, active_urls: set[str]) -> tuple[list[int], int]:
-    """Read-only split of this run's stale/superseded BARE-CONTAINER owned event into what
-    an automated sweep may detach and what it must leave alone (33-UAT.md ``## Decisions``,
-    2026-09-09): *"Option B -- human outranks machine. The reconciler sweep detaches only
-    rows with no confirmed_by; a human-confirmed attribution is never cleared by an
-    automated sweep."*
+def _narrow_to_writable(run: CampaignRun, candidates):
+    """Narrows a stale ``RUN:``-namespaced candidate queryset to the rows this run may write.
 
-    This closes the CR-04 confirm/erase loop: ``campaign_attribution.orphan_calendar_events()``
-    re-offers a detached row to the very run that released it at HIGH band the moment a
-    staff member re-confirms the obvious match, and -- before this guard -- the very next
-    unattended sweep erased that confirmation again, with only a ``logger.warning`` as a
-    record. That contradicted the phase goal ("the reconciler annotates instead of owning"),
-    ANNOT-01 and ``unlink_event_from_run()``'s own "a human attribution always outranks an
-    automated clear".
+    The same three companion-row shapes as :func:`writable_events`: no companion row, a
+    companion row whose ``run`` is unset, or one that points at this run. A row attributed to a
+    DIFFERENT run is excluded -- a staff attribution outranks a ``url`` string left over from an
+    earlier keying (T-29-19).
 
-    The guard deliberately lives HERE, on the reconciler side, and NOT in
-    :func:`~solsys_code.campaign_utils.unlink_event_from_run` or its ``UNLINK_CLEARED_FIELDS``
-    declaration: that helper's other callers -- Phase 28's undo view and the admin's
-    standalone clear branch -- are human-initiated and must keep being able to clear a
-    confirmed row. Only an *automated* sweep needs to defer to a prior human decision.
+    Args:
+        run: the ``CampaignRun`` just reconciled.
+        candidates: a ``CalendarEvent`` queryset of stale events in this run's namespace.
 
-    No dismissal-row model instance is written anywhere on this path, nor by this
-    function's caller: the UAT decision explicitly rejected the dismissal-row remedy
-    proposed in 33-REVIEW.md CR-04's fix block -- a dismissal is the trace of a human's own
-    decision, and an automated sweep declining to act is not one.
+    Returns:
+        QuerySet[CalendarEvent]: the writable subset of ``candidates``.
+    """
+    return candidates.filter(
+        Q(telescope_label_meta__isnull=True)
+        | Q(telescope_label_meta__run__isnull=True)
+        | Q(telescope_label_meta__run=run)
+    )
 
-    Scoped to the bare-container shape only since Task 1 (Phase 35): the date-bearing
-    counterpart is :func:`_stale_dated_events`, which deletes rather than detaches.
+
+def _stale_container_events(run: CampaignRun, active_urls: set[str]) -> tuple[list[int], int, int]:
+    """Read-only split of this run's own stale bare ``RUN:{pk}`` container (FIX-02, Phase 41.1).
+
+    A container goes stale when a run is re-classified from the whole-window container back to
+    per-night nights (``telescope_class`` cleared, for example): ``active_urls`` then holds the
+    run's ``ALLOC:`` night urls, so the bare ``RUN:{pk}`` event falls out of it. Its url is by
+    construction ``run_container_url(run)`` -- the reconciler's own key -- so it marks nothing
+    that will happen. Until FIX-02 the sweep detached it, which left it on the calendar and put
+    it in Phase 28's attribution queue, where the same run was offered it again at HIGH band
+    (run 1, event 418, live). It is now deleted instead, by the same rule
+    :func:`_stale_dated_events` applies to a leftover per-night event:
+
+    - a companion row attributed to a DIFFERENT run is left alone and counted as ``foreign``
+      (a staff attribution outranks the automated sweep, T-29-19);
+    - a companion row with ``confirmed_by`` set is kept and counted as ``declined`` (33-UAT.md
+      ``## Decisions``, 2026-09-09, Option B: a human decision outranks an automated sweep);
+    - everything else -- no companion row, a companion row whose ``run`` is unset, or this run's
+      own unconfirmed self-attribution -- is deletable.
+
+    Each stale container lands in exactly one of the three outcomes. Read-only except for the
+    one ``logger.warning()`` call below, matching :func:`_stale_dated_events`, so the dry-run
+    preview and the real sweep both build on it and report the same numbers.
 
     Args:
         run: the ``CampaignRun`` just reconciled.
@@ -617,22 +639,33 @@ def _stale_attributions(run: CampaignRun, active_urls: set[str]) -> tuple[list[i
             considers current for this run (one container url, or one url per night).
 
     Returns:
-        tuple[list[int], int]: ``(clearable_event_ids, declined)`` -- see
-        :func:`_clearable_and_declined`.
+        tuple[list[int], int, int]: ``(deletable_event_ids, declined, foreign)`` --
+        ``deletable_event_ids``/``declined`` as :func:`_clearable_declined_and_unattributed`
+        returns them, and ``foreign`` the count of stale containers attributed to a different
+        run (folded into the caller's ``blocked``).
     """
     stale_bare, _stale_dated = _split_stale_owned_events(run, active_urls)
-    return _clearable_and_declined(run, stale_bare)
+    writable_bare = _narrow_to_writable(run, stale_bare)
+    foreign = stale_bare.count() - writable_bare.count()
+    if foreign:
+        logger.warning(
+            'Reconcile found %s leftover whole-window container(s) for run pk=%s attributed to a '
+            'different run: left alone, not deleted.',
+            foreign,
+            run.pk,
+        )
+    deletable_event_ids, declined = _clearable_declined_and_unattributed(run, writable_bare)
+    return deletable_event_ids, declined, foreign
 
 
 def _stale_dated_events(
     run: CampaignRun, active_urls: set[str], claimed_legacy_urls: frozenset[str] = frozenset()
 ) -> tuple[list[int], int, int]:
-    """The date-bearing counterpart of :func:`_stale_attributions` (Task 1, Phase 35, D-16):
-    leftover ``RUN:{pk}:{date}`` events from the retired per-night key family. Unlike the
-    bare-container group, these are DELETED rather than detached -- see
-    ``ReconcileResult.legacy_deleted``'s docstring for why. Same guards as
-    :func:`_stale_attributions`: an event attributed to a different run is left alone, and a
-    human-confirmed attribution is reported under ``declined``, never cleared.
+    """The date-bearing counterpart of :func:`_stale_container_events` (Task 1, Phase 35, D-16):
+    leftover ``RUN:{pk}:{date}`` events from the retired per-night key family, DELETED rather
+    than detached -- see ``ReconcileResult.legacy_deleted``'s docstring for why. Same guards as
+    :func:`_stale_container_events`: an event attributed to a different run is left alone, and
+    a human-confirmed attribution is reported under ``declined``, never cleared.
 
     NF-01 item 2 (35-REVIEW.md): before the shared total-partition helper existed, this
     function unioned in ONLY the no-companion-row half of the unattributed candidates
@@ -689,11 +722,7 @@ def _stale_dated_events(
     _stale_bare, stale_dated = _split_stale_owned_events(run, active_urls)
     if claimed_legacy_urls:
         stale_dated = stale_dated.exclude(url__in=claimed_legacy_urls)
-    writable_dated = stale_dated.filter(
-        Q(telescope_label_meta__isnull=True)
-        | Q(telescope_label_meta__run__isnull=True)
-        | Q(telescope_label_meta__run=run)
-    )
+    writable_dated = _narrow_to_writable(run, stale_dated)
     foreign = stale_dated.count() - writable_dated.count()
     if foreign:
         logger.warning(
@@ -719,7 +748,7 @@ def _stale_allocation_events(run: CampaignRun) -> tuple[list[int], int]:
     an ``ALLOC:`` one, so every ``ALLOC:`` event this run still owns is stale by
     construction the moment this function is even reached.
 
-    Same two guards as :func:`_stale_attributions`/:func:`_stale_dated_events`, PLUS the
+    Same two guards as :func:`_stale_container_events`/:func:`_stale_dated_events`, PLUS the
     unattributed shapes NF-01 item 1 (35-REVIEW.md) names: an event attributed to a
     DIFFERENT run is left alone entirely (neither deleted nor counted), a human-confirmed
     attribution is reported under ``declined``, never cleared (UAT decision, 2026-09-09,
@@ -750,10 +779,10 @@ def _stale_allocation_events(run: CampaignRun) -> tuple[list[int], int]:
 
 def _detach_stale_family_events(
     run: CampaignRun, active_urls: set[str], claimed_legacy_urls: frozenset[str] = frozenset()
-) -> tuple[int, int, int, int]:
-    """Convergence step (29-REVIEW.md CR-01, user-directed fix: DETACH, not delete or
-    flag-only, for the bare-container group; Task 1/D-16, Phase 35, adds a DELETE branch for
-    the date-bearing group).
+) -> tuple[int, int, int]:
+    """Convergence step (29-REVIEW.md CR-01): removes this run's own events left over from a
+    calendar form the run no longer uses. The name is historical -- since FIX-02 (Phase 41.1)
+    nothing on this path detaches; every group below is DELETED or left alone.
 
     ``reconcile_run()`` dispatches a run to exactly one of two branches (whole-window
     container vs. the peer allocation projector's per-night loop) based on the run's
@@ -761,26 +790,20 @@ def _detach_stale_family_events(
     case, corrected by quick task ``260805-tad`` -- see 29-CONTEXT.md D-07's dated
     forward-pointer; ``source`` alone DOES decide the D-10 queue case). Nothing else detects
     a re-classification (an admin correction to a run's dispatch-deciding fields after it was
-    already reconciled): without this, the OLD family's events would either be silently
+    already reconciled): without this, the OLD form's events would either be silently
     orphaned forever -- no code path ever revisits them again -- or, worse, silently
-    miscounted as belonging to a family they no longer match.
+    miscounted as belonging to a form they no longer match.
 
-    A second case (CR-03, 33-REVIEW.md): a classical night that has become attributed
-    through a non-``RUN:`` event drops out of ``active_urls`` (see the per-night dispatch
-    branch's own attribution handling), so its reconciler-minted event is detached back
-    into Phase 28's queue here too, rather than lingering as a second attributed entry for
-    the same night.
+    **Bare-container group (FIX-02, Phase 41.1):** a run re-classified from the whole-window
+    container back to per-night nights leaves its own ``RUN:{pk}`` container stale. That
+    container marks nothing that will happen, so it is deleted (see
+    :func:`_stale_container_events` for the partition). Until FIX-02 it was detached through
+    :func:`~solsys_code.campaign_utils.unlink_event_from_run`, which only moved it into Phase
+    28's attribution queue, where the same run was offered it again at HIGH band (run 1,
+    event 418, live). A container a staff member confirmed is kept (``declined``); one a
+    staff member attributed to a different run is left alone (``foreign_blocked``).
 
-    **Bare-container group (unchanged):** detaching -- rather than deleting the
-    ``CalendarEvent`` rows outright, or merely logging/flagging -- returns them to Phase 28's
-    attribution queue where a staff member can re-confirm them. Re-confirming a released
-    entry is now safe and permanent (Task 1, 33-10): once ``confirmed_by`` is set on the
-    re-linked row, no later automated sweep detaches it again -- see
-    :func:`_stale_attributions`. Plan 33-04 (D-16) routes the actual clear through the shared
-    :func:`~solsys_code.campaign_utils.unlink_event_from_run` helper -- the single writer of
-    what clearing an attribution means -- rather than this module's own ad-hoc update.
-
-    **Date-bearing group (new, Task 1, Phase 35):** this is the retired ``RUN:{pk}:{date}``
+    **Date-bearing group (Task 1, Phase 35):** this is the retired ``RUN:{pk}:{date}``
     per-night key family's last remaining half -- the half the allocation projector cannot
     reach, because a container-dispatched run never enters the projector at all (a
     per-night-dispatched run's OWN leftover ``RUN:{pk}:{date}`` event is instead re-keyed in
@@ -789,31 +812,30 @@ def _detach_stale_family_events(
     ``RUN:{pk}:{date}``-shaped event in this run's namespace after dispatch -- is, by
     construction, no longer a night the projector's takeover claimed: it belongs to a run
     that now dispatches to the whole-window container (D-10's 8 single-night queue runs
-    being the primary case), so it is one-time churn deleted rather than detached, exactly
-    like the bare-container group's events would be if their whole family were retiring.
-    This is a real ``.delete()``, not a detach: the whole per-night form of this module's
-    own namespace retires in this phase, and every one of its events is either re-keyed
-    (elsewhere, by the projector) or removed (here) -- no third outcome.
+    being the primary case), so it is one-time churn deleted rather than detached. This is a
+    real ``.delete()``: the whole per-night form of this module's own namespace retires, and
+    every one of its events is either re-keyed (elsewhere, by the projector) or removed
+    (here) -- no third outcome.
 
-    **``ALLOC:`` family (new, CR-02, 35-REVIEW.md):** the mirror image of the date-bearing
-    group above, for a run that just went the OTHER way -- one that used to dispatch to the
-    per-night allocation branch and has now been re-classified into the whole-window
-    container. Its old ``ALLOC:{pk}:{night}`` nights are exactly as unreachable afterwards
-    as a container-to-per-night re-classification's old ``RUN:{pk}:{date}`` nights are:
-    ``project_allocation()`` is never called again for this run, so nothing else ever
-    revisits them. Also a real ``.delete()``, counted into the same ``legacy_deleted``
-    return value as the date-bearing group -- both are one-time churn from the SAME kind of
-    event (a stale per-night key family, in the same run's namespace, left behind by a
-    dispatch change), so the operator-facing runbook's existing ``legacy_deleted`` promise
-    ("deleting the run's leftover per-night events ... and replacing them with a single
-    whole-window entry") stays literally true for both origin families rather than needing
-    a second, parallel counter.
+    **``ALLOC:`` family (CR-02, 35-REVIEW.md):** the mirror image of the bare-container
+    group, for a run that went the OTHER way -- one that used to dispatch to the per-night
+    allocation branch and has now been re-classified into the whole-window container. Its
+    old ``ALLOC:{pk}:{night}`` nights are unreachable afterwards: ``project_allocation()`` is
+    never called again for this run, so nothing else ever revisits them. Also a real
+    ``.delete()``.
 
-    **Two guards, both groups (unchanged in shape):** the attribution must not point at a
-    DIFFERENT run (:func:`_clearable_and_declined`'s ``run_id=run.pk`` scoping -- the
-    T-29-19 concern), and a companion row carrying ``confirmed_by`` is left completely alone
-    and counted under ``declined``/``detach_declined``, never cleared or deleted by an
-    automated sweep -- a human confirmation always outranks it.
+    All three groups count into the one ``legacy_deleted`` return value: each is an event in
+    this run's own namespace left behind by a dispatch change, so the operator sees a single
+    "leftover entries deleted" number rather than three parallel counters.
+
+    **Two guards, every group:** an event attributed to a DIFFERENT run is never deleted
+    (T-29-19; counted in ``foreign_blocked`` for the two ``RUN:`` groups), and a companion
+    row carrying ``confirmed_by`` is left completely alone and counted under ``declined``,
+    never deleted by an automated sweep -- a human confirmation always outranks it.
+
+    Each group's delete is one ``QuerySet.delete()``, whose ``CalendarEventMeta`` cascade
+    Django runs in a single transaction, so an interrupted reconcile leaves an event and its
+    companion row both present or both gone.
 
     Args:
         run: the ``CampaignRun`` just reconciled.
@@ -822,50 +844,42 @@ def _detach_stale_family_events(
         claimed_legacy_urls: forwarded to :func:`_stale_dated_events` -- empty for a
             container-dispatched run (the only branch this delete path is normally reached
             for). NF-17 (35-REVIEW.md): NOT a no-op in real mode for every url the set can
-            hold, contrary to what this docstring used to claim -- true for a re-keyed or
-            deleted url (it has already left the ``RUN:`` namespace by the time this
-            function runs), but load-bearing for a blocked or declined one (NF-09,
-            35-REVIEW.md widened the set to claim those too, and a blocked/declined event
-            is, by definition, NOT written -- it is still sitting in the ``RUN:`` namespace
-            right now). Dropping this exclusion would restore NF-09's double count for
-            exactly that shape.
+            hold -- true for a re-keyed or deleted url (it has already left the ``RUN:``
+            namespace by the time this function runs), but load-bearing for a blocked or
+            declined one (NF-09, 35-REVIEW.md widened the set to claim those too, and a
+            blocked/declined event is, by definition, NOT written -- it is still sitting in the
+            ``RUN:`` namespace right now). Dropping this exclusion would restore NF-09's double
+            count for exactly that shape.
 
     Returns:
-        tuple[int, int, int, int]: ``(detached, declined, legacy_deleted, foreign_blocked)``
-        -- the number of bare-container companion rows actually cleared (WR-03,
-        33-REVIEW.md), the number of rows across BOTH groups left attributed because a
-        human had confirmed them (see
-        :func:`_stale_attributions`/:func:`_stale_dated_events`), the number of date-bearing
-        ``CalendarEvent`` rows actually deleted, and ``foreign_blocked`` -- the NF-15
-        (35-REVIEW.md) shape-(d) count :func:`_stale_dated_events` reports: date-bearing
-        events in this run's own namespace attributed to a DIFFERENT run, left alone and
-        folded into the caller's own ``blocked`` total rather than silently dropped.
+        tuple[int, int, int]: ``(declined, legacy_deleted, foreign_blocked)`` -- the number of
+        rows across every group left in place because a human had confirmed them, the number
+        of ``CalendarEvent`` rows actually deleted, and the number of ``RUN:``-namespaced
+        events attributed to a DIFFERENT run, left alone and folded into the caller's own
+        ``blocked`` total rather than silently dropped (NF-15, 35-REVIEW.md; FIX-02).
     """
-    # Local import to avoid a circular import at module load time: campaign_utils.py
-    # imports reconcile_run/ReconcileResult from this module at its own top level, so a
-    # top-level import here of campaign_utils would deadlock on whichever module Python
-    # loads first.
-    from solsys_code.campaign_utils import unlink_event_from_run
-
-    clearable_event_ids, declined = _stale_attributions(run, active_urls)
-    detached = unlink_event_from_run(clearable_event_ids, run) if clearable_event_ids else 0
-    if detached:
+    container_deleted_ids, container_declined, container_foreign = _stale_container_events(run, active_urls)
+    legacy_deleted = 0
+    if container_deleted_ids:
+        CalendarEvent.objects.filter(pk__in=container_deleted_ids).delete()
+        legacy_deleted += len(container_deleted_ids)
         logger.warning(
-            'Reconcile detached %s stale/superseded event(s) from run pk=%s.',
-            detached,
+            'Reconcile deleted %s leftover whole-window container(s) of run pk=%s: this run now '
+            'keeps per-night entries, so its own unconfirmed RUN:%s container marks nothing.',
+            len(container_deleted_ids),
+            run.pk,
             run.pk,
         )
 
     legacy_deleted_ids, legacy_declined, foreign_blocked = _stale_dated_events(run, active_urls, claimed_legacy_urls)
-    legacy_deleted = 0
     if legacy_deleted_ids:
         CalendarEvent.objects.filter(pk__in=legacy_deleted_ids).delete()
-        legacy_deleted = len(legacy_deleted_ids)
+        legacy_deleted += len(legacy_deleted_ids)
         logger.warning(
             'Reconcile deleted %s leftover per-night event(s) from run pk=%s: this run now '
             'dispatches to the whole-window container, and its retired RUN:-namespaced '
             'per-night family is one-time churn.',
-            legacy_deleted,
+            len(legacy_deleted_ids),
             run.pk,
         )
 
@@ -881,15 +895,15 @@ def _detach_stale_family_events(
             run.pk,
         )
 
-    declined += legacy_declined + alloc_declined
+    declined = container_declined + legacy_declined + alloc_declined
     if declined:
         logger.warning(
-            'Reconcile declined to detach/delete %s stale/superseded event(s) from run pk=%s: '
+            'Reconcile declined to delete %s stale/superseded event(s) from run pk=%s: '
             'a human confirmation outranks the automated sweep.',
             declined,
             run.pk,
         )
-    return detached, declined, legacy_deleted, foreign_blocked
+    return declined, legacy_deleted, foreign_blocked + container_foreign
 
 
 def reconcile_run(run: CampaignRun, *, dry_run: bool = False) -> ReconcileResult:
@@ -935,27 +949,26 @@ def reconcile_run(run: CampaignRun, *, dry_run: bool = False) -> ReconcileResult
         result = _reconcile_container(run, dry_run=dry_run)
         active_urls = {run_container_url(run)}
 
-    # CR-01 convergence step: detach (never delete) any of this run's owned events left
-    # over from a family it no longer belongs to, OR a classical night's event superseded
-    # by a later attribution (CR-03, 33-REVIEW.md). A no-op whenever the run has not been
-    # re-classified and no night has been superseded since its last reconcile (RECON-01
-    # idempotency: every url this branch just wrote/confirmed/skipped-for is already in
-    # active_urls, so exclude() finds nothing stale). WR-11: the count is a pure read either
-    # way -- `_stale_attributions()` only builds querysets and counts, so a dry run can
-    # preview exactly what a real sweep would detach/decline without writing anything; the
-    # one irreversible step in the sweep is precisely the step the preview used to refuse to
-    # show.
+    # CR-01 convergence step: delete this run's own events left over from a calendar form it
+    # no longer uses -- its own unconfirmed RUN:{pk} container after a move back to per-night
+    # nights (FIX-02, Phase 41.1), a retired RUN:{pk}:{date} night, or an ALLOC: night after a
+    # move into the container. A no-op whenever the run has not been re-classified since its
+    # last reconcile (RECON-01 idempotency: every url this branch just wrote/confirmed/
+    # skipped-for is already in active_urls, so exclude() finds nothing stale). WR-11: the
+    # counts are a pure read either way -- the three `_stale_*` helpers only build querysets
+    # and count, so a dry run previews exactly what a real sweep would delete, keep or leave
+    # alone without writing anything.
     if dry_run:
-        clearable_event_ids, declined = _stale_attributions(run, active_urls)
+        container_deleted_ids, container_declined, container_foreign = _stale_container_events(run, active_urls)
         legacy_deleted_ids, legacy_declined, foreign_blocked = _stale_dated_events(
             run, active_urls, claimed_legacy_urls
         )
         alloc_deleted_ids, alloc_declined = _stale_allocation_events(run)
-        detached = len(clearable_event_ids)
-        detach_declined = declined + legacy_declined + alloc_declined
-        legacy_deleted = len(legacy_deleted_ids) + len(alloc_deleted_ids)
+        detach_declined = container_declined + legacy_declined + alloc_declined
+        legacy_deleted = len(container_deleted_ids) + len(legacy_deleted_ids) + len(alloc_deleted_ids)
+        foreign_blocked += container_foreign
     else:
-        detached, detach_declined, legacy_deleted, foreign_blocked = _detach_stale_family_events(
+        detach_declined, legacy_deleted, foreign_blocked = _detach_stale_family_events(
             run, active_urls, claimed_legacy_urls
         )
 
@@ -969,9 +982,11 @@ def reconcile_run(run: CampaignRun, *, dry_run: bool = False) -> ReconcileResult
     # confirmed_declined legacy-retire branch), and overwriting it here would silently drop
     # that count the moment ANY per-night-dispatched branch populates the field, which is
     # exactly the latent bug this addition-not-overwrite form avoids.
+    #
+    # `detached` is left as the dispatch branch reported it (always 0 since FIX-02): no step
+    # of this convergence detaches anything any more.
     return result._replace(
         blocked=result.blocked + foreign_blocked,
-        detached=detached,
         detach_declined=result.detach_declined + detach_declined,
         legacy_deleted=legacy_deleted,
     )

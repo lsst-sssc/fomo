@@ -21,12 +21,13 @@ admin test client rather than by eyeballing the ModelAdmin class definitions:
 """
 
 import re
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 from django.contrib import admin as django_admin
+from django.contrib import messages
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
 from django.forms.models import model_to_dict
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
@@ -132,13 +133,13 @@ class CalendarEventMetaStandaloneAdminPkFreezeTests(TestCase):
         )
         cls.original_event = CalendarEvent.objects.create(
             title='Original standalone event',
-            start_time=datetime(2025, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 9, 2, 6, 0, tzinfo=UTC),
         )
         cls.other_event = CalendarEvent.objects.create(
             title='Hijack target standalone event',
-            start_time=datetime(2025, 9, 3, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 9, 4, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 9, 3, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 9, 4, 6, 0, tzinfo=UTC),
         )
         cls.meta = CalendarEventMeta.objects.create(event=cls.original_event, is_verified=True)
 
@@ -222,8 +223,8 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         )
         cls.event = CalendarEvent.objects.create(
             title='CR-02 standalone audit event',
-            start_time=datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 6, 0, tzinfo=UTC),
         )
         cls.meta = CalendarEventMeta.objects.create(event=cls.event, run=None, is_verified=True)
 
@@ -305,7 +306,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         self.assertGreaterEqual(self.meta.confirmed_at, before)
 
     def test_unrelated_edit_does_not_restamp(self) -> None:
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
 
         response = self.client.post(
@@ -327,7 +328,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         by hand, so this test needs no edit if a fourth key is ever added to that set --
         iterating the exported set is what makes it a drift guard rather than a duplicate of
         the constant's own field list."""
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
         event_snapshot = {
             'title': self.event.title,
@@ -376,7 +377,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         function-local import resolves at call time, so the patched key is visible to
         ``save_model()`` without any import juggling.
         """
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
 
         with patch.dict('solsys_code.campaign_utils.UNLINK_CLEARED_FIELDS', {'_wr02_sentinel': None}):
@@ -394,7 +395,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
             self.assertIsNone(obj.confirmed_at)
 
     def test_repointing_the_run_restamps_to_the_acting_user(self) -> None:
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
 
         response = self.client.post(
@@ -532,8 +533,8 @@ class CampaignRunAdminInlinesTests(TestCase):
         keeping the corrected docstring and runbook bullet true rather than assumed."""
         event = CalendarEvent.objects.create(
             title='WR-06 inline attribution-field probe',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=self.campaign_run, is_verified=True)
 
@@ -599,7 +600,7 @@ class CampaignRunAdminInlinesTests(TestCase):
     def test_save_formset_does_not_restamp_on_edit(self) -> None:
         """D-07: editing an existing CampaignRunObservation row through the admin must not
         overwrite its original confirmed_by/confirmed_at."""
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         link = CampaignRunObservation.objects.create(
             run=self.campaign_run,
             observation_record=self.record_1,
@@ -744,8 +745,8 @@ class CampaignRunAdminInlinesTests(TestCase):
         """
         event = CalendarEvent.objects.create(
             title='Inline test event',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         request = self._staff_request(self.staff_user)
         inline = CalendarEventMetaInline(CampaignRun, django_admin.site)
@@ -775,10 +776,10 @@ class CampaignRunAdminInlinesTests(TestCase):
         mirrors the CampaignRunObservation edit-does-not-restamp contract above."""
         event = CalendarEvent.objects.create(
             title='Already-owned inline event',
-            start_time=datetime(2025, 7, 6, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 7, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 6, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 7, 6, 0, tzinfo=UTC),
         )
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         meta = CalendarEventMeta.objects.create(
             event=event,
             run=self.campaign_run,
@@ -821,13 +822,13 @@ class CampaignRunAdminInlinesTests(TestCase):
         the blank "Add another" row keeps a usable widget."""
         original_event = CalendarEvent.objects.create(
             title='Original inline event',
-            start_time=datetime(2025, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 8, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 8, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 8, 2, 6, 0, tzinfo=UTC),
         )
         other_event = CalendarEvent.objects.create(
             title='Hijack target event',
-            start_time=datetime(2025, 8, 3, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 8, 4, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 8, 3, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 8, 4, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=original_event, run=self.campaign_run, is_verified=True)
 
@@ -905,8 +906,8 @@ class CalendarEventMetaLabelLegibilityTests(TestCase):
         for title, start_date in fixture_rows:
             event = CalendarEvent.objects.create(
                 title=title,
-                start_time=datetime(start_date.year, start_date.month, start_date.day, 22, 0, tzinfo=dt_timezone.utc),
-                end_time=datetime(start_date.year, start_date.month, start_date.day, 23, 0, tzinfo=dt_timezone.utc),
+                start_time=datetime(start_date.year, start_date.month, start_date.day, 22, 0, tzinfo=UTC),
+                end_time=datetime(start_date.year, start_date.month, start_date.day, 23, 0, tzinfo=UTC),
             )
             CalendarEventMeta.objects.create(event=event, is_verified=True)
 
@@ -1355,8 +1356,8 @@ class CalendarEventMetaObservationLinksReadOnlyTests(TestCase):
         cls.group = ObservationGroup.objects.create(name='obs-links-readonly-group')
         cls.event = CalendarEvent.objects.create(
             title='PROJ-04 read-only exposure event',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         cls.meta = CalendarEventMeta.objects.create(
             event=cls.event, is_verified=True, observation_record=None, observation_group=None
@@ -1538,3 +1539,139 @@ class ProposalTimeAllocationAdminPermissionUnitTests(TestCase):
         model_admin = django_admin.site._registry[ProposalTimeAllocation]
         self.assertFalse(model_admin.has_delete_permission(request=None))
         self.assertFalse(model_admin.has_delete_permission(request=None, obj=object()))
+
+
+class CampaignRunTelescopeClassWarningTests(TestCase):
+    """41.1-05 FIX-03 (D-10): an admin save that leaves a run with both a site and a telescope
+    class shows a non-blocking warning, and only when that save changed one of the two.
+
+    Each test posts the whole change form through the test client, so the warning is checked
+    on the real admin path: the save goes through, the response is the admin's normal
+    redirect, and the warning sits in the request's messages at level WARNING. The run is
+    never refused and `telescope_class` is never cleared (Phase 27 CR-01 rejected).
+    """
+
+    WARNING_TEXT = (
+        'This run now has both a site and a telescope class. At the next reconcile it becomes one '
+        'whole-window container and its per-night events are removed. Clear the telescope class to keep '
+        'per-night events.'
+    )
+    HELP_TEXT = (
+        'The telescope class this run is allocated on, for example 1m0. On a run that already has a site, '
+        'setting it makes the run one whole-window container at the next reconcile and removes its per-night '
+        'events. Leave blank for a run at one site.'
+    )
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.superuser = User.objects.create_superuser(
+            username='class-warning-admin', email='class-warning@example.test', password='pw'
+        )
+        cls.campaign = TargetList.objects.create(name='Telescope Class Warning Campaign')
+        cls.site = Observatory.objects.create(
+            obscode='TCW1', name='Class Warning Test Site', short_name='CWTS', lat=1.0, lon=2.0, altitude=100.0
+        )
+
+    def setUp(self) -> None:
+        self.client.force_login(self.superuser)
+
+    def _make_run(self, *, site=None, telescope_class=''):
+        return CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='FTS/Spectral',
+            site=site,
+            telescope_class=telescope_class,
+            window_start=date(2026, 10, 1),
+            window_end=date(2026, 10, 3),
+            source=CampaignRun.Source.LEGACY,
+        )
+
+    def _post_change_form(self, run, **changes):
+        """POST the run's whole admin change form, with `changes` applied over its current values."""
+        request = RequestFactory().get(reverse('admin:solsys_code_campaignrun_change', args=[run.pk]))
+        request.user = self.superuser
+        form_class = CampaignRunAdmin(CampaignRun, django_admin.site).get_form(request, obj=run, change=True)
+        current = model_to_dict(run)
+        data = {}
+        for name in form_class.base_fields:
+            value = current.get(name)
+            if isinstance(value, bool):
+                if value:
+                    data[name] = 'on'
+                continue
+            data[name] = '' if value is None else value
+        # Both inlines render a management form; an empty one for each keeps the POST valid.
+        for prefix in ('calendar_event_metas', 'observation_links'):
+            data[f'{prefix}-TOTAL_FORMS'] = '0'
+            data[f'{prefix}-INITIAL_FORMS'] = '0'
+            data[f'{prefix}-MIN_NUM_FORMS'] = '0'
+            data[f'{prefix}-MAX_NUM_FORMS'] = '1000'
+        data.update(changes)
+        return self.client.post(reverse('admin:solsys_code_campaignrun_change', args=[run.pk]), data)
+
+    def _warnings(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request) if m.level == messages.WARNING]
+
+    def test_setting_telescope_class_on_a_site_resolved_run_warns_once_and_saves(self) -> None:
+        run = self._make_run(site=self.site)
+        response = self._post_change_form(run, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [self.WARNING_TEXT])
+        run.refresh_from_db()
+        self.assertEqual(run.telescope_class, CampaignRun.TelescopeClass.ONE_M0)
+        self.assertEqual(run.site_id, self.site.pk)
+
+    def test_unrelated_edit_on_a_run_with_both_set_stays_quiet(self) -> None:
+        run = self._make_run(site=self.site, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        response = self._post_change_form(run, comments='Seeing was good.')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [])
+        run.refresh_from_db()
+        self.assertEqual(run.comments, 'Seeing was good.')
+        self.assertEqual(run.telescope_class, CampaignRun.TelescopeClass.ONE_M0)
+
+    def test_setting_site_on_a_run_with_a_telescope_class_warns_once(self) -> None:
+        run = self._make_run(telescope_class=CampaignRun.TelescopeClass.TWO_M0)
+        response = self._post_change_form(run, site=str(self.site.pk))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [self.WARNING_TEXT])
+        run.refresh_from_db()
+        self.assertEqual(run.site_id, self.site.pk)
+        self.assertEqual(run.telescope_class, CampaignRun.TelescopeClass.TWO_M0)
+
+    def test_changing_both_in_one_save_warns_exactly_once(self) -> None:
+        run = self._make_run()
+        response = self._post_change_form(
+            run, site=str(self.site.pk), telescope_class=CampaignRun.TelescopeClass.ONE_M0
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [self.WARNING_TEXT])
+
+    def test_a_save_leaving_only_one_of_them_set_stays_quiet(self) -> None:
+        run = self._make_run()
+        response = self._post_change_form(run, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [])
+        run.refresh_from_db()
+        self.assertEqual(run.telescope_class, CampaignRun.TelescopeClass.ONE_M0)
+        self.assertIsNone(run.site_id)
+
+    def test_clearing_telescope_class_on_a_site_resolved_run_stays_quiet(self) -> None:
+        run = self._make_run(site=self.site, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        response = self._post_change_form(run, telescope_class='')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [])
+        run.refresh_from_db()
+        self.assertEqual(run.telescope_class, '')
+
+    def test_save_with_nothing_changed_stays_quiet(self) -> None:
+        run = self._make_run(site=self.site, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        response = self._post_change_form(run)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self._warnings(response), [])
+
+    def test_change_form_shows_the_telescope_class_help_text(self) -> None:
+        run = self._make_run(site=self.site)
+        response = self.client.get(reverse('admin:solsys_code_campaignrun_change', args=[run.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.HELP_TEXT)

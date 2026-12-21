@@ -38,6 +38,7 @@ import side effect") would otherwise be paid by every process that imports this 
 """
 
 import logging
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from tom_observations.models import ObservationRecord
@@ -52,11 +53,54 @@ logger = logging.getLogger(__name__)
 BASIS_TARGET = 'proposal + target + window'
 BASIS_CAMPAIGN = 'proposal unique within campaign + window'
 
-# attempt_system_link() outcomes.
+# attempt_system_link() outcomes. FIX-08 (D-04) splits a raised error by where it was raised:
+# OUTCOME_SKIPPED when the match check raised (the record could not be judged), OUTCOME_FAILED when a
+# match was found but writing the link raised.
 OUTCOME_LINKED = 'linked'
 OUTCOME_WOULD_LINK = 'would_link'
 OUTCOME_NO_MATCH = 'no_match'
 OUTCOME_SKIPPED = 'skipped'
+OUTCOME_FAILED = 'failed'
+
+# The openings of the two stderr lines attempt_system_link() writes when it catches an exception.
+# Defined once here so unattended.step_discovery() can recognise them and log them at WARNING
+# (FIX-08, D-06) without repeating the wording.
+LINK_CHECK_FAILED_PREFIX = 'System link check failed for'
+LINK_WRITE_FAILED_PREFIX = 'Could not system-link'
+
+
+@dataclass
+class LinkCounts:
+    """The three system-link counts a discovery sweep reports (FIX-08, D-04).
+
+    One object is passed as ``link_counts=`` through ``sweep_watched_rows()`` into every
+    ``sweep_proposal()`` call, so the unattended runner reads the counts directly instead of
+    parsing them back out of a summary string. A record with no match is counted nowhere.
+
+    Attributes:
+        linked: links written (under a dry run, links that would be written).
+        skipped: records whose match check raised, so they could not be judged.
+        failed: records that matched a run but whose link write raised.
+    """
+
+    linked: int = 0
+    skipped: int = 0
+    failed: int = 0
+
+
+def tally_link_outcome(counts: LinkCounts, outcome: str) -> None:
+    """Add one :func:`attempt_system_link` outcome to ``counts``.
+
+    Args:
+        counts: the counts object to update in place.
+        outcome: one of the ``OUTCOME_*`` constants. :data:`OUTCOME_NO_MATCH` changes nothing.
+    """
+    if outcome in (OUTCOME_LINKED, OUTCOME_WOULD_LINK):
+        counts.linked += 1
+    elif outcome == OUTCOME_SKIPPED:
+        counts.skipped += 1
+    elif outcome == OUTCOME_FAILED:
+        counts.failed += 1
 
 
 class SystemLinkMatch(NamedTuple):
@@ -220,12 +264,16 @@ def attempt_system_link(record: ObservationRecord, *, dry_run: bool, stdout, std
 
     Returns:
         str: one of :data:`OUTCOME_LINKED`, :data:`OUTCOME_WOULD_LINK`,
-            :data:`OUTCOME_NO_MATCH`, :data:`OUTCOME_SKIPPED`.
+            :data:`OUTCOME_NO_MATCH`, :data:`OUTCOME_SKIPPED` (the match check raised, so the
+            record could not be judged; the stderr line starts with
+            :data:`LINK_CHECK_FAILED_PREFIX`) or :data:`OUTCOME_FAILED` (a match was found but
+            writing the link raised; the stderr line starts with :data:`LINK_WRITE_FAILED_PREFIX`).
+            FIX-08 (D-04).
     """
     try:
         match = find_exact_run(record)
     except Exception as exc:  # noqa: BLE001 -- D-08, RESEARCH Pitfall 3: _record_window() does not catch TypeError
-        stderr.write(f'System link check failed for observation_id={record.observation_id!r}: {type(exc).__name__}\n')
+        stderr.write(f'{LINK_CHECK_FAILED_PREFIX} observation_id={record.observation_id!r}: {type(exc).__name__}\n')
         return OUTCOME_SKIPPED
     if match is None:
         return OUTCOME_NO_MATCH
@@ -241,10 +289,10 @@ def attempt_system_link(record: ObservationRecord, *, dry_run: bool, stdout, std
         created = create_system_link(record, match.run)
     except Exception as exc:  # noqa: BLE001 -- D-08: a failed link write is counted, never fatal to the sweep
         stderr.write(
-            f'Could not system-link observation_id={record.observation_id!r} '
+            f'{LINK_WRITE_FAILED_PREFIX} observation_id={record.observation_id!r} '
             f'to CampaignRun #{match.run.pk}: {type(exc).__name__}\n'
         )
-        return OUTCOME_SKIPPED
+        return OUTCOME_FAILED
     if not created:
         # Someone linked it first; not a system link.
         return OUTCOME_NO_MATCH

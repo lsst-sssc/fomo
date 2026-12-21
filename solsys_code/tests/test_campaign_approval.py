@@ -18,7 +18,7 @@ Uses ``TargetList.objects.create(...)`` for the campaign container and plain
 CLAUDE.md's non-sidereal-only target-factory convention doesn't even arise here.
 """
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -400,8 +400,8 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         event = CalendarEvent.objects.get(url=allocation_night_url(run, run.window_start))
         self.assertEqual(CalendarEvent.objects.filter(url=run_container_url(run)).count(), 0)
         expected_sunset, expected_sunrise = sun_event(self.ground_site, run.window_start, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=timezone.utc).replace(microsecond=0))
-        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertEqual(event.target_list_id, self.campaign.pk)
         # run.telescope_instrument still holds the full combined 'FTN/MuSCAT3' string (and
         # the event title still carries it) -- only the two CalendarEvent fields split.
@@ -420,8 +420,8 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         run.refresh_from_db()
         # A satellite run always gets exactly one bare RUN:{pk} whole-day-span event.
         event = CalendarEvent.objects.get(url=run_container_url(run))
-        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 8, 1, 23, 59, tzinfo=timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 8, 1, 23, 59, tzinfo=UTC))
 
     def test_approve_range_run_creates_one_event_per_night(self):
         """FIX-01/FIX-02/FIX-03, migrated for Phase 35: a ground range-window run projects
@@ -438,17 +438,13 @@ class TestCalendarProjection(CampaignApprovalTestBase):
 
         first_event = CalendarEvent.objects.get(url=allocation_night_url(run, date(2026, 8, 1)))
         expected_sunset, _ = sun_event(self.ground_site, date(2026, 8, 1), kind='sun')
-        self.assertEqual(
-            first_event.start_time, expected_sunset.to_datetime(timezone=timezone.utc).replace(microsecond=0)
-        )
+        self.assertEqual(first_event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertEqual(first_event.title, allocation_night_title(run))
         self.assertNotIn('(window', first_event.title)
 
         last_event = CalendarEvent.objects.get(url=allocation_night_url(run, date(2026, 8, 15)))
         _, expected_sunrise = sun_event(self.ground_site, date(2026, 8, 15), kind='sun')
-        self.assertEqual(
-            last_event.end_time, expected_sunrise.to_datetime(timezone=timezone.utc).replace(microsecond=0)
-        )
+        self.assertEqual(last_event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_approve_range_run_space_site_creates_single_whole_day_span_event(self):
         """FIX-04: a satellite range-window run still projects exactly one whole-day-span
@@ -467,8 +463,8 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         run.refresh_from_db()
         self.assertEqual(owned_events(run).count(), 1)
         event = CalendarEvent.objects.get(url=run_container_url(run))
-        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 8, 15, 23, 59, tzinfo=timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 8, 15, 23, 59, tzinfo=UTC))
         self.assertIn('(window 2026-08-01..2026-08-15)', event.title)
 
     def test_approve_range_run_partial_projection_on_mid_window_sun_event_error(self):
@@ -739,6 +735,39 @@ class TestRunStatusChange(CampaignApprovalTestBase):
         self.assertEqual(run.run_status, CampaignRun.RunStatus.CANCELLED)
         messages_list = [str(m) for m in response.context['messages']]
         self.assertTrue(any('could not be synced' in m for m in messages_list))
+
+
+class TestApprovalQueueTableQueryValues(CampaignApprovalTestBase):
+    """GC-03 (WR-01, 41.1-15): the three approval tables read only sanitised page, size and sort values."""
+
+    def setUp(self):
+        self.client.login(username='staffcoordinator', password='pw')
+        self._make_pending_run()
+        self._make_pending_run(
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+            window_start=date(2026, 8, 2),
+            window_end=date(2026, 8, 2),
+        )
+
+    def test_a_negative_page_size_on_each_table_renders(self):
+        for key in ('pending-per_page', 'decided-per_page', 'review-per_page'):
+            with self.subTest(key=key):
+                response = self.client.get(reverse('campaigns:approval_queue'), {key: '-1'})
+                self.assertEqual(response.status_code, 200)
+
+    def test_an_oversized_page_size_is_shown_as_100(self):
+        response = self.client.get(reverse('campaigns:approval_queue'), {'decided-per_page': '1000'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['decided_table'].paginator.per_page, 100)
+
+    def test_an_unusable_page_and_sort_are_ignored(self):
+        response = self.client.get(
+            reverse('campaigns:approval_queue'), {'decided-page': '-3', 'pending-sort': 'Bad;Sort'}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['decided_table'].page.number, 1)
 
 
 class TestDecidedTableStatusActions(CampaignApprovalTestBase):
@@ -1153,7 +1182,7 @@ class TestSitesNeedingReview(CampaignApprovalTestBase):
         reads "0 night(s) are already covered..." even when the real reason is `retired`.
         Asserted here as-is (the current, deficient behaviour), not silently corrected."""
         run = self._make_needs_review_run(site_raw='F65')
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start)
 
         response = self.client.post(
@@ -1179,18 +1208,21 @@ class TestSitesNeedingReview(CampaignApprovalTestBase):
 
         Source is `LCO_QUEUE` (D-10: container-dispatched regardless of the resolved site)
         so the pre-existing legacy `RUN:{pk}:{date}` event is genuinely stale relative to
-        the container branch's `active_urls` (always exactly `{RUN:{pk}}`). Before Task 1
-        this was detached (released to the attribution queue); Task 1 makes this a DELETE
+        the container branch's `active_urls` (always exactly `{RUN:{pk}}`). Before Phase 35
+        Task 1 this was detached (released to the attribution queue); that task made it a DELETE
         instead, since the whole per-night `RUN:` family retires for a container-dispatched
-        run -- there is no attribution left to release once the row is gone. A resolved-site,
+        run -- there is no attribution left to release once the row is gone. FIX-02 (Phase
+        41.1) applies the same delete to the reverse case, a run's own unconfirmed bare
+        `RUN:{pk}` container after the run goes back to per-night nights, so no reconcile path
+        detaches a stale event into the attribution queue any more. A resolved-site,
         non-queue run would instead take over (rekey) a legacy per-night event in place
         (D-16 first half) rather than delete it -- a different scenario, not this one."""
         run = self._make_needs_review_run(site=self.ground_site, site_raw='F65', source=CampaignRun.Source.LCO_QUEUE)
         run_keyed_event = CalendarEvent.objects.create(
             title='Stale RUN:-keyed event (simulating an earlier reconcile)',
             url=f'RUN:{run.pk}:{run.window_start.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=run_keyed_event, run=run)
         run_keyed_event_pk = run_keyed_event.pk

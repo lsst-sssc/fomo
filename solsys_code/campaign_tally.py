@@ -14,8 +14,7 @@ import.
 """
 
 import logging
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -58,17 +57,21 @@ _NO_RECORDS_VERSION_TOKEN = 'none'
 # unversioned form: a class-wide run's night counts changed from zero to real values, and the
 # shared file-based cache would otherwise keep serving the old zeros for up to
 # TALLY_CACHE_TTL_SECONDS. Bump it again whenever the cached counting rule changes.
-TALLY_CACHE_KEY_VERSION = 'v2'
+# FIX-15 (Phase 41.1) bumped it to v3: a window-expired record that took data is now PART_OBSERVED and
+# claims a night in the failed set, so a cached v2 tally would undercount nights_failed.
+TALLY_CACHE_KEY_VERSION = 'v3'
 
 # D-11: the three per-run night-state buckets a linked record's classification maps onto.
 # OBSERVED/SCHEDULED each get their own set; the three failure-family states share one
 # "failed" set. QUEUED and INCONSISTENT are deliberately absent -- they contribute to no
-# night set at all.
+# night set at all. PART_OBSERVED (FIX-15, a window-expired request one of whose blocks took
+# data) counts in the failed set too (41.1-UI-SPEC F5: no fifth Progress segment).
 _NIGHT_CLAIMING_STATES = frozenset(
     {
         DisplayState.OBSERVED,
         DisplayState.SCHEDULED,
         DisplayState.WINDOW_EXPIRED,
+        DisplayState.PART_OBSERVED,
         DisplayState.CANCELLED,
         DisplayState.FAILED,
     }
@@ -80,11 +83,11 @@ _NIGHT_CLAIMING_STATES = frozenset(
 # (F13, quick task 261006-nga, developer decision 2026-10-06).
 #
 # It is NOT a site or obscode mapping and says nothing about which telescope or Observatory a
-# record used. It must never be imported by attribution, gap analysis or proposal allocation,
-# which keep using campaign_attribution.LCO_SITE_CODE_TO_OBSCODE, unchanged. A site's timezone
-# is the same for every telescope there, which is why one entry per site is safe here although
-# it is not safe for that obscode table. TestTallyNightSiteTimezones pins the coverage and the
-# scope.
+# record used. It must never be imported by attribution, gap analysis or proposal allocation:
+# all three read campaign_attribution.LCO_SITE_CLASS_OBSCODES (Phase 42.1 FIX-18); this map
+# stays private to the tally. A site's timezone is the same for every telescope there, which is
+# why one entry per site is safe here although it is not safe for an obscode table.
+# TestTallyNightSiteTimezones pins the coverage and the scope.
 _NIGHT_SITE_TIMEZONES: dict[str, str] = {
     'coj': 'Australia/Sydney',
     'cpt': 'Africa/Johannesburg',
@@ -308,13 +311,14 @@ def night_counts_for_run(run: CampaignRun) -> dict[str, int]:
             else:
                 keyed_by_run_site += 1
         else:
-            night = start_time.astimezone(dt_timezone.utc).date()
+            night = start_time.astimezone(UTC).date()
             keyed_by_utc_date += 1
         if state == DisplayState.OBSERVED:
             observed_nights.add(night)
         elif state == DisplayState.SCHEDULED:
             scheduled_nights.add(night)
         else:
+            # WINDOW_EXPIRED, PART_OBSERVED (FIX-15), CANCELLED or FAILED.
             failed_nights.add(night)
 
     logger.debug(
@@ -677,8 +681,15 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
     qualifier mean "an estimate is behind this number" instead of "an estimate was looked
     for".
 
+    FIX-10 (D-08): ``unused_by_proposal`` lists each code collected for the estimate as
+    ``{'code', 'count', 'known'}`` (``count`` ``None`` and ``known`` False when the code has
+    no stored allocation yet -- never zero), sorted by ``(code.casefold(), code)``. The
+    campaign table turns it into one line per proposal above the table, and drops the
+    ``[U]`` segment from those runs' own rows. It is live like the other unused keys:
+    ``_without_unused_fields()`` stores ``[]`` in the cache.
+
     An empty ``runs`` list writes the same not-yet-known defaults (``None``/``True``/
-    ``False``/``0``) an empty campaign's roll-up carries today, so the cache-hit path
+    ``False``/``0``/``[]``) an empty campaign's roll-up carries today, so the cache-hit path
     reproduces that exact shape too.
 
     Args:
@@ -690,6 +701,7 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
         rollup['unused_known'] = False
         rollup['unused_is_estimate'] = True
         rollup['unused_unknown_runs'] = 0
+        rollup['unused_by_proposal'] = []
         return
 
     # D-10: an exact per-run allocation count is added directly (never de-duplicated -- each
@@ -718,12 +730,19 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
     estimate_total = 0
     estimate_known = False
     contributing_codes: set[str] = set()
+    # FIX-10 (D-08): the per-proposal lines above the campaign table come from this same
+    # per-code loop (no second loop, no extra query): one entry per code collected above,
+    # with its estimate, or ``count`` None and ``known`` False when it is not yet fetched.
+    by_proposal: list[dict[str, Any]] = []
     for code in estimate_codes:
         estimate = proposal_allocation.estimated_unused_nights(code)
         if estimate is not None:
             estimate_total += estimate
             estimate_known = True
             contributing_codes.add(code)
+        by_proposal.append({'code': code, 'count': estimate, 'known': estimate is not None})
+    # Case-insensitive, with the code itself as the tie-break, so the order is stable.
+    rollup['unused_by_proposal'] = sorted(by_proposal, key=lambda entry: (entry['code'].casefold(), entry['code']))
 
     # D-20: a code that was attempted but contributed nothing counts as unknown, one unit
     # per RUN carrying that code -- not one unit per code.
@@ -747,7 +766,8 @@ def _apply_rollup_unused_fields(rollup: dict[str, Any], runs: list[CampaignRun])
 
 
 def _without_unused_fields(rollup: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of ``rollup`` with its four ``unused_*`` keys reset to their
+    """Return a copy of ``rollup`` with its four ``unused_*`` keys and its
+    ``unused_by_proposal`` list (FIX-10, reset to ``[]``) reset to their
     not-yet-known defaults -- exactly what ``get_or_compute_rollup()`` hands to
     ``cache.set()``, so nothing with a computed unused figure (the partial-total signal
     included, G-37-6) is ever stored (CR-02's campaign-level counterpart). Never mutates the
@@ -758,6 +778,7 @@ def _without_unused_fields(rollup: dict[str, Any]) -> dict[str, Any]:
     without['unused_known'] = False
     without['unused_is_estimate'] = True
     without['unused_unknown_runs'] = 0
+    without['unused_by_proposal'] = []
     return without
 
 
@@ -781,7 +802,8 @@ def campaign_rollup(campaign) -> dict[str, Any]:
             summed). The unused figure adds each run's exact still-standing allocation-night
             count directly, and the D-06 proposal-derived estimate ONCE per distinct
             non-blank ``proposal_code`` among the runs that have no allocation events of
-            their own -- never once per run carrying that code (D-10).
+            their own -- never once per run carrying that code (D-10). ``unused_by_proposal``
+            (FIX-10) lists those codes one entry each, see ``_apply_rollup_unused_fields()``.
     """
     runs = _rollup_runs(campaign)
     rollup: dict[str, Any] = {
@@ -794,6 +816,7 @@ def campaign_rollup(campaign) -> dict[str, Any]:
         'unused_is_estimate': True,
         'unused_known': False,
         'unused_unknown_runs': 0,
+        'unused_by_proposal': [],
         'runs': len(runs),
     }
     if not runs:

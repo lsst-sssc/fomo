@@ -23,8 +23,7 @@ run (`CLASSICAL_FILE`/`LEGACY`) now dispatches to the peer `allocation_projector
 """
 
 import re
-from datetime import date, datetime, time, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, time, timedelta
 from io import StringIO
 from uuid import uuid4
 
@@ -343,7 +342,8 @@ class TestRealDataShapeScenario(ReconcileCampaignRunsTestBase):
 
 class TestSummaryCounters(ReconcileCampaignRunsTestBase):
     """WR-01/WR-03 (33-REVIEW.md) plus D-05/D-07/D-16 (Phase 35): the sweep surfaces
-    `detached` (a `RUN:`-namespace event released to the attribution queue) and the two
+    `detached` (a `RUN:`-namespace event released to the attribution queue -- always 0 since
+    FIX-02, Phase 41.1, which deletes a run's own stale container instead) and the two
     counters 35-01 added, `retired` and `rekeyed`, in both the real-run and dry-run summary
     lines.
 
@@ -357,7 +357,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
     def test_real_sweep_reports_retired_for_a_run_with_a_linked_placed_record(self):
         night = date(2026, 8, 1)
         run = self._make_run(window_start=night, window_end=night, source=CampaignRun.Source.CLASSICAL_FILE)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
 
@@ -384,8 +384,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
             url=f'RUN:{run.pk}:{night.isoformat()}',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -417,8 +417,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
         legacy_pk = legacy_event.pk
@@ -428,12 +428,45 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         call_command('reconcile_campaign_runs', stdout=out, stderr=err)
 
         self.assertIn(f'Run pk={run.pk}', out.getvalue())
-        self.assertIn('leftover per-night event(s) deleted', out.getvalue())
+        self.assertIn('leftover calendar event(s) deleted', out.getvalue())
         summary = _parse_summary(out.getvalue())
         self.assertEqual(summary['legacy_deleted'], 1)
         self.assertEqual(summary['detached'], 0)
         self.assertFalse(CalendarEvent.objects.filter(pk=legacy_pk).exists())
         self.assertFalse(CalendarEventMeta.objects.filter(event_id=legacy_pk).exists())
+
+    def test_real_sweep_reports_a_deleted_own_container_without_calling_it_per_night(self):
+        """FIX-02 (Phase 41.1): a reconciled container run whose `telescope_class` is cleared
+        loses its own `RUN:{pk}` container on the next sweep. The per-run `legacy_deleted` line
+        must be true for that container too, so it no longer says every deleted entry was
+        per-night, and nothing is reported as released into the attribution queue."""
+        night = date(2026, 8, 1)
+        run = self._make_run(window_start=night, window_end=night, telescope_class=CampaignRun.TelescopeClass.ONE_M0)
+        call_command('reconcile_campaign_runs', stdout=StringIO())
+        container_pk = CalendarEvent.objects.get(url=f'RUN:{run.pk}').pk
+        run.telescope_class = ''
+        run.save(update_fields=['telescope_class'])
+
+        dry_out = StringIO()
+        call_command('reconcile_campaign_runs', '--dry-run', stdout=dry_out, stderr=StringIO())
+        self.assertEqual(_parse_summary(dry_out.getvalue())['would_delete_legacy'], 1)
+        self.assertTrue(CalendarEvent.objects.filter(pk=container_pk).exists())
+
+        out = StringIO()
+        err = StringIO()
+        call_command('reconcile_campaign_runs', stdout=out, stderr=err)
+
+        lines = [line for line in out.getvalue().splitlines() if line.startswith(f'Run pk={run.pk}: 1 leftover')]
+        self.assertEqual(len(lines), 1, out.getvalue())
+        self.assertIn('leftover calendar event(s) deleted', lines[0])
+        self.assertIn('whole-window entry', lines[0])
+        self.assertNotIn('per-night', lines[0])
+        self.assertNotIn('released back into the attribution queue', err.getvalue())
+        summary = _parse_summary(out.getvalue())
+        self.assertEqual(summary['legacy_deleted'], 1)
+        self.assertEqual(summary['detached'], 0)
+        self.assertEqual(summary['detach_declined'], 0)
+        self.assertFalse(CalendarEvent.objects.filter(pk=container_pk).exists())
 
     def test_dry_run_previews_the_would_delete_legacy_count_and_writes_nothing(self):
         """Test 6 (Task 1): the dry-run and real summary lines both name `legacy_deleted`
@@ -446,8 +479,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -473,7 +506,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         message must not claim a night was already removed."""
         night = date(2026, 8, 1)
         run = self._make_run(window_start=night, window_end=night, source=CampaignRun.Source.CLASSICAL_FILE)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
 
@@ -490,7 +523,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         must not claim the observation-handoff cause specifically."""
         night = date(2026, 8, 1)
         run = self._make_run(window_start=night, window_end=night, source=CampaignRun.Source.CLASSICAL_FILE)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
 
@@ -510,8 +543,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
             url=f'RUN:{run.pk}:{night.isoformat()}',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -529,8 +562,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -538,7 +571,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         call_command('reconcile_campaign_runs', '--dry-run', stdout=out)
 
         output = out.getvalue()
-        self.assertIn(f'Run pk={run.pk}: 1 leftover per-night event(s) would be deleted', output)
+        self.assertIn(f'Run pk={run.pk}: 1 leftover calendar event(s) would be deleted', output)
         self.assertNotIn('event(s) deleted --', output)
 
     def test_real_sweep_reports_declined_for_a_human_confirmed_superseded_row(self):
@@ -552,15 +585,15 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         staffer = User.objects.create(username='declined-counter-staffer')
         CalendarEventMeta.objects.create(
             event=legacy_event,
             run=run,
             confirmed_by=staffer,
-            confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
         )
 
         out = StringIO()
@@ -597,7 +630,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         staffer = User.objects.create(username='remint-declined-command-staffer')
         CalendarEventMeta.objects.filter(event=event).update(
-            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc)
+            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=UTC)
         )
 
         # Clear the stored sub-night start so the projector's computed boundary (the real
@@ -637,7 +670,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         self.assertEqual(summary['legacy_deleted'], 0)
         self.assertNotIn('night(s) retired', out.getvalue())
         self.assertNotIn('event(s) detached', err.getvalue())
-        self.assertNotIn('leftover per-night event(s) deleted', out.getvalue())
+        self.assertNotIn('leftover calendar event(s) deleted', out.getvalue())
 
     def test_retired_and_legacy_deleted_are_both_reported_in_the_same_sweep(self):
         """The realistic mixed sweep this phase's summary line exists to surface: one
@@ -651,7 +684,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
             window_end=retire_night,
             source=CampaignRun.Source.CLASSICAL_FILE,
         )
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         self._link_placed_record(
             retire_run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2)
         )
@@ -668,8 +701,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{legacy_run.pk}:{legacy_night.isoformat()}',
-            start_time=datetime(2026, 8, 2, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 2, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=legacy_run)
 

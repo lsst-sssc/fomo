@@ -15,9 +15,9 @@ classifiers = [
     "Programming Language :: Python",
 ]
 dynamic = ["version"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "tomtoolkit>=3.1.0",
+    "tomtoolkit>=3.2.2", # not 3.2.1: its migrations default existing users to SIDEREAL (https://github.com/TOMToolkit/tom_base/issues/1753)
     "tom_alertstreams>=1.3.0",
     "tom_fink>=2.0.1",
     "tom_eso>=0.3.1",
@@ -26,29 +26,33 @@ dependencies = [
     "sbpy>=0.6.0",  # We don't use sbpy directly, but sorcha does and sbpy 0.6.0 is needed for astropy 7.2.0+
     "sorcha",
     "timezonefinder>=6.0",
+    "whitenoise>=6.12.0", # Serves collected static files when DEBUG=False (no separate web server needed)
 ]
 
 [project.urls]
 "Source Code" = "https://github.com/lsst-sssc/fomo"
 
-# On a mac, install optional dependencies with `pip install '.[dev]'` (include the single quotes)
 [project.optional-dependencies]
+deploy = [
+    "gunicorn>=27.0.1", # Production WSGI server; see deploy/install_service.sh
+]
+# On a mac, install optional dependencies with `pip install '.[dev]'` (include the single quotes)
 dev = [
-    "factory_boy >3.2.1,<3.4", # Provides  Test fixtures for tom_jpl model factories (and tom_targets factories)
+    "factory_boy >=3.3.3,<3.4", # Provides  Test fixtures for tom_jpl model factories (and tom_targets factories)
     "ipython",
     "jupyter", # Clears output from Jupyter notebooks
     "playwright", # Headless-browser functional tests (solsys_code/tests/test_bootstrap5_rendering.py)
     "coverage", # Used to report total code coverage of the Django test suite
     "tblib", # Worker tracebacks for 'manage.py test --parallel' (named by Django's --parallel docs)
     "pre-commit", # Used to run checks before finalizing a git commit
-    "ruff>=0.16", # Static linting/formatting; keep the floor in step with the ruff-pre-commit rev in .pre-commit-config.yaml
+    "ruff>=0.17.6", # Static linting/formatting; keep the floor in step with the ruff-pre-commit rev in .pre-commit-config.yaml
     "graphifyy", # (not a typo) queryable knowledge graph builder for AI tools
 ]
 
 [build-system]
 requires = [
-    "setuptools>=62", # Used to build and package the Python project
-    "setuptools_scm>=6.2", # Gets release version from git. Makes it available programmatically
+    "setuptools>=84.2.1", # Used to build and package the Python project
+    "setuptools_scm>=10.3.4", # Gets release version from git. Makes it available programmatically
 ]
 build-backend = "setuptools.build_meta"
 
@@ -57,7 +61,7 @@ write_to = "src/fomo/_version.py"
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 exclude = [
     ".planning",
     ".planning/**",
@@ -122,8 +126,9 @@ ignore = [
 [tool.coverage.run]
 # Django's `--parallel` runs tests in worker processes, so coverage must follow them
 # (multiprocessing) and write one data file per process (parallel); `coverage combine`
-# merges those files before any report.
-concurrency = ["multiprocessing"]
+# merges those files before any report. "thread" keeps the default thread tracing on as
+# well: naming only "multiprocessing" would switch it off (39.1 review IN-01).
+concurrency = ["multiprocessing", "thread"]
 parallel = true
 source = ["solsys_code", "src/fomo", "src/templatetags"]
 omit = ["src/fomo/_version.py", "*/migrations/*", "*/tests/*"]

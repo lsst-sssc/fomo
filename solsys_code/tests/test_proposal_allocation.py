@@ -16,6 +16,10 @@ from django.utils import timezone
 from tom_common.exceptions import ImproperCredentialsException
 
 from solsys_code import proposal_allocation as pa
+from solsys_code.campaign_attribution import (
+    LCO_OBSCODE_SITE_CLASS,
+    LCO_SITE_CLASS_OBSCODES,
+)
 from solsys_code.models import CampaignRun, ProposalTimeAllocation, WatchedProposal
 from solsys_code.solsys_code_observatory.models import Observatory
 
@@ -528,6 +532,69 @@ class ProposalCodeFetchabilityTests(TestCase):
         (attempted, _rows, _failed, _first, not_fetchable), _urls = self._refresh()
         self.assertEqual(attempted, 3)
         self.assertEqual(not_fetchable, 0)
+
+    def test_a_run_at_a_listed_lco_telescope_is_fetched(self):
+        """41.1-18 (FIX-12; SEED-261007-j63): any telescope in ``LCO_SITE_CLASS_OBSCODES`` counts as an LCO site."""
+        coj_1m0 = sorted(LCO_SITE_CLASS_OBSCODES[('coj', '1m0')])[0]
+        lco_telescope = Observatory.objects.create(
+            obscode=coj_1m0,
+            name='Demo LCO COJ 1m0 telescope',
+            short_name='COJ 1m0',
+            lat=-31.273,
+            lon=149.0706,
+            altitude=1167.5,
+            timezone='Australia/Sydney',
+            observations_type=Observatory.OPTICAL_OBSTYPE,
+        )
+        self._run('LCO2026B-020', source=CampaignRun.Source.CLASSICAL_FILE, site=lco_telescope)
+        self._run('117.2A2N.001', source=CampaignRun.Source.CLASSICAL_FILE, site=self.la_silla)
+
+        self.assertIn('LCO2026B-020', pa.proposal_codes_to_fetch())
+        self.assertNotIn('LCO2026B-020', pa.proposal_codes_not_fetchable())
+        # A non-LCO obscode (809, La Silla) is still not fetchable.
+        self.assertNotIn('117.2A2N.001', pa.proposal_codes_to_fetch())
+        self.assertIn('117.2A2N.001', pa.proposal_codes_not_fetchable())
+
+    def test_portal_site_obscodes_are_exactly_the_twenty_seven_listed_codes(self):
+        """The portal-fetchable obscodes are exactly these twenty-seven (SOAR's I33 plus the 26 LCO
+        telescopes, the twelve 0.4-metre ones added by Phase 42.1 D-18); a change to either table must
+        change this literal on purpose."""
+        self.assertEqual(
+            pa._PORTAL_SITE_OBSCODES,
+            frozenset(
+                {
+                    'E10',
+                    'F65',
+                    'I33',
+                    'K91',
+                    'K92',
+                    'K93',
+                    'L09',
+                    'Q58',
+                    'Q59',
+                    'Q63',
+                    'Q64',
+                    'T03',
+                    'T04',
+                    'V37',
+                    'V38',
+                    'V39',
+                    'V45',
+                    'V47',
+                    'W79',
+                    'W85',
+                    'W86',
+                    'W87',
+                    'W89',
+                    'Z17',
+                    'Z21',
+                    'Z24',
+                    'Z31',
+                }
+            ),
+        )
+        self.assertTrue(set(LCO_OBSCODE_SITE_CLASS) <= pa._PORTAL_SITE_OBSCODES)
+        self.assertNotIn('809', pa._PORTAL_SITE_OBSCODES)
 
     def test_queue_sourced_run_codes_are_fetched_with_no_site(self):
         self._run(

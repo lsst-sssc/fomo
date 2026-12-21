@@ -12,11 +12,13 @@ write is a redirect to the login page, never a 403 (D-08). The guard's own login
 calendar page, not the refused URL: delete-event and update-todo act on a plain GET upstream, so a ``next``
 pointing at them would replay the write as soon as the visitor logged in.
 
-A write that fails Django's CSRF check never reaches these decorators: ``CsrfViewMiddleware`` refuses it first
-and tom_common's ``Raise403Middleware`` turns the 403 into a login redirect whose ``next`` is the refused path
-(htmx: ``HX-Redirect``). A GET of that path writes nothing (``require_POST`` answers 405 on delete-event,
-create-todo and update-todo; create-event and update-event only render a form on GET). Both refusal paths are
-pinned by ``AnonymousCalendarWriteTest`` and ``AnonymousCsrfFailureWriteTest``.
+A write that fails Django's CSRF check never reaches these decorators: ``CsrfViewMiddleware`` refuses it first,
+tom_common's ``Raise403Middleware`` turns the 403 into a login redirect whose ``next`` is the refused path, and
+tom_common's ``HTMXRedirectMiddleware`` turns that redirect into an ``HX-Redirect`` for an htmx request (the same
+middleware turns this module's own login redirect into an ``HX-Redirect`` too). A GET of that path writes nothing
+(``require_POST`` answers 405 on delete-event, create-todo and update-todo; create-event and update-event only
+render a form on GET). Both refusal paths are pinned by ``AnonymousCalendarWriteTest`` and
+``AnonymousCsrfFailureWriteTest``.
 
 The decorators keep no state between requests: they decide from ``request.user`` and ``request.method`` alone.
 """

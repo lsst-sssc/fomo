@@ -15,8 +15,7 @@ Phase 27 -- and which now collides with the real, differently-named
 import difflib
 import logging
 import re
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
 import requests
@@ -764,20 +763,20 @@ def parse_obs_window(
         h1 = _to_24h(int(h1_raw), meridiem1)
         h2 = _to_24h(int(h2_raw), meridiem2)
         m1, m2 = int(m1), int(m2)
-        start = datetime(obs_date.year, obs_date.month, obs_date.day, h1, m1, tzinfo=dt_timezone.utc)
-        end = datetime(obs_date.year, obs_date.month, obs_date.day, h2, m2, tzinfo=dt_timezone.utc)
+        start = datetime(obs_date.year, obs_date.month, obs_date.day, h1, m1, tzinfo=UTC)
+        end = datetime(obs_date.year, obs_date.month, obs_date.day, h2, m2, tzinfo=UTC)
         return window_start, window_end, '', False, start, end, False
 
     match = _APPROX_HOUR.search(ut_range_raw or '')
     if match:
         h = _to_24h(int(match.group(1)), match.group(2))
-        start = datetime(obs_date.year, obs_date.month, obs_date.day, h, 0, tzinfo=dt_timezone.utc)
+        start = datetime(obs_date.year, obs_date.month, obs_date.day, h, 0, tzinfo=UTC)
         return window_start, window_end, '', False, start, None, False
 
     match = _BARE_HOUR_UTC.search(ut_range_raw or '')
     if match:
         h = int(match.group(1))
-        start = datetime(obs_date.year, obs_date.month, obs_date.day, h, 0, tzinfo=dt_timezone.utc)
+        start = datetime(obs_date.year, obs_date.month, obs_date.day, h, 0, tzinfo=UTC)
         return window_start, window_end, '', False, start, None, False
 
     # Fallback: obs_date is valid but UT range isn't parseable at all (blank, garbage
@@ -785,7 +784,7 @@ def parse_obs_window(
     # Flagged via ut_needs_review=True (CR-02) since this fallback always resolves to the
     # same timestamp for a given obs_date, so two distinct rows sharing telescope+date
     # both falling back here would otherwise collide on the natural key.
-    start = datetime(obs_date.year, obs_date.month, obs_date.day, 0, 0, tzinfo=dt_timezone.utc)
+    start = datetime(obs_date.year, obs_date.month, obs_date.day, 0, 0, tzinfo=UTC)
     return window_start, window_end, '', False, start, None, True
 
 
@@ -902,7 +901,8 @@ def unlink_event_from_run(events: CalendarEvent | int | Any, run: CampaignRun | 
     The inverse of :func:`adopt_event_into_run`: where that function links an event to a
     run, this one is the single writer that clears the link again, for every call site that
     needs to (RESEARCH.md Pitfall 2) -- the attribution-undo view's conditional per-pair
-    clear, the reconciler's bulk detach step, and the admin's standalone clear branch. Like
+    clear and the admin's standalone clear branch (the reconciler's bulk detach step was a
+    third caller until FIX-02, Phase 41.1, made it delete its own stale container). Like
     its mirror, it never touches a ``CalendarEvent`` field and never removes a row --
     clearing an attribution is a change to three link/audit values on the companion row,
     nothing else (ROADMAP criterion 4). The three fields cleared, and their shared value of

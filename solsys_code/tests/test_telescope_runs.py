@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -83,8 +83,8 @@ class TestTelescopeRuns(TestCase):
         return super().setUp()
 
     def _assert_time_close(self, computed: Time, expected_iso: str, max_seconds: float = 120.0) -> None:
-        expected = datetime.fromisoformat(expected_iso).replace(tzinfo=timezone.utc)
-        computed_dt = computed.to_datetime(timezone=timezone.utc)
+        expected = datetime.fromisoformat(expected_iso).replace(tzinfo=UTC)
+        computed_dt = computed.to_datetime(timezone=UTC)
         delta = abs((computed_dt - expected).total_seconds())
         self.assertLessEqual(delta, max_seconds, f'{computed_dt} not within {max_seconds}s of {expected}')
 
@@ -214,8 +214,8 @@ class TestTelescopeRuns(TestCase):
         self._assert_time_close(twilight_start, twi_start_ref)
 
         santiago = ZoneInfo('America/Santiago')
-        twilight_end_local = twilight_end.to_datetime(timezone=timezone.utc).astimezone(santiago)
-        twilight_start_local = twilight_start.to_datetime(timezone=timezone.utc).astimezone(santiago)
+        twilight_end_local = twilight_end.to_datetime(timezone=UTC).astimezone(santiago)
+        twilight_start_local = twilight_start.to_datetime(timezone=UTC).astimezone(santiago)
         self.assertEqual((twilight_end_local.hour, twilight_end_local.minute), (19, 16))
         self.assertEqual((twilight_start_local.hour, twilight_start_local.minute), (6, 8))
 
@@ -457,6 +457,32 @@ class TestTelescopeRuns(TestCase):
         with self.assertRaises(ValueError):
             parse_run_line('NTT EFOSC2 allocation 9-13 July [0110.C-0234')
 
+    def test_parse_run_line_bare_proposal_code_raises_with_the_fix(self):
+        """FIX-07: a leading token that contains a digit and is not a SITES key (or the start of
+        one) is a bare proposal code. It is refused, before the status check, with a message that
+        says to bracket it -- not mis-read as the telescope. This rule relies on no SITES key
+        containing a digit (asserted here); a telescope name with a digit would need it revisited."""
+        self.assertFalse(any(char.isdigit() for key in SITES for char in key))
+        for code in ('KEY2026B-004', '117.2A2N.001', 'GS-2026A-FT-115'):
+            with self.subTest(code=code):
+                with self.assertRaises(ValueError) as ctx:
+                    parse_run_line(f'{code} NTT EFOSC2 allocation 9-13 July')
+                self.assertEqual(
+                    str(ctx.exception),
+                    f'The line starts with a bare proposal code ("{code}"). Put the proposal code in brackets, '
+                    f'for example [{code}], so it is not read as a telescope.',
+                )
+
+    def test_parse_run_line_bracketed_proposal_code_still_parses(self):
+        """FIX-07: the bracketed form of the same code, and a telescope-first line with no code, still parse."""
+        result = parse_run_line('NTT EFOSC2 allocation 9-13 July [KEY2026B-004]')
+        self.assertEqual((result.telescope, result.proposal), ('NTT', 'KEY2026B-004'))
+        result = parse_run_line('[KEY2026B-004] NTT EFOSC2 allocation 9-13 July')
+        self.assertEqual((result.telescope, result.proposal), ('NTT', 'KEY2026B-004'))
+        with self.assertRaises(ValueError) as ctx:
+            parse_run_line('Magellan Proto-Lightspeed Jul 8-12 (proposed)')
+        self.assertNotIn('bare proposal code', str(ctx.exception))
+
 
 # A site no other test uses (coordinates in particular), so the first sun_event() call for it is a
 # cache miss in any process, whatever ran before. Used unsaved: sun_event() reads attributes only.
@@ -529,6 +555,17 @@ class TestSunEventMemo(SimpleTestCase):
                 self.assertEqual(len(direct), 2)
                 for got, want in zip(memoised, direct, strict=True):
                     self.assertEqual((got.jd1, got.jd2), (want.jd1, want.jd2))
+
+    def test_cached_crossings_builds_its_location_with_the_shared_builder(self):
+        """39.1 IN-06: the memoised search builds its EarthLocation through the same
+        Observatory.earth_location_from() that to_earth_location() uses, once per cache miss."""
+        fields = MEMO_PROBE_SITE_FIELDS
+        args = (fields['lon'], fields['lat'], fields['altitude'], fields['timezone'], date(2026, 8, 25), -15.0)
+        with mock.patch.object(Observatory, 'earth_location_from', wraps=Observatory.earth_location_from) as spy:
+            telescope_runs._cached_crossings(*args)
+            spy.assert_called_once_with(fields['lon'], fields['lat'], fields['altitude'])
+            telescope_runs._cached_crossings(*args)
+            self.assertEqual(spy.call_count, 1, 'a cache hit rebuilt the location')
 
     def test_each_key_component_is_its_own_entry(self):
         base_date = date(2026, 8, 21)
@@ -658,9 +695,19 @@ STAGE1_SITE_GEOMETRY = {
     'FTS': (-31.2734, 149.0612, 1149, 'Australia/Sydney'),
 }
 
-# One date in each DST-change month for both zones (2026-04-05: Santiago and Sydney both leave DST),
-# plus the two solstices.
-ORACLE_DATES = (date(2026, 4, 5), date(2026, 6, 21), date(2026, 12, 21))
+# Every date is checked at every site. The nights of 2026-04-04 (both America/Santiago and
+# Australia/Sydney leave DST during it), 2026-09-05 (America/Santiago starts DST during it) and
+# 2026-10-03 (Australia/Sydney starts DST during it) each span a 2026 transition for the zone named;
+# 2026-04-05 is the first night after the April transitions; plus the two solstices. Only the
+# local-noon anchor depends on the timezone, not the search itself.
+ORACLE_DATES = (
+    date(2026, 4, 4),
+    date(2026, 4, 5),
+    date(2026, 6, 21),
+    date(2026, 9, 5),
+    date(2026, 10, 3),
+    date(2026, 12, 21),
+)
 
 # At 59.9 N / 10.75 E / 0 m (Europe/Oslo) the -15 degree threshold stops being crossed twice in spring.
 # Found once by running the dense-scan oracle above for each date from 2026-04-20 to 2026-05-10:
@@ -736,3 +783,66 @@ class TestCrossingSearchMatchesDenseScan(SimpleTestCase):
                 self.assertEqual(len(found), len(reference))
                 for new, old in zip(found, reference, strict=True):
                     self.assertLessEqual(abs((new - old).to_value(u.s)), 1.0)
+
+
+class TestCrossingSearchEdges(SimpleTestCase):
+    """39.1 IN-02 and IN-03: the scan window stays closed and exact zeros are handled."""
+
+    ANCHOR = Time('2026-06-10T16:00:00', scale='utc')
+
+    @classmethod
+    def _fake_altitude(cls, altitude_of_offset):
+        """A stand-in for _solar_altitude() whose value is a function of the offset from ANCHOR.
+
+        Offsets are rounded to the millisecond so a sample or midpoint the search places exactly
+        on a whole second (for example 21600 s) gives an exactly-zero value.
+        """
+
+        def _fake(times, location):
+            offsets = np.round(np.atleast_1d((times - cls.ANCHOR).to_value(u.s)), 3)
+            return altitude_of_offset(offsets)
+
+        return _fake
+
+    def test_non_dividing_step_still_scans_to_the_end_of_the_window(self):
+        """IN-02: a 26-minute step (which does not divide 24 h) still samples exactly 86400 s after
+        the anchor, never past it, and its crossings agree with the dense scan to 1 s."""
+        lat, lon, altitude, tz = STAGE1_SITE_GEOMETRY['Magellan-Clay']
+        anchor = _local_noon_utc(date(2026, 6, 10), tz)
+        location = _earth_location(lat, lon, altitude)
+        threshold = _crossing_threshold(altitude, 'sun')
+        with mock.patch('solsys_code.telescope_runs._solar_altitude', wraps=telescope_runs._solar_altitude) as spy:
+            found = _find_crossing(anchor, location, threshold, search_hours=24, coarse_step_min=26)
+        coarse_offsets = (spy.call_args_list[0].args[0] - anchor).to_value(u.s)
+        self.assertAlmostEqual(float(coarse_offsets.max()), 86400.0, delta=1e-3)
+        self.assertAlmostEqual(float(coarse_offsets[-1]), 86400.0, delta=1e-3)
+        reference = _dense_scan_reference(anchor, location, threshold)
+        self.assertEqual(len(found), 2)
+        for new, old in zip(found, reference, strict=True):
+            self.assertLessEqual(abs((new - old).to_value(u.s)), 1.0)
+
+    def test_exact_zero_sample_is_reported_once_at_that_sample(self):
+        """IN-03: an altitude exactly on the threshold at a coarse sample (21600 s, sample 36) that
+        changes sign there is one crossing, reported at that sample; the second crossing is still found."""
+
+        def altitude(offsets):
+            # Rises through zero at 21600 s, peaks at 43200 s, falls through zero at 64555 s.
+            return np.where(offsets <= 43200.0, offsets - 21600.0, 64800.0 - offsets - 245.0)
+
+        with mock.patch('solsys_code.telescope_runs._solar_altitude', side_effect=self._fake_altitude(altitude)):
+            found = _find_crossing(self.ANCHOR, None, 0.0)
+        offsets = [(t - self.ANCHOR).to_value(u.s) for t in found]
+        self.assertEqual(len(offsets), 2, offsets)
+        self.assertAlmostEqual(offsets[0], 21600.0, delta=1e-3)
+        self.assertAlmostEqual(offsets[1], 64555.0, delta=0.1)
+
+    def test_exact_zero_midpoint_stops_the_bisection_there(self):
+        """IN-03: a bisection midpoint exactly on the threshold (21900 s, the first midpoint of the
+        21600-22200 s bracket) is the crossing; the search no longer slides toward the upper end."""
+        with mock.patch(
+            'solsys_code.telescope_runs._solar_altitude',
+            side_effect=self._fake_altitude(lambda offsets: offsets - 21900.0),
+        ):
+            found = _find_crossing(self.ANCHOR, None, 0.0)
+        self.assertEqual(len(found), 1)
+        self.assertAlmostEqual((found[0] - self.ANCHOR).to_value(u.s), 21900.0, delta=1e-3)

@@ -35,7 +35,8 @@ from tom_common.exceptions import ImproperCredentialsException
 from tom_observations.facilities.lco import LCOFacility
 from tom_observations.facilities.ocs import make_request
 
-from solsys_code.campaign_attribution import LCO_SITE_CODE_TO_OBSCODE, OBSERVED_TELESCOPE_OBSCODES
+from solsys_code.campaign_attribution import LCO_SITE_CLASS_OBSCODES, OBSERVED_TELESCOPE_OBSCODES
+from solsys_code.constants import PORTAL_REQUEST_TIMEOUT_SECONDS
 from solsys_code.models import CampaignRun, ProposalTimeAllocation, WatchedProposal
 
 # D-06: a deliberate, fixed rule of thumb with precedent in the NOIRLab/LCO proposal
@@ -57,7 +58,7 @@ ESTIMATE_ALLOCATION_TYPES = ('std',)
 # ESTIMATE_ALLOCATION_TYPES above are summed into the estimate.
 _ALLOCATION_TYPES = ('std', 'rr', 'tc', 'realtime')
 
-_API_TIMEOUT_SECONDS = 10
+_API_TIMEOUT_SECONDS = PORTAL_REQUEST_TIMEOUT_SECONDS
 
 
 class PortalUnavailable(Exception):  # noqa: N818 -- exact symbol name given by 37-02-PLAN.md Task 3
@@ -89,15 +90,18 @@ _PROPOSAL_CODE_RE = re.compile(r'^[A-Za-z0-9._-]{1,100}$')
 # portal. A classical schedule file can carry any observatory's proposal token (e.g. an ESO code on an
 # NTT line), and the portal answers such a code with an HTTP error, which failed this step on every tick.
 # The rule is run provenance, not code shape: a run's code is fetchable when the run came from the
-# LCO/SOAR queue, or its resolved site is one of the LCO/SOAR observatories ``campaign_attribution``
-# already verifies (FTN/FTS/SOAR today; the set grows when its alias tables grow, so it is derived from
-# them and never re-listed here). A code shape regex was rejected: nothing records the portal's naming,
-# so it would be a guess (see also WR-07 above, which keeps the charset guard a charset guard only).
+# LCO/SOAR queue, or its resolved site is an LCO telescope ``campaign_attribution`` lists: any (site,
+# class) telescope in ``LCO_SITE_CLASS_OBSCODES`` (41.1-18, FIX-12: the FTN/FTS 2-metres and each LCO
+# 1-metre and, since 42.1 D-18, each LCO 0.4-metre) or one of the FTN/FTS/SOAR label obscodes in
+# ``OBSERVED_TELESCOPE_OBSCODES``. The set grows when those tables grow, so it is derived from them and
+# never re-listed here. A code shape regex was
+# rejected: nothing records the portal's naming, so it would be a guess (see also WR-07 above, which
+# keeps the charset guard a charset guard only).
 # ``telescope_class`` is deliberately NOT a branch: operators set it by hand with a different meaning
 # and ``derive_telescope_class()`` infers it from free text, so a false positive here would re-create F7.
 # A false negative is benign: the code is counted as not fetchable, and the tally says "not yet known".
 _PORTAL_RUN_SOURCES = (CampaignRun.Source.LCO_QUEUE, CampaignRun.Source.SOAR_QUEUE)
-_PORTAL_SITE_OBSCODES = frozenset(OBSERVED_TELESCOPE_OBSCODES.values()) | frozenset(LCO_SITE_CODE_TO_OBSCODE.values())
+_PORTAL_SITE_OBSCODES = frozenset(OBSERVED_TELESCOPE_OBSCODES.values()).union(*LCO_SITE_CLASS_OBSCODES.values())
 
 
 def proposal_codes_to_fetch() -> list[str]:
@@ -105,7 +109,8 @@ def proposal_codes_to_fetch() -> list[str]:
 
     That is every active ``WatchedProposal`` code, plus every distinct non-blank
     ``CampaignRun.proposal_code`` whose run came from the LCO/SOAR queue or whose resolved site is
-    one of the LCO/SOAR observatories ``campaign_attribution`` names (F7, quick task 261002-gev). A
+    an LCO telescope (``LCO_SITE_CLASS_OBSCODES``) or SOAR, as ``campaign_attribution`` names them (F7,
+    quick task 261002-gev; 41.1-18). A
     code that is also an active watched proposal, or that also sits on a fetchable run, is fetched.
 
     Uses ``.values_list(..., flat=True).distinct()`` on both sides so no ``CampaignRun``

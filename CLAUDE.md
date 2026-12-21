@@ -35,7 +35,7 @@ python manage.py test solsys_code.tests.test_views.TestSplitNumberUnitRegex   # 
 coverage erase && coverage run manage.py test --exclude-tag functional --exclude-tag ephemeris_segfault --parallel && coverage combine && coverage report   # with coverage (combine the per-process data files first)
 
 # Lint / format: run through pre-commit, which pins ruff to the version .pre-commit-config.yaml
-# enforces (v0.16.9) -- an unpinned `ruff` on PATH can report findings the enforced gate does not
+# enforces (v0.17.6) -- an unpinned `ruff` on PATH can report findings the enforced gate does not
 # have (see D-07). Single quotes, 120-col line length.
 pre-commit run ruff --all-files
 pre-commit run ruff-format --all-files
@@ -95,9 +95,10 @@ Tests that need a real browser (`StaticLiveServerTestCase` + Playwright) are tag
 `@tag('functional')` so pre-commit and the CI unit-test matrix can skip them with
 `--exclude-tag functional`; the CI `functional-tests` job runs them with `--tag functional`.
 The unit suite runs in parallel worker processes (`--parallel`, one per CPU). `[tool.coverage.run]` in
-`pyproject.toml` sets `concurrency = ["multiprocessing"]` and `parallel = true`, so each process writes its own
-`.coverage.*` file and `coverage combine` must run before `coverage report`/`html`/`xml`, after a
-`coverage erase` that drops files an interrupted run left behind. Under the test command
+`pyproject.toml` sets `concurrency = ["multiprocessing", "thread"]` and `parallel = true` (`"thread"` keeps
+coverage's thread tracing on alongside the worker processes), so each process writes its own `.coverage.*` file
+and `coverage combine` must run before `coverage report`/`html`/`xml`, after a `coverage erase` that drops files
+an interrupted run left behind. Under the test command
 `src/fomo/settings.py` gives each test process its own `LocMemCache`, so workers never share or clear each
 other's cache, and `MD5PasswordHasher` (Django's documented "speeding up the tests" setting) instead of
 PBKDF2. Both overrides sit in one `if len(sys.argv) > 1 and sys.argv[1] == 'test':` block above the
@@ -119,7 +120,10 @@ locally. It still runs when you name it directly.
 ## Conventions
 
 - Database is local SQLite (`src/fomo_db.sqlite3`); `DEBUG=True` and the secret key in `settings.py` are
-  dev defaults — production overrides belong in a `local_settings.py` (imported at the end of `settings.py`).
+  dev defaults — production overrides belong in `src/fomo/local_settings.py` (gitignored; `settings.py` star-imports it
+  at its end as `fomo.local_settings`, an absolute import, so a checkout without the file still starts and an
+  `ImportError` raised inside the file is not swallowed; it must sit in `src/fomo/` — a copy anywhere else is
+  silently ignored).
 - Targets are `NON_SIDEREAL`; default target permission is `OPEN` and `AUTH_STRATEGY='READ_ONLY'`.
 - **Target test factories:** when fixturing a `Target` in tests or notebooks, always use
   `tom_targets.tests.factories.NonSiderealTargetFactory`, never `SiderealTargetFactory` — FOMO is
@@ -133,18 +137,23 @@ locally. It still runs when you name it directly.
   ruff and ruff-format, and runs the Django tests minus the `functional`, `ephemeris_segfault` and
   `migration` tags, in parallel with combined coverage (`django-test` hook, about 80 seconds on the developer
   machine since Phase 39.1; code commits no longer need `SKIP=django-test` -- keep it for a deliberately red
-  work-in-progress commit). Sphinx docs are built only in CI. CI (`.github/workflows/`) tests Python 3.10–3.12.
+  work-in-progress commit). Sphinx docs are built only in CI. CI (`.github/workflows/`) tests Python 3.11–3.14.
 - The repo is generated from the LINCC python-project-template (`.copier-answers.yml`). The template's
   CI/pre-commit files assume pytest; after each `copier update` the test steps in
   `testing-and-coverage.yml`, `smoke-test.yml` and `.pre-commit-config.yaml` must be re-pointed at
   `manage.py test`, and the `ruff-pre-commit` rev (stale upstream) re-bumped — these are deliberate local
   divergences, as are the `--exclude-tag ephemeris_segfault` on the test steps, `--exclude-tag migration` on
   the `django-test` hook (hook only; CI runs the migration tests), `--parallel` with
-  `coverage erase`/`coverage combine` on the CI unit-test step and the `django-test` hook, the
+  `coverage combine` on the CI unit-test step and the `django-test` hook (only the hook also has
+  `coverage erase`), the
   `concurrency`/`parallel` keys in `[tool.coverage.run]` (the daily smoke test stays serial on purpose: it is
   the one whole-suite run in a single process), and the pre-executed-notebook
-  hook path `docs/notebooks/pre_executed/`. Answer `custom_install: custom`, never `retrofit` (which strips
-  the ruff config).
+  hook path `docs/notebooks/pre_executed/`; so are the CI hardening changes, which must also survive a
+  `copier update`: job and install-step `timeout-minutes`, no `sudo apt-get update` outside the docs build's
+  pandoc step, and the `~/.cache/sorcha` cache plus "Seed MPC observatory codes" step (from
+  `solsys_code/tests/data/ObsCodes.json.gz`) in every job that imports `solsys_code.ephem_utils` (including
+  `build-documentation.yml`, whose scout notebook imports it via `fomo.urls`), plus a `timeout-minutes` on its
+  `Build docs` step. Answer `custom_install: custom`, never `retrofit` (which strips the ruff config).
 - **Verify the checked-out branch before any branch-implicit git command** (`rebase`, `reset`,
   `merge`, `cherry-pick`, `commit --amend`, etc.) — these operate on whatever `HEAD` currently
   points to, not the branch name mentioned in a prior command. `git push origin <branch>` in
@@ -163,7 +172,7 @@ locally. It still runs when you name it directly.
   second runbook page is covered automatically with no list to keep in sync — any page under
   `docs/runbooks/` whose documented behavior the change affects (today's only instance:
   `docs/runbooks/telescope_runs_calendar.rst`, wired into the Sphinx toctree at
-  `docs/index.rst:24`). Notebook pairing reference (kept for lookup, not as the rule's scope):
+  `docs/index.rst:26`). Notebook pairing reference (kept for lookup, not as the rule's scope):
   `solsys_code/telescope_runs.py` -> `telescope_runs_demo.ipynb`;
   `solsys_code/management/commands/load_telescope_runs.py` -> `load_telescope_runs_demo.ipynb`;
   `solsys_code/observation_projector.py` and
@@ -175,6 +184,9 @@ locally. It still runs when you name it directly.
   (the admin-editable watched-proposal contract — bare invocation, `last_run_at`/
   `last_run_summary`, per-proposal failure isolation — is covered by that same notebook,
   not a second one);
+  `docs/notebooks/fomo_nb_utils.py` -> every notebook under `docs/notebooks/pre_executed/`
+  (all eight call its `setup_scratch_django` / `teardown_scratch_django`; a behavior change to the
+  helper re-executes every one of them);
   `solsys_code/unattended.py`, `solsys_code/notifications.py`,
   `solsys_code/management/commands/run_unattended.py` and
   `solsys_code/management/commands/check_unattended.py` -> the runbook's
@@ -271,19 +283,19 @@ experiment actually validates). Either failing is a meaningful result.
 
 ## Languages
 
-- Python 3.10+ - Core application and TOM Toolkit backend (Django-based)
+- Python 3.11+ - Core application and TOM Toolkit backend (Django-based)
 - HTML/CSS/JavaScript - Django templates and frontend components (Bootstrap 4 based)
 
 ## Runtime
 
-- Python 3.10, 3.11, 3.12 (tested across versions via GitHub Actions)
+- Python 3.11–3.14 (CI runs 3.11, 3.12 and 3.14 via GitHub Actions)
 - `pip` - Python package management
 - Lockfile: `pyproject.toml` (PEP 517/518 compliant)
 
 ## Frameworks
 
 - Django 2.1+ (via TOM Toolkit) - Web framework for TOM Toolkit-based TOM application
-- TOM Toolkit 3.1.0+ - Target and Observation Manager framework for Solar System object follow-up
+- TOM Toolkit 3.2.2+ - Target and Observation Manager framework for Solar System object follow-up
 - Django REST Framework - REST API support (`rest_framework`, `rest_framework.authtoken`)
 - Django Crispy Forms (`crispy_forms`, `crispy_bootstrap4`) - Form rendering with Bootstrap 4
 - Bootstrap 4 (`bootstrap4`) - CSS framework
@@ -295,12 +307,14 @@ experiment actually validates). Either failing is a meaningful result.
 - coverage - Code coverage of the Django test suite (CI and the django-test pre-commit hook)
 - setuptools 62+ - Package building
 - setuptools_scm 6.2+ - Version management from git tags
-- ruff 0.16.9 - Linting and code formatting (pinned by the ruff-pre-commit rev; dev extra ruff>=0.16)
+- ruff 0.17.6 - Linting and code formatting (pinned by the ruff-pre-commit rev; dev extra ruff>=0.17.6)
 - Sphinx - Documentation generation
 
 ## Key Dependencies
 
-- tomtoolkit>=3.1.0 - TOM Toolkit framework for observatory management and observations
+- tomtoolkit>=3.2.2 - TOM Toolkit framework for observatory management and observations (not 3.2.1: its migrations default existing users to SIDEREAL)
+- whitenoise>=6.12.0 - Serves collected static files when DEBUG=False (no separate web server needed)
+- gunicorn>=27.0.1 - Production WSGI server, in the `deploy` extra (see `docs/deploy/gunicorn_systemd.rst`)
 - tom_fink>=1.0.0 - Fink alert stream integration
 - tom_alertstreams - Alert stream handling framework
 - sorcha - Solar System object simulation and planning
@@ -328,19 +342,19 @@ experiment actually validates). Either failing is a meaningful result.
 
 - Environment variables via `os.getenv()` (see INTEGRATIONS.md for env var list)
 - Django settings module: `src.fomo.settings`
-- Local settings override via `local_settings.py` import (fallback: no error on missing)
-- `pyproject.toml` - Main configuration (Python 3.10+ required, version dynamic via setuptools_scm)
-- `.readthedocs.yml` - ReadTheDocs build configuration (Python 3.10, Sphinx)
+- Local settings override via `src/fomo/local_settings.py`, imported as `fomo.local_settings` (a missing file is tolerated; an `ImportError` inside it is raised)
+- `pyproject.toml` - Main configuration (Python 3.11+ required, version dynamic via setuptools_scm)
+- `.readthedocs.yml` - ReadTheDocs build configuration (Python 3.11, Sphinx)
 - `.pre-commit-config.yaml` - Pre-commit hooks (ruff, ruff-format, notebook checks, pyproject and workflow validation, django-test)
 - Ruff config in `pyproject.toml` - Format style (single quotes), line length 120
 
 ## Platform Requirements
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.11, 3.12 or 3.14 (3.11–3.14 supported)
 - Git (for setuptools_scm version management)
 - SQLite3 support
 - Pandoc (optional, for Jupyter notebook rendering in docs)
-- Python 3.10+
+- Python 3.11+
 - SQLite3 or PostgreSQL (configurable via `DATABASES` setting)
 - Static file serving setup (via Django `STATIC_URL`, `STATIC_ROOT`, `MEDIA_ROOT`)
 - WSGI application server (configured at `src.fomo.wsgi.application`)
@@ -364,7 +378,7 @@ experiment actually validates). Either failing is a meaningful result.
 - Snake case for all variables and parameters (e.g., `target_id`, `start_time`, `obscode`, `test_observatory`)
 - Constants use UPPER_CASE (e.g., `AU_KM`, `SEC_PER_DAY`, `PI_OVER_2`, `MJD_TO_JD_CONVERSION`)
 - Class attributes and properties follow snake case (e.g., `test_target`, `bary_vec`, `sun_dict`)
-- Use modern Python type hints (Python 3.10+): `tuple[float, float]`, `dict[str, Any]`, `Optional[dict[str, Any]]`
+- Use modern Python type hints (Python 3.11+): `tuple[float, float]`, `dict[str, Any]`, `Optional[dict[str, Any]]`
 - Return type annotations on methods: `def form_valid(self, form: EphemerisForm) -> HttpResponse:`
 - Parameter type annotations where helpful: `def query(self, obscode: str, dbg: bool = False)`
 - PascalCase for class names (e.g., `Observatory`, `EphemerisForm`, `JPLSBDBQuery`, `FakeSorchaArgs`)
@@ -374,7 +388,7 @@ experiment actually validates). Either failing is a meaningful result.
 
 - Line length: 120 characters (enforced by `ruff` and `black`)
 - Quote style: Single quotes preferred by ruff formatter (e.g., `'ephem_form.html'`)
-- Target Python version: 3.10+
+- Target Python version: 3.11+ (ruff `target-version = "py311"`)
 - Tool: `ruff` for linting and formatting
 - Configuration in `pyproject.toml`: `[tool.ruff]`
 - Pre-commit hook runs `ruff --fix` and `ruff-format` on all Python files

@@ -30,3 +30,12 @@ DEFAULT_LOG_FILE = '/var/log/fomo/unattended.log'
 # crontab template also document cannot drift between the two modules' own copies the way
 # WR-36 found it already had.
 CRON_INTERVAL_MINUTES = 15
+
+# FIX-16 / 42.1 D-22, IN-04 (42.1-REVIEW.md): the single source of the per-request timeout, in seconds, on
+# every LCO portal request the unattended path makes except a request-group listing page (that one is
+# ``backfill_lco_observations._LISTING_TIMEOUT_SECONDS``, 30 seconds, because a page carries up to 100 nested
+# requests). ``calendar_utils``, ``proposal_allocation`` and ``observation_blocks`` each keep a module-level
+# ``_API_TIMEOUT_SECONDS`` that is this value, and the manual ``backfill_lco_observation_records`` command passes
+# this name itself. ``requests`` applies it to each socket wait (connect, and each wait between received bytes),
+# not to the whole request.
+PORTAL_REQUEST_TIMEOUT_SECONDS = 10

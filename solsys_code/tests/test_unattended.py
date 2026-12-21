@@ -17,8 +17,7 @@ import os
 import re
 import stat
 import tempfile
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from smtplib import SMTPAuthenticationError
@@ -30,8 +29,10 @@ import requests
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
+from django.db import IntegrityError
 from django.db.models.signals import post_save
 from django.test import TestCase, override_settings
+from tom_calendar.models import CalendarEvent
 from tom_common.exceptions import ImproperCredentialsException
 from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
@@ -40,7 +41,9 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 from solsys_code import notifications, unattended
 from solsys_code import observation_projector as op
 from solsys_code.allocation_projector import allocation_events
+from solsys_code.calendar_utils import insert_or_create_calendar_event
 from solsys_code.campaign_reconciler import reconcile_run
+from solsys_code.campaign_system_links import LinkCounts
 from solsys_code.campaign_utils import create_system_link
 from solsys_code.models import CampaignRun, WatchedProposal
 from solsys_code.observation_blocks import FomoLCOFacility, select_schedule_block
@@ -306,7 +309,7 @@ class TestNotification(UnattendedTestBase):
         with patch('solsys_code.unattended.reconcile_run', side_effect=RuntimeError('boom')):
             with self.assertRaises(SystemExit):
                 call_command('run_unattended')
-            old_time = datetime.now(dt_timezone.utc) - timedelta(hours=25)
+            old_time = datetime.now(UTC) - timedelta(hours=25)
             unattended.save_state(['reconcile'], old_time)
             with self.assertRaises(SystemExit):
                 call_command('run_unattended')
@@ -392,7 +395,7 @@ class TestNotification(UnattendedTestBase):
         # indefinitely" (previously unreachable by either the 'failure' branch, since the
         # sets match, or the 'reminder' branch, since notified_at is None).
         previous_state = {'failing_steps': ['reconcile'], 'notified_at': None}
-        decision = unattended.decide_notification(previous_state, ['reconcile'], datetime.now(dt_timezone.utc))
+        decision = unattended.decide_notification(previous_state, ['reconcile'], datetime.now(UTC))
         self.assertEqual(decision, 'failure')
 
 
@@ -514,7 +517,7 @@ class TestLocalTimestamp(UnattendedTestBase):
             importlib.resources.files('tzdata').joinpath('zoneinfo/America/Los_Angeles').read_bytes()
         )
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', zoneinfo_path):
-            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, 123456, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, 123456, tzinfo=UTC))
         self.assertEqual(result, '2026-07-01T05:00:00-07:00')
 
     @skipIf(importlib.util.find_spec('tzdata') is None, 'tzdata package not installed')
@@ -524,20 +527,20 @@ class TestLocalTimestamp(UnattendedTestBase):
             importlib.resources.files('tzdata').joinpath('zoneinfo/America/Los_Angeles').read_bytes()
         )
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', zoneinfo_path):
-            result = unattended._local_timestamp(datetime(2026, 1, 1, 0, 0, 0, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC))
         self.assertEqual(result, '2025-12-31T16:00:00-08:00')
 
     def test_missing_localtime_file_falls_back_to_utc_without_raising(self):
         missing_path = Path(self.tmp_dir.name) / 'does-not-exist'
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', missing_path):
-            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=UTC))
         self.assertEqual(result, '2026-07-01T12:00:00+00:00')
 
     def test_corrupt_localtime_file_falls_back_to_utc_without_raising(self):
         corrupt_path = Path(self.tmp_dir.name) / 'localtime-corrupt'
         corrupt_path.write_bytes(b'not a tzif file')
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', corrupt_path):
-            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=UTC))
         self.assertEqual(result, '2026-07-01T12:00:00+00:00')
 
 
@@ -550,8 +553,8 @@ class TestEndBannerTimestamp(UnattendedTestBase):
 
     def test_end_banner_timestamp_differs_from_start_banner_timestamp(self):
         self._make_campaign_run()
-        start_time = datetime(2026, 1, 1, 0, 0, 0, tzinfo=dt_timezone.utc)
-        end_time = datetime(2026, 1, 1, 0, 15, 0, tzinfo=dt_timezone.utc)
+        start_time = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
+        end_time = datetime(2026, 1, 1, 0, 15, 0, tzinfo=UTC)
 
         class _FakeDateTime(datetime):
             _values = iter([start_time, end_time])
@@ -673,7 +676,7 @@ class TestStateFileAtomicWrite(UnattendedTestBase):
         self.assertEqual(leftover_temp_files, [])
 
     def test_content_round_trips_through_the_atomic_write(self):
-        now = datetime.now(dt_timezone.utc)
+        now = datetime.now(UTC)
         unattended.save_state(['reconcile', 'discovery'], now)
         state = unattended.load_state()
         self.assertEqual(state['failing_steps'], ['discovery', 'reconcile'])
@@ -689,7 +692,7 @@ class TestStateFileAtomicWrite(UnattendedTestBase):
         stale_tmp = state_dir / '.unattended-state.json.stale123.tmp'
         stale_tmp.write_text('{}')
         stale_age = unattended._CRON_TICK_INTERVAL + timedelta(minutes=1)
-        stale_mtime = (datetime.now(dt_timezone.utc) - stale_age).timestamp()
+        stale_mtime = (datetime.now(UTC) - stale_age).timestamp()
         os.utime(stale_tmp, (stale_mtime, stale_mtime))
 
         fresh_tmp = state_dir / '.unattended-state.json.fresh456.tmp'
@@ -994,8 +997,8 @@ class TestStatusRefreshKeepsBlockTimes(UnattendedTestBase):
             observation_id='500',
             status='PENDING',
             parameters={},
-            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=UTC),
         )
         block = {'state': 'ABORTED', 'start': '2026-07-01T01:00:00Z', 'end': '2026-07-01T01:40:00Z'}
         envelope = {'count': 1, 'results': [block]}
@@ -1007,8 +1010,8 @@ class TestStatusRefreshKeepsBlockTimes(UnattendedTestBase):
         self.assertIn('UnexpectedBlockPayloadError', result.summary)
         self.assertIn('LCO: failed 1', result.summary)
         self.assertEqual(record.status, 'PENDING')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=dt_timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
 
 
 class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
@@ -1083,14 +1086,14 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
     def test_a_rescheduled_request_follows_its_placed_block_until_it_completes(self):
         # Tick 1: the only block failed after taking data on 07-12; no pending block, so the record sits there.
         self._tick('PENDING', [self.failed_0712])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.SCHEDULED)
         self.assertNotIn('2026-07-12', self._nights())
 
         # Tick 2: the scheduler places a new block on 07-17, so the record follows it.
         self._tick('PENDING', [self.failed_0712, self.placed])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
+        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=UTC))
         self.assertEqual(self.record.status, 'PENDING')
         self.assertEqual(self._display(), DisplayState.SCHEDULED)
         self.assertNotIn('2026-07-17', self._nights())
@@ -1100,7 +1103,7 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         # Tick 3: the placed block completes; one block per record, so 07-12 stays unretired.
         self._tick('COMPLETED', [self.failed_0712, dict(self.placed, state='COMPLETED')])
         self.assertEqual(self.record.status, 'COMPLETED')
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.OBSERVED)
         self.assertNotIn('2026-07-17', self._nights())
         self.assertIn('2026-07-12', self._nights())
@@ -1109,23 +1112,23 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
     def test_a_placed_block_that_fails_after_taking_data_keeps_the_later_night(self):
         self._tick('PENDING', [self.failed_0712, self.placed])
         self._tick('PENDING', [self.failed_0712, self._failed_placed(3600.0)])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertNotIn('2026-07-17', self._nights())
         self.assertIn('2026-07-12', self._nights())
 
         self._tick('WINDOW_EXPIRED', [self.failed_0712, self._failed_placed(3600.0)])
         self.assertEqual(self.record.status, 'WINDOW_EXPIRED')
         self.assertEqual(self._display(), DisplayState.WINDOW_EXPIRED)
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertNotIn('2026-07-17', self._nights())
         self.assertIn('2026-07-12', self._nights())
 
     def test_a_placed_block_that_fails_with_nothing_completed_hands_back_the_earlier_night(self):
         self._tick('PENDING', [self.failed_0712, self.placed])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
 
         self._tick('PENDING', [self.failed_0712, self._failed_placed(0.0)])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
         self.assertNotIn('2026-07-12', self._nights())
         self.assertIn('2026-07-17', self._nights())
 
@@ -1133,14 +1136,14 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         """WR-20, developer decision 2026-10-05 ("Fix the rule"): the tick at which a request finishes is the last
         one that reads its record, so it must store the block that took data, not a pending block that never runs."""
         self._tick('PENDING', [self.failed_0712, self.placed])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertNotIn('2026-07-17', self._nights())
 
         # The window expires while the portal still lists the placed block as PENDING.
         self._tick('WINDOW_EXPIRED', [self.failed_0712, self.placed])
         self.assertEqual(self.record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
-        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
+        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.WINDOW_EXPIRED)
         self.assertNotIn('2026-07-12', self._nights())
         self.assertIn('2026-07-17', self._nights())
@@ -1156,7 +1159,7 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         self.assertFalse(result.failed, result.summary)
         self.assertEqual(portal.call_count, 0)
         self.record.refresh_from_db()
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
         # The settled list gives the block the record already stores.
         self.assertEqual(select_schedule_block(settled, request_finished=True)['start'], self.failed_0712['start'])
 
@@ -1166,10 +1169,179 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         self._tick('PENDING', [self.placed])
         self._tick('WINDOW_EXPIRED', [self.placed])
         self.assertEqual(self.record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.WINDOW_EXPIRED)
         self.assertNotIn('2026-07-17', self._nights())
         self.assertEqual(allocation_events(self.run).count(), self.alloc_before - 1)
+
+
+class TestPortalTimeoutSteps(UnattendedTestBase):
+    """FIX-16 / 42.1 D-22, D-24: what each unattended step does when a portal read times out. A real
+    ``FomoLCOFacility`` runs through the step; only the portal call is replaced."""
+
+    TIMEOUT_MESSAGE = 'HTTPSConnectionPool(host=observe.lco.global, port=443): Read timed out. (read timeout=10)'
+
+    def setUp(self):
+        super().setUp()
+        soar_patcher = patch('solsys_code.unattended.FomoSOARFacility')
+        mock_soar_cls = soar_patcher.start()
+        self.addCleanup(soar_patcher.stop)
+        mock_soar_cls.return_value.update_all_observation_statuses.return_value = []
+        self.target = NonSiderealTargetFactory.create(name='Didymos')
+
+    def _pending_lco_record(self, observation_id='4400001'):
+        return ObservationRecord.objects.create(
+            target=self.target,
+            facility='LCO',
+            observation_id=observation_id,
+            status='PENDING',
+            parameters={'proposal': 'LCO2026A-003', 'instrument_type': '2M0-SCICAM-MUSCAT'},
+        )
+
+    def test_a_read_timeout_fails_the_status_refresh_step_with_its_class_name_only(self):
+        self._pending_lco_record()
+        with patch(
+            'solsys_code.observation_blocks.make_request',
+            side_effect=requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE),
+        ):
+            result = unattended.step_status_refresh(dry_run=False)
+
+        self.assertTrue(result.failed)
+        self.assertIn('ReadTimeout', result.summary)
+        self.assertNotIn('observe.lco.global', result.summary)
+        self.assertNotIn('read timeout=', result.summary)
+
+    def _watched_pair(self):
+        """Two active watched proposals, A before B (proposal_code order); B's listing has one new request."""
+        WatchedProposal.objects.create(proposal_code='LCO2026A-001')
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+
+    def _listing_that_times_out_for_a(self):
+        """A backfill ``make_request`` side effect: proposal A's listing times out, proposal B's answers."""
+
+        def _side_effect(method, url, **kwargs):
+            if 'proposal=LCO2026A-001' in url:
+                raise requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE)
+            return _page_response([_request_group(1, 'Didymos 2026 - ELP', proposal='LCO2026A-003')])
+
+        return _side_effect
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    def test_a_listing_timeout_fails_one_proposal_and_the_step_and_the_next_proposal_still_runs(
+        self, mock_get_observation_status
+    ):
+        mock_get_observation_status.return_value = {
+            'state': 'COMPLETED',
+            'scheduled_start': '2026-07-01T00:10:00+00:00',
+            'scheduled_end': '2026-07-01T00:20:00+00:00',
+        }
+        self._watched_pair()
+
+        with patch(
+            'solsys_code.management.commands.backfill_lco_observations.make_request',
+            side_effect=self._listing_that_times_out_for_a(),
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertTrue(result.failed)
+        self.assertIn('failed: 1 (LCO2026A-001)', result.summary)
+        row_a = WatchedProposal.objects.get(proposal_code='LCO2026A-001')
+        row_b = WatchedProposal.objects.get(proposal_code='LCO2026A-003')
+        self.assertEqual(row_a.last_run_summary, 'failed: ReadTimeout')
+        self.assertTrue(row_b.last_run_summary.startswith('requestgroups seen: 1'), row_b.last_run_summary)
+        # The second proposal ran to the end: its new record exists.
+        self.assertTrue(ObservationRecord.objects.filter(facility='LCO', observation_id='10').exists())
+        for text in (result.summary, row_a.last_run_summary, row_b.last_run_summary):
+            self.assertNotIn('observe.lco.global', text)
+            self.assertNotIn('read timeout=', text)
+
+    def test_a_block_lookup_timeout_is_counted_and_does_not_fail_the_step(self):
+        # D-24: a timed-out per-request block lookup is a counted failed lookup, never a failed step. Group 1 is
+        # an existing record holding stored times whose portal state changed (so a lookup is needed); group 2
+        # is a new record. Both lookups time out inside the real FomoLCOFacility.get_observation_status().
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+        stored_start = datetime(2026, 7, 1, 0, 10, tzinfo=UTC)
+        stored_end = datetime(2026, 7, 1, 0, 20, tzinfo=UTC)
+        existing = ObservationRecord.objects.create(
+            target=self.target,
+            facility='LCO',
+            observation_id='10',
+            status='PENDING',
+            scheduled_start=stored_start,
+            scheduled_end=stored_end,
+            parameters={'proposal': 'LCO2026A-003'},
+        )
+        page = _page_response(
+            [_request_group(1, 'Didymos 2026 - ELP'), _request_group(2, 'Didymos 2026 - LSC')],
+        )
+
+        with (
+            patch('solsys_code.management.commands.backfill_lco_observations.make_request', return_value=page),
+            patch(
+                'solsys_code.observation_blocks.make_request',
+                side_effect=requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE),
+            ),
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertFalse(result.failed, result.summary)
+        row = WatchedProposal.objects.get(proposal_code='LCO2026A-003')
+        self.assertIn('block lookups failed: 2', row.last_run_summary)
+        for text in (result.summary, row.last_run_summary):
+            self.assertNotIn('observe.lco.global', text)
+            self.assertNotIn('read timeout=', text)
+        # The stored times are kept and the status change is held back, never read as "no block".
+        existing.refresh_from_db()
+        self.assertEqual(existing.scheduled_start, stored_start)
+        self.assertEqual(existing.scheduled_end, stored_end)
+        self.assertEqual(existing.status, 'PENDING')
+        # The new record is created with no invented times.
+        created = ObservationRecord.objects.get(facility='LCO', observation_id='20')
+        self.assertIsNone(created.scheduled_start)
+        self.assertIsNone(created.scheduled_end)
+
+    def test_a_body_read_stall_is_reported_as_connection_error_by_class_name_only(self):
+        """WR-03 (42.1-REVIEW.md): ``requests`` turns a stall while the body is read into ``ConnectionError``.
+
+        The message of that error holds the host and "Read timed out"; the step line, the row summary
+        and the failure text must name the class and nothing else, as they do for ``ReadTimeout``.
+        """
+        stall = requests.exceptions.ConnectionError(self.TIMEOUT_MESSAGE)
+        self._pending_lco_record()
+        self._watched_pair()
+
+        with patch('solsys_code.observation_blocks.make_request', side_effect=stall):
+            refresh = unattended.step_status_refresh(dry_run=False)
+        with patch('solsys_code.management.commands.backfill_lco_observations.make_request', side_effect=stall):
+            discovery = unattended.step_discovery(dry_run=False)
+
+        self.assertTrue(refresh.failed)
+        self.assertIn('ConnectionError', refresh.summary)
+        self.assertTrue(discovery.failed)
+        rows = list(WatchedProposal.objects.order_by('proposal_code'))
+        self.assertEqual([row.last_run_summary for row in rows], ['failed: ConnectionError'] * 2)
+        for text in (refresh.summary, discovery.summary, *(row.last_run_summary for row in rows)):
+            self.assertNotIn('observe.lco.global', text)
+            self.assertNotIn('Read timed out', text)
+            self.assertNotIn('read timeout=', text)
+
+    def test_a_timed_out_tick_never_raises_out_of_run_tick(self):
+        self._pending_lco_record()
+        self._watched_pair()
+        timeout = requests.exceptions.ReadTimeout(self.TIMEOUT_MESSAGE)
+
+        with patch('solsys_code.observation_blocks.make_request', side_effect=timeout):
+            refresh_tick = unattended.run_tick(only_step='status_refresh')
+        with patch('solsys_code.management.commands.backfill_lco_observations.make_request', side_effect=timeout):
+            discovery_tick = unattended.run_tick(only_step='discovery')
+
+        self.assertEqual(refresh_tick.exit_code, 1)
+        self.assertEqual([(r.name, r.failed) for r in refresh_tick.results], [('status_refresh', True)])
+        self.assertIn('ReadTimeout', refresh_tick.results[0].summary)
+        self.assertEqual(discovery_tick.exit_code, 1)
+        self.assertEqual([(r.name, r.failed) for r in discovery_tick.results], [('discovery', True)])
+        self.assertIn('LCO2026A-001', discovery_tick.results[0].summary)
+        self.assertIn('LCO2026A-003', discovery_tick.results[0].summary)
 
 
 class TestExceptionLabel(UnattendedTestBase):
@@ -1260,19 +1432,53 @@ class TestProjectSweepStep(UnattendedTestBase):
         self.assertFalse(result.failed)
         self.assertIn('LCO', result.summary)
 
+    def _make_cancelled_unplaced_with_old_event(self, observation_id: str):
+        """FIX-14: a CANCELED record with no stored times plus the ``[C]`` event the projector
+        drew for it before FIX-14, written directly so the sweep finds it already there."""
+        record = self._make_record(observation_id)
+        ObservationRecord.objects.filter(pk=record.pk).update(status='CANCELED')
+        record.refresh_from_db()
+        facility = op.facility_for(record)
+        fields, _stage = op.event_fields_for(record, facility)
+        event, _action = insert_or_create_calendar_event({'url': op.event_url(record, facility)}, fields)
+        op.write_event_meta(event, record)
+        return event
+
+    def test_real_sweep_summary_counts_a_removed_cancelled_unplaced_event(self):
+        event = self._make_cancelled_unplaced_with_old_event('sweep-cancelled-unplaced')
+
+        result = unattended.step_project_sweep(dry_run=False)
+
+        self.assertFalse(result.failed)
+        self.assertIn('cancelled_unplaced: 1', result.summary)
+        self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
+
+    def test_dry_run_summary_says_site_lookups_not_attempted(self):
+        event = self._make_cancelled_unplaced_with_old_event('sweep-cancelled-unplaced-dry')
+
+        result = unattended.step_project_sweep(dry_run=True)
+
+        self.assertIn('cancelled_unplaced: 1', result.summary)
+        self.assertIn('site_lookups: not attempted (dry run)', result.summary)
+        self.assertIn('site_lookup_failed: not attempted (dry run)', result.summary)
+        self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
+
+    def test_summary_uses_the_shared_formatter_in_both_modes(self):
+        """FIX-06/Open Question 4: the step's summary is format_sweep_counters()'s line, so
+        a real run prints site-lookup numbers and a dry run says they were not attempted."""
+        self._make_record('sweep-formatter')
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                counters = op.project_queryset(
+                    ObservationRecord.objects.filter(facility__in=op.PROJECTED_FACILITIES), dry_run=True
+                )['counters']
+                result = unattended.step_project_sweep(dry_run=dry_run)
+                self.assertEqual(result.summary, f'failed: 0 | {op.format_sweep_counters(counters, dry_run=dry_run)}')
+
     @patch('solsys_code.unattended.project_queryset')
     def test_unprojectable_row_is_a_failure(self, mock_project_queryset):
         mock_project_queryset.return_value = {
-            'counters': {
-                'LCO': {
-                    'created': 0,
-                    'updated': 0,
-                    'unchanged': 0,
-                    'unprojectable': 1,
-                    'site_lookups': 0,
-                    'site_lookup_failed': 0,
-                }
-            },
+            'counters': {'LCO': {**dict.fromkeys(op.SWEEP_COUNTER_KEYS, 0), 'unprojectable': 1}},
             'rows': [
                 {'observation_id': 'obs-x', 'status': 'PENDING', 'stage': 'ValueError', 'action': 'unprojectable'}
             ],
@@ -1320,13 +1526,15 @@ class TestDiscoveryStep(UnattendedTestBase):
             ['AAA-2026-001', 'BBB-2026-002'],
         )
         self.assertFalse(result.failed)
+        # FIX-08 (empty edge): proposals swept with no link outcome still show all three counts.
+        self.assertEqual(result.summary, 'swept: 2, failed: 0, linked: 0, links skipped: 0, links failed: 0')
 
     @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
     def test_empty_list_is_healthy(self, mock_sweep_proposal):
         result = unattended.step_discovery(dry_run=False)
 
         self.assertFalse(result.failed)
-        self.assertIn('0 watched proposals', result.summary)
+        self.assertEqual(result.summary, '0 watched proposals, nothing to discover')
         mock_sweep_proposal.assert_not_called()
 
     @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
@@ -1351,6 +1559,10 @@ class TestDiscoveryStep(UnattendedTestBase):
         result = unattended.step_discovery(dry_run=False)
 
         self.assertIn('AAA-2026-001', result.summary)
+        # FIX-08 (ordering edge): the codes sit right after the failed count, before the link counts.
+        self.assertEqual(
+            result.summary, 'swept: 1, failed: 1 (AAA-2026-001), linked: 0, links skipped: 0, links failed: 0'
+        )
 
     @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
     def test_dry_run_writes_no_bookkeeping(self, mock_sweep_proposal):
@@ -1413,14 +1625,8 @@ class TestDiscoveryStep(UnattendedTestBase):
         self.assertTrue(any('obs-1' in record for record in discovery_records))
         self.assertTrue(any('obs-2' in record for record in discovery_records))
 
-    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
-    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
-    def test_system_links_reach_the_log_and_leave_the_step_summary_unchanged(
-        self, mock_make_request, mock_get_observation_status
-    ):
-        # ALLOC-06 (37.1-01, D-04 as corrected): no sweep_proposal() mock -- the real sweep
-        # links a matching record, its per-link stdout line reaches the log as its own INFO
-        # record, and the step's own summary keeps its 'swept: N, failed: M' shape.
+    def _real_sweep_fixture(self, mock_make_request, mock_get_observation_status):
+        """One watched proposal whose one request exactly matches one approved container run."""
         mock_get_observation_status.return_value = {
             'state': 'COMPLETED',
             'scheduled_start': '2026-07-01T00:10:00+00:00',
@@ -1440,6 +1646,17 @@ class TestDiscoveryStep(UnattendedTestBase):
             window_end=date(2026, 7, 2),
         )
         mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        return run
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_system_links_reach_the_log_and_the_step_summary_counts_them(
+        self, mock_make_request, mock_get_observation_status
+    ):
+        # ALLOC-06 (37.1-01): no sweep_proposal() mock -- the real sweep links a matching record and
+        # its per-link stdout line reaches the log as its own INFO record. FIX-08 (D-04): the step's
+        # summary now carries the three link counts after 'swept: N, failed: M'.
+        run = self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
 
         with self.assertLogs('solsys_code.unattended', level='INFO') as captured:
             result = unattended.step_discovery(dry_run=False)
@@ -1448,9 +1665,96 @@ class TestDiscoveryStep(UnattendedTestBase):
             record for record in captured.output if 'discovery stdout: System-linked ObservationRecord' in record
         ]
         self.assertEqual(len(link_records), 1, captured.output)
+        self.assertTrue(link_records[0].startswith('INFO:'), link_records[0])
         self.assertIn(f'CampaignRun #{run.pk}', link_records[0])
-        self.assertEqual(result.summary, 'swept: 1, failed: 0')
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, linked: 1, links skipped: 0, links failed: 0')
         self.assertFalse(result.failed)
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_failed_link_write_fails_the_step_and_is_logged_at_warning(
+        self, mock_make_request, mock_get_observation_status
+    ):
+        # FIX-08 (D-05, D-06): only a failed link write fails the step (non-zero tick, failure email);
+        # its captured line is a WARNING carrying the exception class name only (D-17, WR-22).
+        self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
+
+        with (
+            patch('solsys_code.campaign_system_links.create_system_link', side_effect=IntegrityError('secret detail')),
+            self.assertLogs('solsys_code.unattended', level='DEBUG') as captured,
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertTrue(result.failed)
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, linked: 0, links skipped: 0, links failed: 1')
+        failure_records = [r for r in captured.records if 'Could not system-link' in r.getMessage()]
+        self.assertEqual(len(failure_records), 1, captured.output)
+        self.assertEqual(failure_records[0].levelname, 'WARNING')
+        self.assertTrue(failure_records[0].getMessage().endswith(': IntegrityError'), failure_records[0].getMessage())
+        self.assertNotIn('secret detail', '\n'.join(captured.output))
+        self.assertNotIn('DEBUG', [r.levelname for r in captured.records if 'system-link' in r.getMessage()])
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_skipped_link_check_is_counted_and_logged_but_does_not_fail_the_step(
+        self, mock_make_request, mock_get_observation_status
+    ):
+        # FIX-08 (D-05): a skipped check shows only in the counts and the log.
+        self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
+
+        with (
+            patch('solsys_code.campaign_system_links.find_exact_run', side_effect=RuntimeError('secret detail')),
+            self.assertLogs('solsys_code.unattended', level='INFO') as captured,
+        ):
+            result = unattended.step_discovery(dry_run=False)
+
+        self.assertFalse(result.failed)
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, linked: 0, links skipped: 1, links failed: 0')
+        check_records = [r for r in captured.records if 'System link check failed for' in r.getMessage()]
+        self.assertEqual(len(check_records), 1, captured.output)
+        self.assertEqual(check_records[0].levelname, 'WARNING')
+        self.assertNotIn('secret detail', '\n'.join(captured.output))
+
+    @patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_dry_run_summary_says_would_link(self, mock_make_request, mock_get_observation_status):
+        # Open Question 5 (adopted): the dry-run tick uses sweep_proposal()'s own 'would link' label.
+        self._real_sweep_fixture(mock_make_request, mock_get_observation_status)
+
+        result = unattended.step_discovery(dry_run=True)
+
+        self.assertFalse(result.failed)
+        self.assertEqual(result.summary, 'swept: 1, failed: 0, would link: 1, links skipped: 0, links failed: 0')
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.sweep_proposal')
+    def test_only_link_failure_lines_are_raised_to_warning(self, mock_sweep_proposal):
+        # FIX-08 (D-06): the two link-failure prefixes go to WARNING; every other captured line stays INFO.
+        WatchedProposal.objects.create(proposal_code='AAA-2026-001')
+
+        def _write_lines(_proposal, **kwargs):
+            kwargs['stderr'].write(
+                'Skipping request 123: no configuration with a named target.\n'
+                "System link check failed for observation_id='1': TypeError\n"
+                "Could not system-link observation_id='2' to CampaignRun #7: IntegrityError\n"
+            )
+            return 'requestgroups seen: 1'
+
+        mock_sweep_proposal.side_effect = _write_lines
+
+        with self.assertLogs('solsys_code.unattended', level='DEBUG') as captured:
+            unattended.step_discovery(dry_run=False)
+
+        levels = {r.getMessage(): r.levelname for r in captured.records if r.getMessage().startswith('discovery ')}
+        self.assertEqual(
+            levels,
+            {
+                'discovery stderr: Skipping request 123: no configuration with a named target.': 'INFO',
+                "discovery stderr: System link check failed for observation_id='1': TypeError": 'WARNING',
+                "discovery stderr: Could not system-link observation_id='2' to CampaignRun #7: IntegrityError": (
+                    'WARNING'
+                ),
+            },
+        )
 
     @patch('solsys_code.unattended.sweep_watched_rows')
     def test_discovery_step_never_passes_the_recheck_flag(self, mock_sweep_watched_rows):
@@ -1461,6 +1765,8 @@ class TestDiscoveryStep(UnattendedTestBase):
         unattended.step_discovery(dry_run=False)
 
         self.assertEqual(mock_sweep_watched_rows.call_count, 1)
+        # FIX-08: the link counts ride along as a keyword, never parsed back out of a summary string.
+        self.assertIsInstance(mock_sweep_watched_rows.call_args.kwargs['link_counts'], LinkCounts)
         self.assertFalse(mock_sweep_watched_rows.call_args.kwargs.get('recheck_unscheduled', False))
         self.assertNotIn('recheck_unscheduled', mock_sweep_watched_rows.call_args.kwargs)
 
@@ -1720,6 +2026,53 @@ class TestCredentialHygiene(UnattendedTestBase):
         ):
             log_output, stdout_value, stderr_value = self._run_tick_capturing()
 
+        self._assert_no_secrets_leaked(log_output, stdout_value, stderr_value)
+
+    def test_a_read_timeout_message_reaches_no_summary_log_or_email(self):
+        # FIX-16 / 42.1 D-24, Phase 36 D-17 (class names only), within the WR-22 override's scope: the shipped
+        # root logger emits INFO and above, which is what _run_tick_capturing() captures. The one DEBUG line on
+        # this path that interpolates a failed block lookup is a WR-22 override site and is not asserted here.
+        token = '0123456789abcdef0123456789abcdef'
+        message = (
+            f'HTTPSConnectionPool(host=observe.lco.global, port=443): Read timed out. (read timeout=10) Token {token}'
+        )
+        forbidden = ('observe.lco.global', 'read timeout=', token)
+        target = NonSiderealTargetFactory.create(name='Didymos')
+        ObservationRecord.objects.create(
+            target=target,
+            facility='LCO',
+            observation_id='4400001',
+            status='PENDING',
+            scheduled_start=datetime(2026, 7, 17, 9, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 17, 14, 0, tzinfo=UTC),
+            parameters={'proposal': 'LCO2026A-003', 'instrument_type': '2M0-SCICAM-MUSCAT'},
+        )
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+        timeout = requests.exceptions.ReadTimeout(message)
+        with (
+            patch('solsys_code.observation_blocks.make_request', side_effect=timeout),
+            patch('solsys_code.management.commands.backfill_lco_observations.make_request', side_effect=timeout),
+            patch('solsys_code.unattended.FomoSOARFacility') as mock_soar_cls,
+            # The projector sweep must not look a site up through the portal, and the proposal_allocation step
+            # still builds TOM's own LCOFacility.
+            patch('solsys_code.unattended.resolve_observed_site', return_value=(None, None)),
+            patch('solsys_code.unattended.LCOFacility'),
+        ):
+            mock_soar_cls.return_value.update_all_observation_statuses.return_value = []
+            log_output, stdout_value, stderr_value = self._run_tick_capturing()
+
+        joined_logs = '\n'.join(log_output)
+        # The failure is reported by class name, so the timeout does reach the log and the email.
+        self.assertIn('ReadTimeout', joined_logs)
+        self.assertGreaterEqual(len(mail.outbox), 1)
+        summaries = [row.last_run_summary for row in WatchedProposal.objects.all()]
+        self.assertEqual(summaries, ['failed: ReadTimeout'])
+        surfaces = [joined_logs, stdout_value, stderr_value, *summaries]
+        for sent in mail.outbox:
+            surfaces.extend([sent.subject, sent.body])
+        for surface in surfaces:
+            for text in forbidden:
+                self.assertNotIn(text, surface)
         self._assert_no_secrets_leaked(log_output, stdout_value, stderr_value)
 
     def _make_record_for_sweep(self, observation_id: str):

@@ -8,16 +8,21 @@ no row changes, while a plain signed-in user still writes exactly as before.
 A logged-out write is refused one of two ways. ``AnonymousCalendarWriteTest`` posts through the default test
 client, which skips Django's CSRF check, so it proves the guard's own refusal (login ``next`` is the calendar
 page). ``AnonymousCsrfFailureWriteTest`` posts through a CSRF-enforcing client, so ``CsrfViewMiddleware`` refuses
-first and the login ``next`` is the refused path itself.
+first and the login ``next`` is the refused path itself; its stale-tab test shows that a token fetched while signed
+in still passes the CSRF check after logging out, so that write reaches the guard instead.
+
+Each expected login Location is built with the same call the code under test makes: the guard's
+``redirect_to_login(reverse('calendar:calendar'))`` (``calendar_access._login_redirect()``), and tom_common's
+``Raise403Middleware``'s ``reverse('login') + '?next=' + path`` for a write that fails the CSRF check (39-REVIEW IN-04).
 """
 
 import inspect
-from datetime import datetime
-from datetime import timezone as dt_timezone
+import re
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
-from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.auth.views import redirect_to_login
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import resolve, reverse
 from tom_calendar import views as upstream_views
@@ -30,13 +35,23 @@ EVENT_POST_DATA = {
 }
 
 
+def guard_login_url() -> str:
+    """Return the guard's login URL (next is the calendar page), built by the call ``calendar_access`` makes."""
+    return redirect_to_login(reverse('calendar:calendar'))['Location']
+
+
+def csrf_refused_login_url(path: str) -> str:
+    """Return the login URL a write failing the CSRF check is sent to, built as ``Raise403Middleware`` builds it."""
+    return reverse('login') + '?next=' + path
+
+
 def make_event() -> CalendarEvent:
     """Create the event every test in this module tries to protect (or, signed in, to change)."""
     return CalendarEvent.objects.create(
         title='Keep me',
         description='keep this description',
-        start_time=datetime(2026, 7, 4, 20, 0, tzinfo=dt_timezone.utc),
-        end_time=datetime(2026, 7, 4, 21, 0, tzinfo=dt_timezone.utc),
+        start_time=datetime(2026, 7, 4, 20, 0, tzinfo=UTC),
+        end_time=datetime(2026, 7, 4, 21, 0, tzinfo=UTC),
         url='https://example.org/keep',
         user='keeper',
         proposal='KEEP-001',
@@ -103,7 +118,7 @@ class AnonymousCalendarWriteTest(CalendarRowSnapshotMixin, TestCase):
 
     def login_url(self) -> str:
         """Return the login URL for a refused write that passes the CSRF check (next is the calendar page)."""
-        return f'{settings.LOGIN_URL}?next={reverse("calendar:calendar")}'
+        return guard_login_url()
 
     def assert_login_redirect(self, response) -> None:
         """Assert the response is the guard's 302 to the login page (a refused write that passes the CSRF check)."""
@@ -275,8 +290,10 @@ class AnonymousCsrfFailureWriteTest(CalendarRowSnapshotMixin, TestCase):
     """A logged-out write with no valid CSRF token is refused before FOMO's guard runs, and writes nothing.
 
     A script or a forged cross-site post is refused by ``CsrfViewMiddleware``; tom_common's ``Raise403Middleware``
-    turns the 403 into a login redirect whose ``next`` is the refused path (htmx: ``HX-Redirect``). Nothing is
-    written, and a GET of that path writes nothing either.
+    turns the 403 into a login redirect whose ``next`` is the refused path, and ``HTMXRedirectMiddleware`` turns that
+    redirect into an ``HX-Redirect`` for an htmx request (39-REVIEW IN-01). Nothing is written, and a GET of that path
+    writes nothing either. A tab left open after logging out holds a token that still passes the CSRF check, so its
+    save reaches the guard instead (39-REVIEW IN-03).
     """
 
     @classmethod
@@ -284,16 +301,16 @@ class AnonymousCsrfFailureWriteTest(CalendarRowSnapshotMixin, TestCase):
         cls.event = make_event()
         cls.todo = EventTodo.objects.create(event=cls.event, description='keep', is_completed=True)
         cls.editor = User.objects.create_user(username='csrf-replay-editor', password='pw')
+        cls.staff_editor = User.objects.create_user(username='csrf-stale-tab-staff', password='pw', is_staff=True)
 
     def setUp(self) -> None:
         self.csrf_client = Client(enforce_csrf_checks=True)
 
     def refused_login_url(self, path: str) -> str:
         """Return the login URL a tokenless write to ``path`` is redirected to (next is ``path`` itself)."""
-        return f'{settings.LOGIN_URL}?next={path}'
+        return csrf_refused_login_url(path)
 
     def test_tokenless_anonymous_post_is_sent_to_login_with_its_own_path(self) -> None:
-        guard_login_url = f'{settings.LOGIN_URL}?next={reverse("calendar:calendar")}'
         for label, url, data in self.write_requests():
             with self.subTest(route=label):
                 before = self.snapshot()
@@ -302,7 +319,7 @@ class AnonymousCsrfFailureWriteTest(CalendarRowSnapshotMixin, TestCase):
 
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response['Location'], self.refused_login_url(url))
-                self.assertNotEqual(response['Location'], guard_login_url)
+                self.assertNotEqual(response['Location'], guard_login_url())
                 self.assert_unchanged(before)
 
     def test_tokenless_anonymous_htmx_post_gets_hx_redirect_to_its_own_path(self) -> None:
@@ -344,6 +361,34 @@ class AnonymousCsrfFailureWriteTest(CalendarRowSnapshotMixin, TestCase):
                 self.assertNotEqual(response.status_code, 404)
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response['Location'], self.refused_login_url(url))
+        self.assert_unchanged(before)
+
+    def test_stale_tab_save_after_logout_passes_csrf_and_is_refused_by_the_guard(self) -> None:
+        """39-REVIEW IN-03: the runbook's tab left open after logging out. Its token passes the CSRF check (logging
+        out neither rotates the token nor keeps it in the session), so the guard refuses the save: login with
+        ``next=/calendar/``, not the refused path, and nothing changes."""
+        stale_tab = Client(enforce_csrf_checks=True)
+        stale_tab.force_login(self.staff_editor)
+        update_url = reverse('calendar:update-event', args=[self.event.pk])
+        popup = stale_tab.get(update_url, headers={'HX-Request': 'true'})
+        self.assertEqual(popup.status_code, 200)
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', popup.content.decode()).group(1)
+
+        # Log out through the site, as the browser does: the test client's own logout() also drops every cookie,
+        # the CSRF cookie included, which a browser does not.
+        logged_out = stale_tab.post(reverse('logout'), {'csrfmiddlewaretoken': token})
+        self.assertIn(logged_out.status_code, (200, 302))
+        self.assertFalse(stale_tab.get(reverse('calendar:calendar')).wsgi_request.user.is_authenticated)
+        before = self.snapshot()
+
+        response = stale_tab.post(update_url, {**EVENT_POST_DATA, 'csrfmiddlewaretoken': token})
+
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response['Location'])
+        self.assertEqual(location.path, reverse('login'))
+        self.assertEqual(parse_qs(location.query), {'next': ['/calendar/']})
+        self.assertEqual(response['Location'], guard_login_url())
+        self.assertNotEqual(response['Location'], self.refused_login_url(update_url))
         self.assert_unchanged(before)
 
     def test_replaying_the_refused_path_as_a_signed_in_get_changes_nothing(self) -> None:
@@ -454,7 +499,7 @@ class SignedInCalendarWriteTest(TestCase):
         # CsrfViewMiddleware answers 403; tom_common's Raise403Middleware turns every browser 403 into a
         # redirect to the login page whose next is the refused path (not the guard's next=/calendar/).
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response['Location'], f'{settings.LOGIN_URL}?next={reverse("calendar:create-event")}')
+        self.assertEqual(response['Location'], csrf_refused_login_url(reverse('calendar:create-event')))
         self.assertEqual(CalendarEvent.objects.count(), before)
 
 

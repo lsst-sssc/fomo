@@ -1,5 +1,5 @@
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from unittest.mock import MagicMock, patch
 
@@ -23,6 +23,7 @@ from solsys_code.calendar_utils import (
     insert_or_create_calendar_event,
     preview_calendar_event_action,
     record_time_window,
+    request_telescope_label,
     resolve_placement_block,
     update_calendar_event_key_and_fields,
 )
@@ -37,8 +38,8 @@ from solsys_code.tests.test_observation_blocks import REAL_FAILED_BLOCKS, failed
 
 # A fixed UTC sunset-like start time and a companion end time, used across the
 # drift-tolerance tests below.
-_START = datetime(2026, 7, 17, 22, 10, 56, tzinfo=dt_timezone.utc)
-_END = datetime(2026, 7, 18, 11, 30, 0, tzinfo=dt_timezone.utc)
+_START = datetime(2026, 7, 17, 22, 10, 56, tzinfo=UTC)
+_END = datetime(2026, 7, 18, 11, 30, 0, tzinfo=UTC)
 _TOLERANCE = timedelta(minutes=5)
 
 
@@ -132,7 +133,7 @@ class TestInsertOrCreateCalendarEventStartTimeTolerance(TestCase):
         22:10:59 -> 22:11:01 would fall in different minute buckets, so any round/truncate
         scheme would still duplicate; the +/- window centred on the target does not.
         """
-        near_minute = datetime(2026, 7, 17, 22, 10, 59, tzinfo=dt_timezone.utc)
+        near_minute = datetime(2026, 7, 17, 22, 10, 59, tzinfo=UTC)
         insert_or_create_calendar_event(
             {**self._key(), 'start_time': near_minute},
             {'title': 'IMACS run', 'end_time': _END},
@@ -562,7 +563,7 @@ class TestResolvePlacementBlockStoredStart(SimpleTestCase):
 
     def test_a_stored_start_that_matches_no_block_gives_the_rules_choice(self):
         blocks = [self.failed, self.pending]
-        for stored in (datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc), None):
+        for stored in (datetime(2026, 9, 6, 10, 0, tzinfo=UTC), None):
             with self.subTest(stored=stored):
                 finished, _ = self._resolve(blocks, request_finished=True, stored_start=stored)
                 can_still_run, _ = self._resolve(blocks, request_finished=False, stored_start=stored)
@@ -575,7 +576,7 @@ class TestResolvePlacementBlockStoredStart(SimpleTestCase):
             '2026-09-07T10:00:00Z',
             '2026-09-07T10:00:00+00:00',
             '2026-09-07T12:00:00+02:00',
-            datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 7, 10, 0, tzinfo=UTC),
             datetime(2026, 9, 7, 10, 0),
         )
         for stored in same_instant:
@@ -584,7 +585,7 @@ class TestResolvePlacementBlockStoredStart(SimpleTestCase):
                 self.assertEqual(block['site'], 'ogg')
         # One microsecond later is a different instant: no match, so the rule's choice for a finished request.
         block, _ = self._resolve(
-            blocks, request_finished=True, stored_start=datetime(2026, 9, 7, 10, 0, 0, 1, tzinfo=dt_timezone.utc)
+            blocks, request_finished=True, stored_start=datetime(2026, 9, 7, 10, 0, 0, 1, tzinfo=UTC)
         )
         self.assertEqual(block['site'], 'coj')
 
@@ -663,23 +664,23 @@ class TestCoerceScheduleDatetime(SimpleTestCase):
     def test_trailing_z_form_returns_the_aware_utc_instant(self):
         """The portal's own form: a trailing 'Z' with no explicit offset."""
         result = coerce_schedule_datetime('2026-09-18T07:14:00Z')
-        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=UTC))
 
     def test_plus_zero_offset_form_returns_the_same_instant(self):
         """The equivalent '+00:00' offset form parses to the same instant as trailing-Z."""
         result = coerce_schedule_datetime('2026-09-18T07:14:00+00:00')
-        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=UTC))
 
     def test_non_utc_offset_form_equals_the_same_instant(self):
         """A non-UTC ('-04:00') offset form still resolves to the same absolute instant."""
         result = coerce_schedule_datetime('2026-09-18T03:14:00-04:00')
-        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=UTC))
 
     def test_naive_iso_string_is_read_as_utc(self):
         """A naive ISO string with no offset is read as UTC -- the convention this module
         already documents for parameters['start']/['end']."""
         result = coerce_schedule_datetime('2026-09-18T07:14:00')
-        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=UTC))
 
     def test_aware_non_utc_datetime_is_converted_to_utc_with_the_same_instant(self):
         """CR-01: an already-aware, non-UTC-offset datetime is converted to UTC -- the
@@ -690,15 +691,15 @@ class TestCoerceScheduleDatetime(SimpleTestCase):
         aware = datetime(2026, 9, 18, 3, 14, 0, tzinfo=dt_timezone(timedelta(hours=-4)))
         result = coerce_schedule_datetime(aware)
         self.assertEqual(result, aware)
-        self.assertIs(result.tzinfo, dt_timezone.utc)
-        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertIs(result.tzinfo, UTC)
+        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=UTC))
 
     def test_naive_datetime_gets_utc_attached_with_the_same_wall_clock_fields(self):
         """A naive datetime comes back with UTC attached and identical wall-clock fields."""
         naive = datetime(2026, 9, 18, 7, 14, 0)
         result = coerce_schedule_datetime(naive)
-        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(result.tzinfo, dt_timezone.utc)
+        self.assertEqual(result, datetime(2026, 9, 18, 7, 14, 0, tzinfo=UTC))
+        self.assertEqual(result.tzinfo, UTC)
 
     def test_none_returns_none(self):
         """None in, None out."""
@@ -740,8 +741,8 @@ class TestRecordTimeWindow(TestCase):
 
     def test_scheduled_pair_populated_returns_scheduled_times(self):
         """When both scheduled_start/scheduled_end are set, they are returned verbatim."""
-        start = datetime(2026, 7, 10, 22, 0, tzinfo=dt_timezone.utc)
-        end = datetime(2026, 7, 11, 6, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 7, 10, 22, 0, tzinfo=UTC)
+        end = datetime(2026, 7, 11, 6, 0, tzinfo=UTC)
         record = ObservationRecord.objects.create(
             target=self.target,
             user=self.user,
@@ -772,8 +773,8 @@ class TestRecordTimeWindow(TestCase):
 
         result_start, result_end = record_time_window(record)
 
-        self.assertEqual(result_start, datetime(2026, 7, 10, 22, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(result_end, datetime(2026, 7, 11, 6, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(result_start, datetime(2026, 7, 10, 22, 0, tzinfo=UTC))
+        self.assertEqual(result_end, datetime(2026, 7, 11, 6, 0, tzinfo=UTC))
 
     def test_both_scheduled_none_falls_back_to_z_suffixed_parameters_start_end(self):
         """CR-02: real records ingested via backfill_lco_observations store the portal's
@@ -793,8 +794,8 @@ class TestRecordTimeWindow(TestCase):
 
         result_start, result_end = record_time_window(record)
 
-        self.assertEqual(result_start, datetime(2026, 7, 20, 0, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(result_end, datetime(2026, 7, 20, 23, 59, 59, tzinfo=dt_timezone.utc))
+        self.assertEqual(result_start, datetime(2026, 7, 20, 0, 0, 0, tzinfo=UTC))
+        self.assertEqual(result_end, datetime(2026, 7, 20, 23, 59, 59, tzinfo=UTC))
 
     def test_in_memory_instance_with_portal_iso_strings_returns_aware_utc_pair(self):
         """G-34-2: the post-save-instance case, not a database row --
@@ -808,8 +809,8 @@ class TestRecordTimeWindow(TestCase):
         projector's post_save receiver (silently swallowed since the fixture's parameters
         carry no instrument signal). Building the instance directly is what actually pins
         the in-memory contract."""
-        start = datetime(2026, 7, 10, 22, 0, tzinfo=dt_timezone.utc)
-        end = datetime(2026, 7, 11, 6, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 7, 10, 22, 0, tzinfo=UTC)
+        end = datetime(2026, 7, 11, 6, 0, tzinfo=UTC)
         record = ObservationRecord(
             target=self.target,
             user=self.user,
@@ -956,3 +957,33 @@ class TestExtractInstrument(TestCase):
             'instrument_type': None,
         }
         self.assertIsNone(extract_instrument(parameters))
+
+
+class TestRequestTelescopeLabel(SimpleTestCase):
+    """FIX-12 (D-11; A2, A3): the request token used before an observed site is stored."""
+
+    def test_every_token_form(self) -> None:
+        cases = [
+            (('lsc', '1M0-SCICAM-SINISTRO', 'LCO'), 'LSC-1m0'),
+            (('coj', '2M0-SPECTRAL-AG', 'LCO'), 'FTS'),
+            (('ogg', '2M0-SCICAM-MUSCAT', 'LCO'), 'FTN'),
+            (('cpt', '0M4-SCICAM-SBIG', 'LCO'), 'CPT-0m4'),
+            (('xyz', '1M0-SCICAM-SINISTRO', 'LCO'), 'XYZ-1m0'),
+            (('LSC', '1M0-SCICAM-SINISTRO', 'LCO'), 'LSC-1m0'),
+            ((None, '0M4-SCICAM-SBIG', 'LCO'), 'LCO-0m4'),
+            (('', '1M0-SCICAM-SINISTRO', 'LCO'), 'LCO-1m0'),
+            (('   ', '1M0-SCICAM-SINISTRO', 'LCO'), 'LCO-1m0'),
+            ((None, 'SOAR_GHTS_REDCAM', 'SOAR'), 'SOAR'),
+            (('lsc', 'SOAR_GHTS_REDCAM', 'SOAR'), 'SOAR'),
+            ((None, 'WEIRD', 'LCO'), 'WEIRD'),
+            (('lsc', 'WEIRD', 'LCO'), 'WEIRD'),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(request_telescope_label(*args), expected)
+
+    def test_a_soar_record_never_reads_lco_4m0(self) -> None:
+        self.assertNotEqual(request_telescope_label(None, 'SOAR_GHTS_REDCAM', 'SOAR'), 'LCO-4m0')
+
+    def test_a_non_string_site_is_treated_as_unrestricted(self) -> None:
+        self.assertEqual(request_telescope_label(7, '1M0-SCICAM-SINISTRO', 'LCO'), 'LCO-1m0')

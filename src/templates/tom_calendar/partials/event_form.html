@@ -1,14 +1,14 @@
 {% comment %}
    FOMO override of the upstream tom_calendar partial
    tom_calendar/templates/tom_calendar/partials/event_form.html, compared with
-   tomtoolkit 3.1.0 (Phase 39, WARN-01).
+   tomtoolkit 3.2.2 (Phase 39, WARN-01; re-pinned in Phase 43, upstream file unchanged since 3.1.0).
 
    Every block that differs from that upstream file is listed below; everything else is
    byte-for-byte upstream. FOMO owns this copy and it drifts: re-diff it against the installed
    upstream file on every tomtoolkit upgrade (T-27-20).
    EventFormHeaderMatchesUpstreamTest in solsys_code/tests/test_calendar_template.py checks
    this list against the installed upstream file, and pins the full diff in
-   solsys_code/tests/data/event_form_vs_tomtoolkit_3_1_0.diff, so any new difference fails
+   solsys_code/tests/data/event_form_vs_tomtoolkit_3_2_2.diff, so any new difference fails
    until this list and that file are updated together.
 
    1. Before the form: this header, and the load line, which adds attribution_display_extras

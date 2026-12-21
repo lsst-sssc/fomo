@@ -28,8 +28,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, tzinfo
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -41,6 +40,7 @@ from tom_observations.models import ObservationRecord
 
 from solsys_code import notifications
 from solsys_code.campaign_reconciler import reconcile_run
+from solsys_code.campaign_system_links import LINK_CHECK_FAILED_PREFIX, LINK_WRITE_FAILED_PREFIX, LinkCounts
 from solsys_code.constants import CRON_INTERVAL_MINUTES as _CRON_INTERVAL_MINUTES
 from solsys_code.constants import DEFAULT_LOCK_DIR as _DEFAULT_LOCK_DIR
 from solsys_code.constants import DEFAULT_LOG_FILE as _DEFAULT_LOG_FILE
@@ -48,7 +48,7 @@ from solsys_code.management.commands.backfill_lco_observations import sweep_watc
 from solsys_code.management.commands.project_observation_calendar import resolve_observed_site
 from solsys_code.models import CampaignRun
 from solsys_code.observation_blocks import FomoLCOFacility, FomoSOARFacility
-from solsys_code.observation_projector import PROJECTED_FACILITIES, project_queryset
+from solsys_code.observation_projector import PROJECTED_FACILITIES, format_sweep_counters, project_queryset
 from solsys_code.proposal_allocation import refresh_all
 
 logger = logging.getLogger(__name__)
@@ -413,12 +413,9 @@ def step_project_sweep(dry_run: bool) -> StepResult:
             result = project_queryset(records, dry_run=dry_run, pre_fields_hook=None if dry_run else hook)
 
             failed = sum(1 for row in result['rows'] if row['action'] == 'unprojectable')
-            summary = ' | '.join(
-                f'{facility}: created: {c["created"]}, updated: {c["updated"]}, unchanged: {c["unchanged"]}, '
-                f'unprojectable: {c["unprojectable"]}, site_lookups: {c["site_lookups"]}, '
-                f'site_lookup_failed: {c["site_lookup_failed"]}'
-                for facility, c in result['counters'].items()
-            )
+            # One formatter with the command (FIX-14/FIX-06): same counters, same order, and a
+            # dry run says the site lookups were not attempted.
+            summary = format_sweep_counters(result['counters'], dry_run=dry_run)
             return StepResult(name='project_sweep', failed=failed > 0, summary=f'failed: {failed} | {summary}')
     except LockContended:
         return StepResult(name='project_sweep', failed=False, summary='skipped -- lock held')
@@ -434,9 +431,14 @@ def step_discovery(dry_run: bool) -> StepResult:
     Returns:
         StepResult: ``failed`` is True if any row's sweep raised -- the failing
             proposal code(s) are named in the summary so D-14's failure email can quote
-            them. A zero-row watched list is a healthy tick, never a failure (D-08).
-            When the per-step lock is contended, returns a non-failing ``StepResult``
-            noting the skip instead.
+            them -- or if any system-link write raised (FIX-08, D-05). The summary reads
+            ``swept: N, failed: M[ (codes)], linked: N, links skipped: N, links failed: N``
+            (``would link: N`` in place of ``linked: N`` under ``dry_run``); the ``(codes)``
+            part appears only when a sweep failed, and the three link counts always appear.
+            A skipped link check (the match check raised) shows only in the counts and the
+            log and never fails the step. A zero-row watched list is a healthy tick, never a
+            failure (D-08). When the per-step lock is contended, returns a non-failing
+            ``StepResult`` noting the skip instead.
     """
     # IN-13 (36-REVIEW.md): the query/sweep/bookkeeping/failure-isolation loop itself
     # lives in sweep_watched_rows() -- shared with backfill_lco_observations.Command's
@@ -462,9 +464,17 @@ def step_discovery(dry_run: bool) -> StepResult:
             # ('0 watched proposals, nothing to discover'). Do NOT fix this by lowering
             # the global log level to DEBUG instead -- that activates WR-22 (a caught
             # portal exception's raw message reaching this same log at DEBUG).
+            #
+            # FIX-08 (D-06): a captured line that starts with one of the two system-link failure
+            # prefixes is logged at WARNING instead, so a skipped check or a failed link write stands
+            # out in unattended.log. Those lines carry the exception class name only (D-17), and
+            # nothing here is ever logged at DEBUG (WR-22).
             captured_stdout, captured_stderr = io.StringIO(), io.StringIO()
+            # FIX-08 (D-04): the counts ride along as a keyword through sweep_watched_rows() into every
+            # sweep_proposal() call; they are never parsed back out of a summary string.
+            link_counts = LinkCounts()
             rows_swept, failed_count, failed_codes = sweep_watched_rows(
-                dry_run=dry_run, stdout=captured_stdout, stderr=captured_stderr
+                dry_run=dry_run, stdout=captured_stdout, stderr=captured_stderr, link_counts=link_counts
             )
             for sink_name, sink in (('stdout', captured_stdout), ('stderr', captured_stderr)):
                 captured_text = sink.getvalue()
@@ -475,7 +485,10 @@ def step_discovery(dry_run: bool) -> StepResult:
                 # (grep, logrotate's size accounting, journald's field limits) handles
                 # gracefully.
                 for line in captured_text.splitlines():
-                    logger.info('discovery %s: %s', sink_name, line)
+                    if line.startswith((LINK_CHECK_FAILED_PREFIX, LINK_WRITE_FAILED_PREFIX)):
+                        logger.warning('discovery %s: %s', sink_name, line)
+                    else:
+                        logger.info('discovery %s: %s', sink_name, line)
             if not rows_swept:
                 logger.info('0 watched proposals, nothing to discover')
                 return StepResult(name='discovery', failed=False, summary='0 watched proposals, nothing to discover')
@@ -483,7 +496,17 @@ def step_discovery(dry_run: bool) -> StepResult:
             overall_summary = f'swept: {rows_swept}, failed: {failed_count}'
             if failed_codes:
                 overall_summary += f' ({", ".join(failed_codes)})'
-            return StepResult(name='discovery', failed=failed_count > 0, summary=overall_summary)
+            # FIX-08 (UI-SPEC Surface 7): the three link counts always follow, in this order. A dry run
+            # uses sweep_proposal()'s own 'would link' label and never has a failed write.
+            overall_summary += (
+                f', {"would link" if dry_run else "linked"}: {link_counts.linked}, '
+                f'links skipped: {link_counts.skipped}, links failed: {link_counts.failed}'
+            )
+            # FIX-08 (D-05): only a failed link write fails the step (non-zero tick, failure email); a
+            # skipped check shows only in the counts and the log, as project_sweep's site_lookup_failed does.
+            return StepResult(
+                name='discovery', failed=failed_count > 0 or link_counts.failed > 0, summary=overall_summary
+            )
     except LockContended:
         return StepResult(name='discovery', failed=False, summary='skipped -- lock held')
 
@@ -672,7 +695,7 @@ def load_state() -> dict:
         logger.warning('unattended state file has an unparseable notified_at -- ignoring the whole record')
         return {'failing_steps': [], 'notified_at': None}
     if notified_at is not None and notified_at.tzinfo is None:
-        notified_at = notified_at.replace(tzinfo=dt_timezone.utc)
+        notified_at = notified_at.replace(tzinfo=UTC)
 
     return {
         'failing_steps': sorted(failing_steps),
@@ -695,7 +718,7 @@ def _reap_stale_temp_files(directory: Path, filename: str) -> None:
     write that follows.
     """
     threshold_seconds = _CRON_TICK_INTERVAL.total_seconds()
-    now = datetime.now(dt_timezone.utc).timestamp()
+    now = datetime.now(UTC).timestamp()
     with suppress(OSError):
         for candidate in directory.glob(f'.{filename}.*.tmp'):
             with suppress(OSError):
@@ -847,7 +870,7 @@ def _host_timezone() -> tzinfo:
         with _HOST_LOCALTIME_PATH.open('rb') as fh:
             return ZoneInfo.from_file(fh)
     except Exception:  # noqa: BLE001 -- see docstring: this must never raise
-        return dt_timezone.utc
+        return UTC
 
 
 def _local_timestamp(moment: datetime) -> str:
@@ -879,7 +902,7 @@ def _banner_timestamp(moment: datetime) -> str:
     Returns:
         str: e.g. ``'2026-09-27T00:45:06+00:00 (local 2026-09-26T17:45:06-07:00)'``.
     """
-    utc = moment.astimezone(dt_timezone.utc).isoformat(timespec='seconds')
+    utc = moment.astimezone(UTC).isoformat(timespec='seconds')
     return f'{utc} (local {_local_timestamp(moment)})'
 
 
@@ -986,7 +1009,7 @@ def run_tick(dry_run: bool = False, only_step: str | None = None) -> TickResult:
     if only_step is not None and only_step not in dict(STEPS):
         raise ValueError(f'Unknown step {only_step!r} -- must be one of {[name for name, _ in STEPS]!r}')
 
-    now = datetime.now(dt_timezone.utc)
+    now = datetime.now(UTC)
     quiet = dry_run or only_step is not None
 
     try:
@@ -1014,7 +1037,7 @@ def run_tick(dry_run: bool = False, only_step: str | None = None) -> TickResult:
             # END banner always carries the identical timestamp as its own START line
             # (so no tick's duration is ever readable from the log), and a long tick's
             # reminder timing drifts by the tick's own duration.
-            end_time = datetime.now(dt_timezone.utc)
+            end_time = datetime.now(UTC)
 
             if not quiet:
                 failing_steps = sorted(result.name for result in results if result.failed)

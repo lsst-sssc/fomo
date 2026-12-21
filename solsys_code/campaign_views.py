@@ -18,8 +18,7 @@ ephemeris module -- ``campaign_gap`` only depends on ``telescope_runs.sun_event`
 
 import logging
 import re
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -29,6 +28,7 @@ from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views.generic import FormView, ListView, TemplateView, View
 from django_filters.views import FilterView
 from django_tables2 import RequestConfig
@@ -41,12 +41,14 @@ from tom_targets.models import TargetList
 from solsys_code import notifications
 from solsys_code.solsys_code_observatory.models import Observatory
 
-from . import campaign_attribution, campaign_tally
+from . import campaign_attribution, campaign_forms, campaign_tally
 from .campaign_filters import CampaignRunFilterSet
 from .campaign_forms import CampaignGapAnalysisForm, CampaignRunSubmissionForm
-from .campaign_gap import clamp_date_range, get_or_compute_gap
+from .campaign_gap import clamp_date_range, get_or_compute_gap, selectable_sites
 from .campaign_reconciler import reconcile_run
 from .campaign_tables import (
+    CONFIRMED_TABLE_PREFIX,
+    DISMISSED_TABLE_PREFIX,
     ApprovalQueueTable,
     AttributionConfirmedTable,
     AttributionDismissedTable,
@@ -69,6 +71,7 @@ from .models import (
     CampaignRunObservation,
     ObservationRecordDismissal,
 )
+from .status_vocabulary import LABEL, MARKER, DisplayState
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +141,72 @@ MAX_TABLE_PER_PAGE = 100
 DEFAULT_TABLE_PER_PAGE = 25  # D-11
 
 
+def sanitised_table_query(query, key_sets):
+    """GC-03 (WR-01): return a copy of ``query`` whose table page, size and sort values are usable.
+
+    ``RequestConfig.configure()`` reads each table's page, size and sort straight from the query
+    string, and a non-positive ``per_page`` makes django-tables2's paginator raise, so a hand-edited
+    or stale link crashed the page. This is the one place those values are made safe, for every
+    table view (``CampaignRunTableView``, ``ApprovalQueueView``, ``AttributionQueueView``):
+
+    - a ``per_page`` that is a whole number above ``MAX_TABLE_PER_PAGE`` becomes
+      ``MAX_TABLE_PER_PAGE`` (the ceiling T-37-09-02 exists for);
+    - a ``per_page`` that is a whole number below 1 becomes ``DEFAULT_TABLE_PER_PAGE`` (CR-01 of
+      37-REVIEW.md: never the maximum, which would make the cheapest-looking request the most
+      expensive page);
+    - a ``per_page`` that is not a whole number is dropped;
+    - a page value that does not fully match ``_RETURN_PAGE_RE`` is dropped, and so is a sort value
+      that does not fully match ``_RETURN_SORT_RE`` (the attribution page's return-state rules);
+    - every other key, including the other tables' keys and the filter fields, is left alone.
+
+    A page size of 1 to ``MAX_TABLE_PER_PAGE`` is honoured exactly, but written back as plain ASCII
+    digits (``'010'``, ``'+10'``, ``'1_0'``, ``' 10'`` and full-width digits all become ``'10'``), and
+    after the helper each table's page, page-size and sort key holds at most one value -- the last one,
+    which is the value ``attribution_return_state()`` reads and the value ``RequestConfig`` uses. So a
+    table and its hidden return state always read the same value (41.1-19, IN-08 / GC-03), where
+    ``int('010')`` read 10 for the table but the return state's pattern dropped it. The sort keeps its
+    last value rather than every usable one because the return state carries one. The key names must be
+    the ones ``RequestConfig.configure()`` reads (WR-06 of 37-REVIEW.md): ``table.prefixed_page_field``,
+    ``table.prefixed_per_page_field`` and ``table.prefixed_order_by_field``.
+
+    Args:
+        query: a ``QueryDict`` (normally ``request.GET``); it is not modified.
+        key_sets: an iterable of ``(page_key, per_page_key, sort_key)`` tuples, one per table.
+
+    Returns:
+        QueryDict: a mutable copy of ``query`` with the unusable values clamped or removed.
+    """
+    sanitised = query.copy()
+    for page_key, per_page_key, sort_key in key_sets:
+        raw_per_page = sanitised.get(per_page_key)
+        if raw_per_page is not None:
+            try:
+                per_page = int(raw_per_page)
+            except (TypeError, ValueError):
+                del sanitised[per_page_key]
+            else:
+                if per_page > MAX_TABLE_PER_PAGE:
+                    sanitised[per_page_key] = str(MAX_TABLE_PER_PAGE)
+                elif per_page < 1:
+                    sanitised[per_page_key] = str(DEFAULT_TABLE_PER_PAGE)
+                else:
+                    # IN-08: the plain-digit text, one value, so the return state's pattern reads it too.
+                    sanitised[per_page_key] = str(per_page)
+        page = sanitised.get(page_key)
+        if page is not None:
+            if _RETURN_PAGE_RE.fullmatch(page):
+                sanitised[page_key] = page
+            else:
+                del sanitised[page_key]
+        sort = sanitised.get(sort_key)
+        if sort is not None:
+            if _RETURN_SORT_RE.fullmatch(sort):
+                sanitised[sort_key] = sort
+            else:
+                del sanitised[sort_key]
+    return sanitised
+
+
 class CampaignRunTableView(SingleTableMixin, FilterView):
     """Sortable/paginated/filterable table of every CampaignRun for one campaign (VIEW-01/04).
 
@@ -165,9 +234,9 @@ class CampaignRunTableView(SingleTableMixin, FilterView):
         integer outside ``[1, MAX_TABLE_PER_PAGE]``, it is replaced on a mutable copy of
         ``request.GET`` before ``super().get()`` runs -- every other query parameter on
         the copy (``sort``, ``page``, and every ``CampaignRunFilterSet`` field) is left
-        untouched. A ``per_page`` that does not parse as an integer is left exactly as it
-        is: ``RequestConfig.configure()`` already ignores it via its own
-        ``except (ValueError, KeyError)``.
+        untouched. A ``per_page`` that does not parse as an integer is dropped from the copy
+        (``RequestConfig.configure()`` ignored it via its own ``except (ValueError, KeyError)``
+        either way).
 
         CR-01 (37-REVIEW.md): the two out-of-range directions are NOT clamped to the same
         value. A too-LARGE ``per_page`` (``> MAX_TABLE_PER_PAGE``) is clamped DOWN to
@@ -181,28 +250,31 @@ class CampaignRunTableView(SingleTableMixin, FilterView):
         the G-37-5 fix this cap ships alongside) is honoured exactly -- this is a ceiling,
         not a re-hardcoding of the old 25-row default.
 
-        WR-06 (37-REVIEW.md): the query-string field name is resolved from
-        ``self.table_class._meta`` (``prefix + per_page_field``) rather than the bare
-        literal ``'per_page'`` -- that is the exact same
-        ``table.prefixed_per_page_field`` expression ``RequestConfig.configure()`` itself
+        GC-03 (WR-01): the clamp now lives in ``sanitised_table_query()``, shared with the
+        staff approval and attribution tables, which also drops a page or sort value that does
+        not fully match ``_RETURN_PAGE_RE`` / ``_RETURN_SORT_RE`` (so ``?page=0`` opens page 1).
+
+        WR-06 (37-REVIEW.md): the query-string field names are resolved from
+        ``self.table_class._meta`` (``prefix + page_field`` / ``per_page_field`` /
+        ``order_by_field``) rather than the bare literals -- that is the exact same
+        ``table.prefixed_*_field`` expression ``RequestConfig.configure()`` itself
         reads (django-tables2 ``config.py``). Today the two agree only because
         ``CampaignRunTable.Meta`` sets neither ``prefix`` nor ``per_page_field``; resolving
         it dynamically means the cap keeps matching whichever parameter django-tables2
         actually reads even if that ever changes (e.g. a ``prefix`` added so a second table
         can render on the same page, as ``ApprovalQueueView`` already does).
         """
-        per_page_field = self.table_class._meta.prefix + self.table_class._meta.per_page_field
-        raw_per_page = request.GET.get(per_page_field)
-        if raw_per_page is not None:
-            try:
-                per_page = int(raw_per_page)
-            except (TypeError, ValueError):
-                per_page = None
-            if per_page is not None and not (1 <= per_page <= MAX_TABLE_PER_PAGE):
-                clamped = MAX_TABLE_PER_PAGE if per_page > MAX_TABLE_PER_PAGE else DEFAULT_TABLE_PER_PAGE
-                mutable_get = request.GET.copy()
-                mutable_get[per_page_field] = str(clamped)
-                request.GET = mutable_get
+        table_meta = self.table_class._meta
+        request.GET = sanitised_table_query(
+            request.GET,
+            [
+                (
+                    table_meta.prefix + table_meta.page_field,
+                    table_meta.prefix + table_meta.per_page_field,
+                    table_meta.prefix + table_meta.order_by_field,
+                )
+            ],
+        )
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
@@ -311,21 +383,74 @@ class CampaignRunTableView(SingleTableMixin, FilterView):
         table = super().get_table(**kwargs)
         pks = {Accessor('pk').resolve(row.record, quiet=True) for row in table.paginated_rows}
         pks.discard(None)
-        runs = CampaignRun.objects.filter(pk__in=pks).select_related('site')
+        runs = list(CampaignRun.objects.filter(pk__in=pks).select_related('site'))
         table.tallies = campaign_tally.tallies_for_runs(runs)
+        # FIX-10 (D-08): a rendered run drops its own [U] segment when its figure is the
+        # proposal-level estimate (no allocation events of its own) and its code has a line
+        # above the table. Read from the model rows built just above, so the public table's
+        # .values() rows never gain a proposal_code field (T-41.1-34). A staff-only
+        # pending-review run is not in the roll-up, so it drops its segment only when an
+        # approved run's code put a line there; otherwise it keeps its own [U].
+        line_codes = {entry['code'] for entry in self._campaign_rollup()['unused_by_proposal']}
+        table.proposal_level_pks = {
+            run.pk for run in runs if run.proposal_code in line_codes and table.tallies[run.pk]['unused_is_estimate']
+        }
         return table
 
+    def _campaign(self):
+        """The campaign TargetList, fetched once per request (404 when it does not exist)."""
+        if not hasattr(self, '_campaign_obj'):
+            self._campaign_obj = get_object_or_404(TargetList, pk=self.kwargs['pk'])
+        return self._campaign_obj
+
+    def _campaign_rollup(self):
+        """The TALLY-02/D-10 campaign roll-up, computed once per request: ``get_table()``
+        reads its per-proposal entries and ``get_context_data()`` renders it."""
+        if not hasattr(self, '_rollup'):
+            self._rollup = campaign_tally.get_or_compute_rollup(self._campaign())
+        return self._rollup
+
     def get_context_data(self, **kwargs):
-        """Add the campaign (TargetList), D-14 gap-analysis-button availability, and the
-        TALLY-02/D-10 campaign roll-up (summary strip above the table) to context."""
+        """Add the campaign (TargetList), D-14 gap-analysis-button availability, the
+        TALLY-02/D-10 campaign roll-up (summary strip above the table) and the FIX-10
+        per-proposal unused lines to context."""
         context = super().get_context_data(**kwargs)
-        context['campaign'] = get_object_or_404(TargetList, pk=self.kwargs['pk'])
+        context['campaign'] = self._campaign()
         # D-14: reuse gap_analysis_available() (defined below) rather than duplicating its
         # target-count / resolved-site logic here -- gates the "Show Coverage Gaps" button.
         context['gap_analysis_available'] = gap_analysis_available(context['campaign'])
-        context['rollup'] = campaign_tally.get_or_compute_rollup(context['campaign'])
+        context['rollup'] = self._campaign_rollup()
         context['rollup_segments'] = campaign_tally.tally_segments(context['rollup'])
+        context['proposal_unused_lines'] = proposal_unused_lines(context['rollup'])
         return context
+
+
+def proposal_unused_lines(rollup):
+    """FIX-10 (D-08, UI-SPEC Surface 2): one display line per entry of the roll-up's
+    ``unused_by_proposal`` list, in its order.
+
+    Each line is ``{'code', 'text', 'title'}``: ``text`` follows the code in the template
+    (``[U] ≈14 unused nights``, ``night`` when the count is 1, or ``[U] unused nights not yet
+    known`` -- never zero for a code with no stored allocation), and ``title`` is the
+    ``[U]`` marker's label. Marker and label come from ``status_vocabulary``, never retyped.
+    The template autoescapes all three.
+
+    Args:
+        rollup: a campaign roll-up from ``campaign_tally.get_or_compute_rollup()``.
+
+    Returns:
+        list[dict[str, str]]: the lines, empty when no code has a proposal-level estimate.
+    """
+    marker = MARKER[DisplayState.UNUSED]
+    lines = []
+    for entry in rollup.get('unused_by_proposal', []):
+        if entry['known']:
+            count = entry['count']
+            text = f'{marker} ≈{count} unused night{"" if count == 1 else "s"}'
+        else:
+            text = f'{marker} unused nights not yet known'
+        lines.append({'code': entry['code'], 'text': text, 'title': LABEL[DisplayState.UNUSED]})
+    return lines
 
 
 def runs_needing_site_review():
@@ -569,6 +694,14 @@ class ApprovalQueueView(StaffRequiredMixin, TemplateView):
             mode='resolve',
             empty_text='No sites currently need review.',
             order_by=(),
+        )
+        # GC-03 (WR-01): make each table's page, size and sort usable before RequestConfig reads them.
+        self.request.GET = sanitised_table_query(
+            self.request.GET,
+            [
+                (table.prefixed_page_field, table.prefixed_per_page_field, table.prefixed_order_by_field)
+                for table in (pending_table, decided_table, review_table)
+            ],
         )
         RequestConfig(self.request).configure(pending_table)
         RequestConfig(self.request).configure(decided_table)
@@ -1067,12 +1200,12 @@ class CampaignGapAnalysisView(TemplateView):
                 context['idor_error'] = True
                 return self.render_to_response(context, status=400)
 
-        # D-13: re-derive the campaign's allowed site set server-side (same query the form
-        # uses) and validate the submitted site pk is a member before using it anywhere.
+        # D-13: re-derive the campaign's allowed site set server-side (the same `selectable_sites()` query the
+        # form uses) and validate the submitted site pk is a member before using it anywhere.
         site_pk_raw = request.GET.get('site')
         if not site_pk_raw:
             return self.render_to_response(context)
-        allowed_sites = Observatory.objects.filter(campaign_runs__campaign=campaign).distinct()
+        allowed_sites = selectable_sites(campaign)
         # CR-01/WR-04: guard the non-numeric-pk case the same way as `target` above, and
         # collapse the `.exists()` + `.get()` pair into a single `.filter(...).first()`
         # query to close the TOCTOU window between the existence check and the fetch.
@@ -1088,8 +1221,15 @@ class CampaignGapAnalysisView(TemplateView):
         # form's own errors instead of silently substituting the 90-day default window.
         if not form.is_valid():
             return self.render_to_response(context, status=400)
+        # FIX-09 (D-09): the window starts at the chosen start date (any date, past or future);
+        # a bound GET without one (an old bookmark) starts today. The 90/180-day rules are
+        # anchored on that start inside `clamp_date_range`, so no start widens the window.
+        # IN-01: `campaign_forms._today()` is looked up through the module at call time so the one seam the
+        # form's initial and its 5-year bound read also moves this default (a name imported into this module
+        # would not see a test's patch).
+        requested_start = form.cleaned_data.get('start_date') or campaign_forms._today()
         requested_end = form.cleaned_data.get('end_date')
-        start, end = clamp_date_range(date.today(), requested_end)
+        start, end = clamp_date_range(requested_start, requested_end)
 
         result = get_or_compute_gap(campaign, target, site, start, end)
         context.update({'target': target, 'site': site, 'start': start, 'end': end, 'result': result})
@@ -1180,6 +1320,106 @@ class SiteSearchView(View):
 
 _ATTRIBUTION_BANDS = (campaign_attribution.BAND_HIGH, campaign_attribution.BAND_MEDIUM, campaign_attribution.BAND_LOW)
 
+# django-tables2's default field names ('page', 'per_page', 'sort') behind each table's prefix
+# (``DISMISSED_TABLE_PREFIX`` / ``CONFIRMED_TABLE_PREFIX``, imported from ``campaign_tables``, which both
+# builds the tables below and names these keys, so a rename cannot desynchronise them). A test pins these
+# to the constructed tables' own ``prefixed_page_field`` / ``prefixed_per_page_field`` /
+# ``prefixed_order_by_field``.
+_RETURN_STATE_PAGE_KEYS = (f'{DISMISSED_TABLE_PREFIX}page', f'{CONFIRMED_TABLE_PREFIX}page')
+_RETURN_STATE_PER_PAGE_KEYS = (f'{DISMISSED_TABLE_PREFIX}per_page', f'{CONFIRMED_TABLE_PREFIX}per_page')
+_RETURN_STATE_SORT_KEYS = (f'{DISMISSED_TABLE_PREFIX}sort', f'{CONFIRMED_TABLE_PREFIX}sort')
+
+# D-15 / 40 round-1 IN-03: each worklist's own page key (25 groups a page), never shared with the tables.
+_EVENT_PAGE_KEY = 'event_page'
+_RECORD_PAGE_KEY = 'record_page'
+_WORKLIST_GROUPS_PER_PAGE = 25
+
+# ASVS V5: a page is 1-6 ASCII digits with no leading zero (no unbounded ``int()`` on input); a table size
+# (``per_page``, 40 round-1 IN-04) is 1-3 digits with no leading zero; a sort is an optional minus and a
+# lower-case column name (django-tables2 ignores an unknown column name itself).
+_RETURN_PAGE_RE = re.compile(r'[1-9][0-9]{0,5}')
+_RETURN_PER_PAGE_RE = re.compile(r'[1-9][0-9]{0,2}')
+_RETURN_SORT_RE = re.compile(r'-?[a-z_]{1,40}')
+
+# D-25: the section an Undo lands on, keyed by the validated action -- never taken from input. The
+# worklist actions (confirm, dismiss, confirm_selected) add no fragment.
+_ATTRIBUTION_RETURN_FRAGMENTS = {
+    'undo_dismissal': 'attribution-dismissed-section',
+    'undo_confirmation': 'attribution-confirmed-section',
+}
+
+
+def attribution_return_state(data) -> dict[str, str]:
+    """D-22, D-15: the attribution page's return state -- the band filter, each worklist's page and
+    each table's page, size and sort -- reduced to its validated values.
+
+    The one whitelist shared by the GET render (which writes the state into hidden form inputs and
+    the worklist pager links) and the POST redirect (which re-reads it, so a tampered form cannot
+    reach the redirect). Only the nine named keys survive, in a fixed order, each only when its value
+    fully matches its pattern; every other key and every other value is dropped silently.
+
+    Args:
+        data: a ``QueryDict`` (``request.GET`` or ``request.POST``) or any mapping with ``.get``.
+
+    Returns:
+        dict[str, str]: a subset of ``band``, ``event_page``, ``record_page``, ``dismissed-page``,
+            ``dismissed-per_page``, ``dismissed-sort``, ``confirmed-page``, ``confirmed-per_page``
+            and ``confirmed-sort``, in that order.
+    """
+    state: dict[str, str] = {}
+    band = data.get('band')
+    if band in _ATTRIBUTION_BANDS:
+        state['band'] = band
+    for page_key in (_EVENT_PAGE_KEY, _RECORD_PAGE_KEY):
+        page = data.get(page_key)
+        if page is not None and _RETURN_PAGE_RE.fullmatch(page):
+            state[page_key] = page
+    for page_key, per_page_key, sort_key in zip(
+        _RETURN_STATE_PAGE_KEYS, _RETURN_STATE_PER_PAGE_KEYS, _RETURN_STATE_SORT_KEYS, strict=True
+    ):
+        for key, pattern in (
+            (page_key, _RETURN_PAGE_RE),
+            (per_page_key, _RETURN_PER_PAGE_RE),
+            (sort_key, _RETURN_SORT_RE),
+        ):
+            value = data.get(key)
+            if value is not None and pattern.fullmatch(value):
+                state[key] = value
+    return state
+
+
+def _worklist_pager(page_obj, page_key: str, return_state: dict[str, str]) -> dict | None:
+    """D-15 / 40 round-1 IN-03: the Previous / Next links of one worklist's pager.
+
+    Each link is the attribution URL plus the validated return state with this worklist's page key
+    set to the target page, re-read through ``attribution_return_state()`` so it keeps the fixed key
+    order, and URL-encoded by Django. It keeps the band, the other worklist's page and the tables'
+    state, carries nothing unvalidated and no fragment (paging lands at the top of the page).
+
+    Args:
+        page_obj: the worklist's ``Page`` from ``Paginator.get_page()``.
+        page_key: ``'event_page'`` or ``'record_page'``.
+        return_state: the validated state from ``attribution_return_state(request.GET)``.
+
+    Returns:
+        dict | None: ``number``, ``num_pages``, ``prev_href`` and ``next_href`` (``None`` at either
+            end), or ``None`` when the worklist fits on one page (no pager is rendered).
+    """
+    if page_obj.paginator.num_pages <= 1:
+        return None
+    url = reverse('campaigns:attribution')
+
+    def href(number: int) -> str:
+        state = attribution_return_state({**return_state, page_key: str(number)})
+        return f'{url}?{urlencode(state)}'
+
+    return {
+        'number': page_obj.number,
+        'num_pages': page_obj.paginator.num_pages,
+        'prev_href': href(page_obj.previous_page_number()) if page_obj.has_previous() else None,
+        'next_href': href(page_obj.next_page_number()) if page_obj.has_next() else None,
+    }
+
 
 def _dismissed_attribution_rows(limit: int = 50) -> list:
     """D-07/D-14: the Dismissed section's rows -- the union of both dismissal models, newest
@@ -1202,7 +1442,7 @@ def _dismissed_attribution_rows(limit: int = 50) -> list:
     rows = list(CalendarEventDismissal.objects.select_related('event', 'run__campaign', 'dismissed_by')) + list(
         ObservationRecordDismissal.objects.select_related('observation_record', 'run__campaign', 'dismissed_by')
     )
-    rows.sort(key=lambda r: r.dismissed_at or datetime.min.replace(tzinfo=dt_timezone.utc), reverse=True)
+    rows.sort(key=lambda r: r.dismissed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
     return rows[:limit]
 
 
@@ -1230,7 +1470,7 @@ def _confirmed_attribution_rows(limit: int = 50) -> list:
     rows = list(event_rows) + list(
         CampaignRunObservation.objects.select_related('observation_record', 'run__campaign', 'confirmed_by')
     )
-    rows.sort(key=lambda r: r.confirmed_at or datetime.min.replace(tzinfo=dt_timezone.utc), reverse=True)
+    rows.sort(key=lambda r: r.confirmed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
     return rows[:limit]
 
 
@@ -1258,12 +1498,31 @@ class AttributionQueueView(StaffRequiredMixin, TemplateView):
             band = None
         context['band'] = band
 
+        # D-22/D-24: the validated page/size/sort/band state, read once. The tables' Undo forms, the
+        # worklist forms and the worklist pager links all carry it; none of them validates it again.
+        # GC-03 (WR-01): sanitise the tables' page, size and sort first and keep the result on the request,
+        # so RequestConfig below and the hidden return-state fields read the same values.
+        self.request.GET = sanitised_table_query(
+            self.request.GET,
+            zip(_RETURN_STATE_PAGE_KEYS, _RETURN_STATE_PER_PAGE_KEYS, _RETURN_STATE_SORT_KEYS, strict=True),
+        )
+        return_state = attribution_return_state(self.request.GET)
+
         # D-01/D-04: two independent worklists, each paginated on its OWN GET parameter
-        # (event_page / record_page) so paging one worklist never resets the other.
+        # (event_page / record_page) so paging one worklist never resets the other. The page is
+        # read from the validated state: a tampered value is dropped and renders page 1, and
+        # ``get_page`` turns an out-of-range page into the last page that has rows (UI E7).
         event_backlog = campaign_attribution.event_attribution_backlog(band=band)
         record_backlog = campaign_attribution.record_attribution_backlog(band=band)
-        context['event_groups'] = Paginator(event_backlog, 25).get_page(self.request.GET.get('event_page'))
-        context['record_groups'] = Paginator(record_backlog, 25).get_page(self.request.GET.get('record_page'))
+        event_groups = Paginator(event_backlog, _WORKLIST_GROUPS_PER_PAGE).get_page(return_state.get(_EVENT_PAGE_KEY))
+        record_groups = Paginator(record_backlog, _WORKLIST_GROUPS_PER_PAGE).get_page(
+            return_state.get(_RECORD_PAGE_KEY)
+        )
+        context['event_groups'] = event_groups
+        context['record_groups'] = record_groups
+        # D-15 / 40 round-1 IN-03: one pager per worklist, None when it fits on one page.
+        context['event_pager'] = _worklist_pager(event_groups, _EVENT_PAGE_KEY, return_state)
+        context['record_pager'] = _worklist_pager(record_groups, _RECORD_PAGE_KEY, return_state)
 
         # D-07/D-14: assembled here as plain, capped, materialized lists -- 28-04 hands these
         # to django_tables2 table classes, which cannot re-sort a query once it's been sliced
@@ -1274,16 +1533,35 @@ class AttributionQueueView(StaffRequiredMixin, TemplateView):
         # D-07/D-14: two independent table instances (distinct prefixes so their pagination
         # never collides with each other or with event_page/record_page above), mirroring
         # ApprovalQueueView's own pending_table/decided_table construction.
+        # D-22/D-24: the validated state is handed to the tables so their Undo forms post it back
+        # (including each table's ``per_page``, 40 round-1 IN-04); the tables never validate it.
         dismissed_table = AttributionDismissedTable(
-            context['dismissed_rows'], prefix='dismissed-', request=self.request, order_by=()
+            context['dismissed_rows'],
+            prefix=DISMISSED_TABLE_PREFIX,
+            request=self.request,
+            order_by=(),
+            return_state=return_state,
         )
         confirmed_table = AttributionConfirmedTable(
-            context['confirmed_rows'], prefix='confirmed-', request=self.request, order_by=()
+            context['confirmed_rows'],
+            prefix=CONFIRMED_TABLE_PREFIX,
+            request=self.request,
+            order_by=(),
+            return_state=return_state,
         )
         RequestConfig(self.request).configure(dismissed_table)
         RequestConfig(self.request).configure(confirmed_table)
         context['dismissed_table'] = dismissed_table
         context['confirmed_table'] = confirmed_table
+        # D-23: the worklist and bulk forms carry the same state through one template include.
+        context['return_state_fields'] = list(return_state.items())
+        # IN-15: one boolean for the Dismissed section's open/closed state, used for its section
+        # class, its heading's ``collapsed`` class and ``aria-expanded``. It is open while its own
+        # page or sort is in the validated state; the Confirmed table's state alone leaves it folded.
+        context['dismissed_section_open'] = (
+            dismissed_table.prefixed_page_field in return_state
+            or dismissed_table.prefixed_order_by_field in return_state
+        )
 
         # D-02: one shared definition for both this page's own header count and the
         # campaign-list banner -- never a second inline .count(). Computed unfiltered
@@ -1306,13 +1584,31 @@ _ATTRIBUTION_KINDS = ('event', 'record')
 # exact string, never re-typed.
 _UNDO_CONFIRMATION_DEFAULT_REASON = 'Undone by staff.'
 
+# IN-03 (round-3 review): the warning for a bulk-confirm pair that is still offered but fails the bulk gate
+# (not High, not the orphan's only High-band candidate, a site mismatch, or instrument evidence no stronger
+# than the shared family word, WR-07) -- named once so the view, the tests and the UI contract
+# (41.1-UI-SPEC.md, F9) quote the same string.
+_BULK_CONFIRM_GATE_REFUSAL = (
+    'Some selected candidates are no longer eligible for bulk confirm; confirm them one at a time.'
+)
+
 
 def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
     """D-09's checkbox gate, re-derived server-side (ASVS V5): True only when ``run_pk`` is
-    the orphan's SOLE High-band candidate across its FULL candidate list -- never trusted
-    from the fact that the template only rendered a checkbox for a High-band row. Distinct
-    from (and additional to) ``is_offered_candidate()``, which only confirms the pair is
-    currently offered at all, not that it is the sole High-band one.
+    the orphan's SOLE High-band candidate across its FULL candidate list, that candidate is
+    not a site mismatch and its instrument similarity is above ``INSTRUMENT_FAMILY_ONLY_SIMILARITY``
+    (through ``AttributionCandidate.checkbox_eligible``) -- never trusted from the fact that the
+    template only rendered a checkbox for a High-band row. Distinct from (and additional to) ``is_offered_candidate()``,
+    which only confirms the pair is currently offered at all, not that it is the sole High-band
+    one.
+
+    The orphan is re-scored from the database at call time and the page's own rule,
+    ``campaign_attribution._sole_high_candidate_pk()``, is applied to that list (IN-02), so the page
+    gate and this server gate cannot drift: there is no second copy of the High count or of the
+    site-mismatch and instrument checks here. WR-02: a candidate whose Telescope fact is a definite site
+    mismatch is refused even when it is the only High-band candidate; it stays confirmable one at a time.
+    WR-07: a different camera at a matching site (instrument similarity no higher than the family-only
+    score) is refused too and stays confirmable one at a time.
 
     Args:
         kind: ``'event'`` or ``'record'``.
@@ -1320,8 +1616,8 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
         run_pk: the candidate CampaignRun pk being checked for sole-High status.
 
     Returns:
-        bool: True only when exactly one candidate for this orphan is High-band and its run
-            pk equals ``run_pk``. Never raises.
+        bool: True only when ``_sole_high_candidate_pk()`` names ``run_pk`` for the orphan's freshly
+            scored candidates. Never raises.
     """
     if kind == 'event':
         try:
@@ -1336,8 +1632,7 @@ def _is_sole_high_candidate(kind: str, orphan_pk: int, run_pk: int) -> bool:
             return False
         candidates = campaign_attribution.candidates_for_record(orphan)
 
-    high = [c for c in candidates if c.band == campaign_attribution.BAND_HIGH]
-    return len(high) == 1 and high[0].run.pk == run_pk
+    return campaign_attribution._sole_high_candidate_pk(candidates) == run_pk
 
 
 class AttributionDecisionView(StaffRequiredMixin, View):
@@ -1347,12 +1642,13 @@ class AttributionDecisionView(StaffRequiredMixin, View):
     never trigger a state change, mirroring ``CampaignRunDecisionView``'s own declaration.
 
     Server-side re-validation, on every action that creates an association (T-28-12): before
-    writing, every confirm path calls ``campaign_attribution.is_offered_candidate()`` and
-    aborts with a warning when it returns None -- never trusting that a button or checkbox
-    was only rendered for an eligible row. This is the guard that stops a tampered POST
-    creating an association across a campaign/target boundary, which ROADMAP criterion 3
-    forbids absolutely, mirroring ``CampaignRunDecisionView._resolve_site()``'s existing
-    business-logic bypass guard discipline.
+    writing, every confirm path -- and, since FIX-01 (Phase 41.1), the dismiss path -- calls
+    ``campaign_attribution.is_offered_candidate()`` and aborts with a warning when it returns
+    None -- never trusting that a button or checkbox was only rendered for an eligible row.
+    This is the guard that stops a tampered POST creating an association across a
+    campaign/target boundary, which ROADMAP criterion 3 forbids absolutely, mirroring
+    ``CampaignRunDecisionView._resolve_site()``'s existing business-logic bypass guard
+    discipline.
     """
 
     http_method_names = ['post']
@@ -1384,13 +1680,25 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         return self._undo_dismissal(request, kind, orphan_pk, run_pk)
 
     def _redirect(self, request):
-        """Redirect back to the worklist, preserving the band filter (D-10) if the form
-        carried it as a hidden field, so the staff member returns to the filter they were
-        working in."""
-        band = request.POST.get('band')
-        if band in _ATTRIBUTION_BANDS:
-            return redirect(f'{reverse("campaigns:attribution")}?band={band}')
-        return redirect('campaigns:attribution')
+        """Redirect back to the attribution page for every action (D-22 to D-27), keeping the
+        staff member's place: the band filter (D-10), each worklist's page (D-15) and each table's
+        page, size and sort.
+
+        The path is always ``reverse('campaigns:attribution')``; the query string is only the
+        values ``attribution_return_state()`` validates from the POST (T-40-11: no open redirect,
+        no header injection); the fragment is one of two constants chosen by the validated action
+        -- an Undo lands on the section it was pressed in (D-25), a worklist action on the top of
+        the page. A page past the end is kept as posted: django-tables2 renders the last page that
+        still has rows, so acting on the only row of the last page needs no clamping here (D-27).
+        """
+        url = reverse('campaigns:attribution')
+        state = attribution_return_state(request.POST)
+        if state:
+            url = f'{url}?{urlencode(state)}'
+        fragment = _ATTRIBUTION_RETURN_FRAGMENTS.get(request.POST.get('action'))
+        if fragment:
+            url = f'{url}#{fragment}'
+        return redirect(url)
 
     def _do_confirm_event(self, request, orphan_pk: int, run_pk: int) -> str:
         """Event-side confirm write (Pattern 3): a field SET on an existing row, not a row
@@ -1457,6 +1765,15 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         ONE ``transaction.atomic()`` block -- deliberately never a single combined queryset
         update naming every checked pk at once, which can only set one run for every matched
         row while each checked pair may name a DIFFERENT run (RESEARCH.md Anti-Pattern).
+
+        A pair is written only when all four conditions hold, each re-derived from the database
+        at POST time: it is in the High band, it is the orphan's only High-band candidate, its
+        Telescope fact is not a site mismatch, and its instrument similarity is above
+        ``INSTRUMENT_FAMILY_ONLY_SIMILARITY`` (the last three through ``_is_sole_high_candidate()``).
+        Two kinds of refusal write nothing and are reported apart (IN-03): a pair that is no longer
+        offered, or whose write is claimed by someone else first, gives "This candidate was already
+        confirmed or dismissed by someone else."; a pair that is still offered but fails the bulk
+        gate gives ``_BULK_CONFIRM_GATE_REFUSAL``, which points to the one-at-a-time confirm.
         """
         parsed = []
         for raw in request.POST.getlist('candidate_ids'):
@@ -1473,18 +1790,23 @@ class AttributionDecisionView(StaffRequiredMixin, View):
             parsed.append((kind, orphan_pk, run_pk))
 
         confirmed_count = 0
-        any_failed = False
+        any_claimed = False
+        any_gate_refused = False
         with transaction.atomic():
             for kind, orphan_pk, run_pk in parsed:
-                # D-09/ASVS V5: re-derive BOTH the offer itself and the High-band-sole-
-                # candidate gate here, server-side -- the checkbox gate is enforced here, not
-                # by the fact that the template only rendered checkboxes on eligible rows.
+                # D-09/ASVS V5: re-derive the offer itself and all four bulk conditions here,
+                # server-side -- the High band, being the orphan's only High-band candidate, no
+                # site mismatch on the Telescope fact, and instrument similarity above the
+                # family-only score (the gate is enforced here, not by the fact that the template
+                # only rendered checkboxes on eligible rows).
                 candidate = campaign_attribution.is_offered_candidate(kind, orphan_pk, run_pk)
-                if candidate is None or candidate.band != campaign_attribution.BAND_HIGH:
-                    any_failed = True
+                if candidate is None:
+                    any_claimed = True
                     continue
-                if not _is_sole_high_candidate(kind, orphan_pk, run_pk):
-                    any_failed = True
+                if candidate.band != campaign_attribution.BAND_HIGH or not _is_sole_high_candidate(
+                    kind, orphan_pk, run_pk
+                ):
+                    any_gate_refused = True
                     continue
                 outcome = (
                     self._do_confirm_event(request, orphan_pk, run_pk)
@@ -1494,11 +1816,13 @@ class AttributionDecisionView(StaffRequiredMixin, View):
                 if outcome == 'confirmed':
                     confirmed_count += 1
                 else:
-                    any_failed = True
+                    any_claimed = True
 
         if confirmed_count:
             messages.success(request, f'{confirmed_count} candidates confirmed.')
-        if any_failed:
+        if any_gate_refused:
+            messages.warning(request, _BULK_CONFIRM_GATE_REFUSAL)
+        if any_claimed:
             messages.warning(request, 'This candidate was already confirmed or dismissed by someone else.')
         return self._redirect(request)
 
@@ -1508,10 +1832,20 @@ class AttributionDecisionView(StaffRequiredMixin, View):
         not the control). Stores the reason raw -- never bypasses Django's template
         auto-escaping, never string-concatenated into markup (Security Domain, Information
         Disclosure row).
+
+        FIX-01 (Phase 41.1): before writing, the same server-side offer check every confirm
+        path makes -- ``campaign_attribution.is_offered_candidate()``. A pair the queue does not
+        currently offer (a run in another campaign, a nonexistent event, record or run, or a
+        pair already dismissed) gets the confirm path's warning and writes no dismissal row, so
+        a stale or tampered POST can never dismiss a pair it was never shown.
         """
         reason = request.POST.get('reason', '').strip()
         if not reason:
             messages.error(request, 'A reason is required to dismiss a candidate.')
+            return self._redirect(request)
+
+        if campaign_attribution.is_offered_candidate(kind, orphan_pk, run_pk) is None:
+            messages.warning(request, 'This candidate was already confirmed or dismissed by someone else.')
             return self._redirect(request)
 
         defaults = {'dismissed_by': request.user, 'dismissed_at': timezone.now(), 'reason': reason}
@@ -1582,7 +1916,7 @@ class AttributionDecisionView(StaffRequiredMixin, View):
                     pass  # already dismissed (e.g. a prior undo) -- the link is cleared either way.
 
         if changed_count:
-            messages.success(request, 'Confirmation undone — back in the queue.')
+            messages.success(request, 'Confirmation undone — the pair is now in Dismissed.')
         else:
             messages.error(request, 'This candidate no longer exists.')
         return self._redirect(request)

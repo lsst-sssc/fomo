@@ -10,7 +10,7 @@ are resolved manually here via the model's ``TextChoices`` rather than relied on
 import django_tables2 as tables
 from django.middleware.csrf import get_token
 from django.urls import reverse
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.http import urlencode
 from django_tables2.utils import Accessor
 
@@ -99,6 +99,10 @@ class CampaignRunTable(tables.Table):
     # run whose counts are all zero still renders (django-tables2's default empty_values
     # would otherwise short-circuit a falsy value to the table's empty placeholder).
     progress = tables.Column(verbose_name='Progress', orderable=False, empty_values=())
+    # FIX-13 (D-07): empty_values=() so a blank instrument text still reaches
+    # render_telescope_instrument() and gets its `Run <pk>` link label instead of the table's
+    # empty placeholder. Same accessor, so sorting still orders by the stored text.
+    telescope_instrument = tables.Column(empty_values=())
 
     class Meta:  # noqa: D106
         model = CampaignRun
@@ -171,8 +175,15 @@ class CampaignRunTable(tables.Table):
         both mechanisms would let a future ``tallies=`` caller be silently overwritten by
         ``get_table()`` two lines later, so the kwarg is dropped outright rather than kept
         as a second, non-functional way to set the same attribute.
+
+        ``self.proposal_level_pks`` (FIX-10, D-08) is set the same way, after construction,
+        by ``CampaignRunTableView.get_table()``: the pks of rendered runs whose unused figure
+        is a proposal-level estimate shown once above the table. ``render_progress()`` drops
+        the ``[U]`` segment for those rows. Empty by default, so every other table keeps all
+        four segments.
         """
         self.tallies = {}
+        self.proposal_level_pks = set()
         super().__init__(*args, **kwargs)
 
     def render_progress(self, record):
@@ -191,6 +202,12 @@ class CampaignRunTable(tables.Table):
         The group/record counts and the four segments sit on two lines that never wrap
         internally, so the column is never narrower than its longer line and the cell is
         always exactly two lines (F14, quick task 261006-nga).
+
+        FIX-10 (D-08, UI-SPEC Surface 2): a row whose pk is in ``self.proposal_level_pks``
+        drops the unused segment and its label in the title (three segments), because its
+        figure is the proposal-level estimate already shown once above the table. A run with
+        its own allocation events, or with a blank proposal code, is never in that set and
+        keeps its ``[U]`` segment (UI-SPEC F1).
         """
         pk = Accessor('pk').resolve(record, quiet=True)
         tally = self.tallies.get(pk) if pk is not None else None
@@ -199,6 +216,8 @@ class CampaignRunTable(tables.Table):
                 '<span class="text-muted font-italic" title="Progress not available">Progress not available</span>'
             )
         segments = campaign_tally.tally_segments(tally)
+        if pk in self.proposal_level_pks:
+            segments = segments[:-1]  # the unused segment is always last (tally_segments' fixed order)
         segment_bits = []
         words = []
         for segment in segments:
@@ -223,6 +242,33 @@ class CampaignRunTable(tables.Table):
             '' if records == 1 else 's',
             segments_text,
         )
+
+    def render_telescope_instrument(self, record):
+        """Render the instrument text as a link to this row's own run (FIX-13, D-07).
+
+        The link kind follows the row type, never ``request.user``: a staff row is a
+        ``CampaignRun`` model instance and links to the run's admin change page; any other row
+        is a ``.values()`` dict (the public table) and links to its own ``#run-<pk>`` anchor
+        (the ``id`` ``_campaign_run_row_id`` gives the row), so the public HTML never carries an
+        admin URL. The anchor is relative, so the browser keeps the current page, sort and
+        filter query string. ``pk`` and the text are resolved via Accessor for both row types
+        (see ``render_run_status``'s docstring). A blank text gets the label ``Run <pk>``, so
+        the cell never holds an empty link; a row with no resolvable pk renders its text only.
+        The text is community-edited, so it only ever reaches the HTML as a ``format_html``
+        positional argument (autoescaped, T-41.1-35).
+        """
+        pk = Accessor('pk').resolve(record, quiet=True)
+        text = Accessor('telescope_instrument').resolve(record, quiet=True) or ''
+        if pk is None:
+            return format_html('{}', text)
+        label = text or f'Run {pk}'
+        if isinstance(record, CampaignRun):
+            return format_html(
+                '<a href="{}" title="Open this run in the admin">{}</a>',
+                reverse('admin:solsys_code_campaignrun_change', args=[pk]),
+                label,
+            )
+        return format_html('<a href="#run-{}" title="Link to this run">{}</a>', pk, label)
 
     def render_run_status(self, record):
         """Render run_status as a muted Bootstrap badge (UI-SPEC Run-Status Badge Contract).
@@ -430,7 +476,7 @@ class ApprovalQueueTable(CampaignRunTable):
             'hx-target="#{4}" hx-swap="innerHTML" hx-vals=\'{{"input_id": "{1}"}}\' '
             'data-site-resolved="false" oninput="this.dataset.siteResolved = \'false\';">'
             '<div id="{4}" class="mt-2"></div>'
-            '<a href="{5}" class="small ml-1">Create new Observatory</a>',
+            '<a href="{5}" class="small ms-1">Create new Observatory</a>',
             site_raw,
             input_id,
             form_id,
@@ -566,6 +612,36 @@ _UNDO_DISMISSAL_PROMPT_RECORD = (
 )
 
 
+# The django-tables2 prefixes the attribution view gives the two tables. The tables name their own
+# return-state page key from these (rather than from ``prefixed_page_field``) so an unconfigured table,
+# built without a prefix, still posts ``dismissed-page`` / ``confirmed-page``; ``campaign_views`` imports
+# them to construct the tables, so the two sides cannot drift.
+DISMISSED_TABLE_PREFIX = 'dismissed-'
+CONFIRMED_TABLE_PREFIX = 'confirmed-'
+
+
+def _return_state_inputs(table):
+    """WARN-07 (D-22, D-24): the hidden inputs an Undo form posts so the redirect can bring the staff
+    member back to the same place -- the view's validated band/page/sort state plus this table's own
+    current page.
+
+    The page is always sent, under the table's own ``return_state_prefix``: its page number once
+    django-tables2 has paginated it, ``1`` for a table that was never configured (``request=None``).
+    So a section opened by a click on page 1, which has no page key in the URL, still reopens after
+    the Undo.
+
+    Args:
+        table: an ``AttributionDismissedTable`` or ``AttributionConfirmedTable``.
+
+    Returns:
+        SafeString: one ``<input type="hidden">`` per state pair, values autoescaped.
+    """
+    state = dict(table.return_state)
+    page = getattr(table, 'page', None)
+    state[f'{table.return_state_prefix}page'] = str(page.number) if page is not None else '1'
+    return format_html_join('', '<input type="hidden" name="{}" value="{}">', state.items())
+
+
 class AttributionDismissedTable(tables.Table):
     """D-07/D-14 Dismissed section: rows are a plain Python list mixing
     ``CalendarEventDismissal``/``ObservationRecordDismissal`` instances (see
@@ -582,6 +658,8 @@ class AttributionDismissedTable(tables.Table):
     (``CampaignRunTable.render_window_start()``'s existing stored-XSS note applies here too).
     """
 
+    return_state_prefix = DISMISSED_TABLE_PREFIX
+
     orphan = tables.Column(empty_values=(), orderable=False, verbose_name='Orphan')
     run = tables.Column(empty_values=(), orderable=False, verbose_name='Run')
     dismissed_by = tables.Column(verbose_name='Dismissed by')
@@ -597,8 +675,10 @@ class AttributionDismissedTable(tables.Table):
         # its unstyled default pager (UAT G-37.1-1-pager).
         template_name = 'django_tables2/bootstrap5-responsive.html'
 
-    def __init__(self, *args, request=None, **kwargs):
+    def __init__(self, *args, request=None, return_state=None, **kwargs):
         self.request = request
+        # WARN-07: the view's validated band/page/sort state, posted back by the Undo form (D-22).
+        self.return_state = dict(return_state or {})
         super().__init__(*args, **kwargs)
 
     @staticmethod
@@ -648,14 +728,16 @@ class AttributionDismissedTable(tables.Table):
             '<input type="hidden" name="kind" value="{2}">'
             '<input type="hidden" name="orphan_pk" value="{3}">'
             '<input type="hidden" name="run_pk" value="{4}">'
+            '{5}'
             '<button type="submit" class="btn btn-sm btn-outline-secondary" '
-            'onclick="return confirm(\'{5}\')">Undo</button>'
+            'onclick="return confirm(\'{6}\')">Undo</button>'
             '</form>',
             decide_url,
             csrf_token,
             kind,
             orphan.pk,
             record.run.pk,
+            _return_state_inputs(self),
             prompt,
         )
 
@@ -670,6 +752,8 @@ class AttributionConfirmedTable(tables.Table):
     A ``CampaignRunObservation`` written by an ingest command's exact-identity match has
     ``confirmed_by`` None; its "Confirmed by" cell reads "System (exact match)" (37.1 D-05).
     """
+
+    return_state_prefix = CONFIRMED_TABLE_PREFIX
 
     orphan = tables.Column(empty_values=(), orderable=False, verbose_name='Orphan')
     run = tables.Column(empty_values=(), orderable=False, verbose_name='Run')
@@ -688,8 +772,10 @@ class AttributionConfirmedTable(tables.Table):
         # its unstyled default pager (UAT G-37.1-1-pager).
         template_name = 'django_tables2/bootstrap5-responsive.html'
 
-    def __init__(self, *args, request=None, **kwargs):
+    def __init__(self, *args, request=None, return_state=None, **kwargs):
         self.request = request
+        # WARN-07: the view's validated band/page/sort state, posted back by the Undo form (D-22).
+        self.return_state = dict(return_state or {})
         super().__init__(*args, **kwargs)
 
     @staticmethod
@@ -744,13 +830,15 @@ class AttributionConfirmedTable(tables.Table):
             '<input type="hidden" name="kind" value="{2}">'
             '<input type="hidden" name="orphan_pk" value="{3}">'
             '<input type="hidden" name="run_pk" value="{4}">'
+            '{5}'
             '<button type="submit" class="btn btn-sm btn-outline-secondary" '
             'onclick="return confirm(\'Undo this confirmation? '
-            'It will move this pair to the Dismissed section below.\')">Undo</button>'
+            'It will move this pair to the Dismissed section above.\')">Undo</button>'
             '</form>',
             decide_url,
             csrf_token,
             kind,
             orphan.pk,
             record.run.pk,
+            _return_state_inputs(self),
         )

@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import math
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, TestCase
@@ -7,10 +8,13 @@ from tom_observations.facilities.soar import SOARFacility
 from tom_observations.models import ObservationRecord
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
+from solsys_code import observation_blocks
 from solsys_code.observation_blocks import (
     BlockState,
     FomoLCOFacility,
     FomoSOARFacility,
+    _block_took_data,
+    block_took_data,
     is_request_finished,
     select_schedule_block,
 )
@@ -145,6 +149,62 @@ def portal_side_effect(request_states, blocks_by_request):
     return _make_request
 
 
+def _blocks_that_took_no_data():
+    """Every block shape whose configurations report no usable ``time_completed`` above zero (WR-04)."""
+    cases = {
+        'bare FAILED block': _block(BlockState.FAILED),
+        'time_completed 0': failed_block(0),
+        'time_completed 0.0': failed_block(0.0),
+        'time_completed negative': failed_block(-1.0),
+        'time_completed None': failed_block(None),
+        'time_completed numeric string': failed_block('18060.0'),
+        'time_completed bool': failed_block(True),
+        'time_completed NaN': failed_block(float('nan')),
+    }
+    for status_value in (None, 'missing', [5.0]):
+        block = failed_block(5.0)
+        if status_value == 'missing':
+            del block['configuration_statuses'][0]['summary']
+        else:
+            block['configuration_statuses'][0]['summary'] = status_value
+        cases[f'summary {status_value!r}'] = block
+    no_time = failed_block(5.0)
+    del no_time['configuration_statuses'][0]['summary']['time_completed']
+    cases['time_completed missing'] = no_time
+    for value in (None, {'summary': {'time_completed': 5.0}}, ['junk', None, 3]):
+        block = failed_block(5.0)
+        block['configuration_statuses'] = value
+        cases[f'configuration_statuses {value!r}'] = block
+    return cases
+
+
+class TestBlockTookData(SimpleTestCase):
+    """FIX-15: ``block_took_data`` is the public name of the took-data test the block-choice rule uses, and the
+    projector sweep's took-data lookup reads it too."""
+
+    def test_the_private_name_is_an_alias_of_the_public_helper(self):
+        self.assertIs(_block_took_data, block_took_data)
+
+    def test_a_block_with_no_usable_time_completed_took_no_data(self):
+        for label, block in _blocks_that_took_no_data().items():
+            with self.subTest(label):
+                self.assertIs(block_took_data(block), False)
+
+    def test_each_real_failed_block_took_data(self):
+        for request_id, block in REAL_FAILED_BLOCKS.items():
+            with self.subTest(request_id):
+                self.assertIs(block_took_data(block), True)
+
+    def test_any_configuration_that_completed_time_is_enough(self):
+        block = failed_block(0.0)
+        block['configuration_statuses'].append({'state': 'FAILED', 'summary': {'time_completed': 120.0}})
+        self.assertIs(block_took_data(block), True)
+        self.assertIs(block_took_data(failed_block(30)), True)
+
+    def test_a_pending_block_with_no_configuration_statuses_took_no_data(self):
+        self.assertIs(block_took_data(_block(BlockState.PENDING)), False)
+
+
 class TestSelectScheduleBlock(SimpleTestCase):
     def test_empty_and_non_list_give_none(self):
         self.assertIsNone(select_schedule_block([]))
@@ -158,31 +218,7 @@ class TestSelectScheduleBlock(SimpleTestCase):
 
     def test_failed_block_without_time_completed_gives_none(self):
         """WR-04: a FAILED block counts only when it took data; every unusable value reads as no data."""
-        cases = {
-            'bare FAILED block': _block(BlockState.FAILED),
-            'time_completed 0': failed_block(0),
-            'time_completed 0.0': failed_block(0.0),
-            'time_completed negative': failed_block(-1.0),
-            'time_completed None': failed_block(None),
-            'time_completed numeric string': failed_block('18060.0'),
-            'time_completed bool': failed_block(True),
-            'time_completed NaN': failed_block(float('nan')),
-        }
-        for status_value in (None, 'missing', [5.0]):
-            block = failed_block(5.0)
-            if status_value == 'missing':
-                del block['configuration_statuses'][0]['summary']
-            else:
-                block['configuration_statuses'][0]['summary'] = status_value
-            cases[f'summary {status_value!r}'] = block
-        no_time = failed_block(5.0)
-        del no_time['configuration_statuses'][0]['summary']['time_completed']
-        cases['time_completed missing'] = no_time
-        for value in (None, {'summary': {'time_completed': 5.0}}, ['junk', None, 3]):
-            block = failed_block(5.0)
-            block['configuration_statuses'] = value
-            cases[f'configuration_statuses {value!r}'] = block
-        for label, block in cases.items():
+        for label, block in _blocks_that_took_no_data().items():
             with self.subTest(label):
                 self.assertIsNone(select_schedule_block([block]))
 
@@ -461,8 +497,8 @@ class TestFomoFacilityStatus(TestCase):
         FomoLCOFacility().update_observation_status('123')
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC))
 
     @patch('solsys_code.observation_blocks.make_request')
     def test_update_observation_status_stores_the_placed_block_over_a_failed_one(self, mock_make_request):
@@ -478,8 +514,8 @@ class TestFomoFacilityStatus(TestCase):
         FomoLCOFacility().update_observation_status('123')
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=UTC))
 
     @patch('solsys_code.observation_blocks.make_request')
     def test_status_with_no_blocks_has_no_times(self, mock_make_request):
@@ -600,15 +636,15 @@ class TestFomoFacilityStatus(TestCase):
             observation_id='123',
             status='PENDING',
             parameters={},
-            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=UTC),
         )
 
     def _assert_record_unchanged(self, record):
         record.refresh_from_db()
         self.assertEqual(record.status, 'PENDING')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
 
     @patch('solsys_code.observation_blocks.make_request')
     def test_update_observation_status_writes_nothing_when_the_block_list_is_not_a_list(self, mock_make_request):
@@ -632,3 +668,22 @@ class TestFomoFacilityStatus(TestCase):
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0][0], '123')
         self._assert_record_unchanged(record)
+
+
+class TestPortalRequestTimeout(TestCase):
+    """FIX-16 / 42.1 D-22: both portal reads in ``get_observation_status()`` carry the per-request timeout."""
+
+    @patch('solsys_code.observation_blocks.make_request')
+    def test_both_portal_reads_pass_the_per_request_timeout(self, mock_make_request):
+        mock_make_request.side_effect = portal_side_effect({'123': 'PENDING'}, {'123': [_block('PENDING')]})
+
+        FomoLCOFacility().get_observation_status('123')
+
+        self.assertEqual(mock_make_request.call_count, 2)
+        for call in mock_make_request.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], observation_blocks._API_TIMEOUT_SECONDS)
+
+    def test_the_per_request_timeout_is_ten_seconds(self):
+        self.assertEqual(observation_blocks._API_TIMEOUT_SECONDS, 10)
+        self.assertTrue(math.isfinite(observation_blocks._API_TIMEOUT_SECONDS))
+        self.assertGreater(observation_blocks._API_TIMEOUT_SECONDS, 0)

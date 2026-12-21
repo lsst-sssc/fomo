@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.db import transaction
 from django.forms.models import BaseInlineFormSet
 from django.utils import timezone
@@ -182,6 +182,15 @@ class CampaignRunObservationInline(admin.TabularInline):
         return obj.confirmed_by_label()
 
 
+# FIX-03 (41-CONTEXT D-10, UI-SPEC Surface 7): shown after a CampaignRunAdmin save that leaves a run
+# with both a site and a telescope class, because the next reconcile turns such a run into one
+# whole-window container and removes its per-night events.
+TELESCOPE_CLASS_CONTAINER_WARNING = (
+    'This run now has both a site and a telescope class. At the next reconcile it becomes one whole-window '
+    'container and its per-night events are removed. Clear the telescope class to keep per-night events.'
+)
+
+
 class CampaignRunAdmin(admin.ModelAdmin):  # noqa: D101
     """D-06: `inlines` below satisfies CANON-05 (staff see/edit a run's linked events and
     observation records) without a new view/URL/template -- no run-detail view exists today
@@ -298,6 +307,20 @@ class CampaignRunAdmin(admin.ModelAdmin):  # noqa: D101
         would not cover this -- the autocomplete endpoint does not read it.
         """
         return super().get_queryset(request).select_related('campaign', 'site')
+
+    def save_model(self, request, obj, form, change):
+        """FIX-03 (D-10): save the run, then warn if this save left it with both a site and a class.
+
+        The warning is advice only. The run is always saved first and nothing here refuses the
+        save, raises a validation error or touches `telescope_class`: the class is a permanent
+        campaign fact that a resolved site never clears (Phase 27 CR-01 was rejected). It shows
+        only when this save changed `telescope_class` or `site`, so an unrelated edit to a run
+        that already has both stays quiet. The approval queue's site-resolution path saves in
+        code, not through this form, so it never shows the warning; that is intended.
+        """
+        super().save_model(request, obj, form, change)
+        if {'telescope_class', 'site'} & set(form.changed_data) and obj.telescope_class and obj.site_id:
+            self.message_user(request, TELESCOPE_CLASS_CONTAINER_WARNING, level=messages.WARNING)
 
     def save_formset(self, request, form, formset, change):
         """D-07/D-12: stamp attribution audit fields for both inline formsets this admin
@@ -509,9 +532,7 @@ class CalendarEventMetaAdmin(admin.ModelAdmin):  # noqa: D101
             #
             # Imported here, not at module level: campaign_utils imports campaign_reconciler
             # at its own top level, which in turn pulls telescope_runs and its astropy
-            # dependency into every Django admin autodiscover -- the same reason
-            # campaign_reconciler._detach_stale_family_events() imports campaign_utils
-            # locally rather than at its own module level.
+            # dependency into every Django admin autodiscover.
             from solsys_code.campaign_utils import UNLINK_CLEARED_FIELDS
 
             for field, value in UNLINK_CLEARED_FIELDS.items():

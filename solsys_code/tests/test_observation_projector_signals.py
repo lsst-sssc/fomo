@@ -5,8 +5,7 @@ the exact path TOM's own ``observation_change_state`` hook misses (spike 001b sc
 and the real ``updatestatus`` path (spike 001b scenario S4).
 """
 
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -20,6 +19,7 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.models import ObservationGroup, ObservationRecord
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
+from solsys_code import observation_projector
 from solsys_code.allocation_projector import allocation_events
 from solsys_code.campaign_reconciler import reconcile_run
 from solsys_code.models import CalendarEventMeta, CampaignRun, CampaignRunObservation
@@ -33,8 +33,8 @@ class ObservationProjectorSignalsTestCase(TestCase):
 
     def setUp(self) -> None:
         self.target = NonSiderealTargetFactory.create()
-        self.window_start = datetime(2026, 9, 15, 22, 0, tzinfo=dt_timezone.utc)
-        self.window_end = datetime(2026, 9, 16, 6, 0, tzinfo=dt_timezone.utc)
+        self.window_start = datetime(2026, 9, 15, 22, 0, tzinfo=UTC)
+        self.window_end = datetime(2026, 9, 16, 6, 0, tzinfo=UTC)
         self.record = ObservationRecord.objects.create(
             target=self.target,
             facility='LCO',
@@ -68,7 +68,7 @@ class TestPostSaveReceiver(ObservationProjectorSignalsTestCase):
         event = CalendarEvent.objects.get(url=url)
         original_pk = event.pk
 
-        block_start = datetime(2026, 9, 16, 1, 0, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 16, 1, 0, tzinfo=UTC)
         block_end = block_start + timedelta(minutes=19)
         self.record.scheduled_start = block_start
         self.record.scheduled_end = block_end
@@ -88,6 +88,29 @@ class TestPostSaveReceiver(ObservationProjectorSignalsTestCase):
         self.assertEqual(meta.observation_record_id, self.record.pk)
         self.assertTrue(meta.is_verified)
 
+    def test_saving_a_queued_record_as_cancelled_with_no_block_removes_its_event(self) -> None:
+        """FIX-14 on the post_save path: a request cancelled before any block was placed loses
+        its [Q] event and companion row on its own save; a second save mints nothing."""
+        url = LCOFacility().get_observation_url(self.record.observation_id)
+        event = CalendarEvent.objects.get(url=url)
+        real_project_record = observation_projector.project_record
+        results = []
+
+        def spy(record):
+            result = real_project_record(record)
+            results.append(result)
+            return result
+
+        with patch.object(observation_projector, 'project_record', side_effect=spy):
+            self.record.status = 'CANCELED'
+            self.record.save()
+            self.record.save()
+
+        self.assertEqual(results, [('removed', 'cancelled-unplaced'), ('unchanged', 'cancelled-unplaced')])
+        self.assertFalse(CalendarEvent.objects.filter(url=url).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(event_id=event.pk).exists())
+        self.assertFalse(CalendarEventMeta.objects.filter(observation_record=self.record).exists())
+
 
 class TestUpdateObservationStatusPath(ObservationProjectorSignalsTestCase):
     """S4 (spike 001b): the real ``updatestatus`` path -- no command run, receiver only."""
@@ -97,7 +120,7 @@ class TestUpdateObservationStatusPath(ObservationProjectorSignalsTestCase):
         strings (trailing 'Z'), not datetime objects -- this is the real contract a
         BaseObservationFacility.update_observation_status() save exercises, and the one
         the pre-G-34-2 version of this test (datetime-valued fake) never caught."""
-        block_start = datetime(2026, 9, 16, 2, 0, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 16, 2, 0, tzinfo=UTC)
         block_end = block_start + timedelta(minutes=19)
 
         original_get_status = LCOFacility.get_observation_status
@@ -127,7 +150,7 @@ class TestUpdateObservationStatusPath(ObservationProjectorSignalsTestCase):
         """Task 1 rewrote this class's only test to feed portal ISO strings; this keeps the
         datetime-valued case covered too -- both value types a facility might present stay
         exercised."""
-        block_start = datetime(2026, 9, 16, 3, 0, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 16, 3, 0, tzinfo=UTC)
         block_end = block_start + timedelta(minutes=19)
 
         original_get_status = LCOFacility.get_observation_status
@@ -152,7 +175,7 @@ class TestUpdateObservationStatusPath(ObservationProjectorSignalsTestCase):
         """The no-churn guarantee: the window the receiver wrote from the in-memory portal
         strings is the same window the sweep would later compute from the stored row, so
         the receiver and the sweep cannot fight over the same event."""
-        block_start = datetime(2026, 9, 16, 4, 0, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 16, 4, 0, tzinfo=UTC)
         block_end = block_start + timedelta(minutes=19)
 
         original_get_status = LCOFacility.get_observation_status
@@ -326,8 +349,8 @@ class TestRecordDeleteReceiver(ObservationProjectorSignalsTestCase):
             url='ALLOC:42:2026-09-15',
             title='[CANCELLED] allocation-owned',
             description='',
-            start_time=datetime(2026, 9, 15, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 16, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 15, tzinfo=UTC),
+            end_time=datetime(2026, 9, 16, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=run_event, observation_record=self.record)
 
@@ -473,8 +496,8 @@ class TestLinkedRunReproject(TestCase):
     ) -> ObservationRecord:
         target = NonSiderealTargetFactory.create()
         owner = User.objects.create(username=f'reproject-owner-{uuid4().hex[:8]}')
-        window_start = datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc)
-        window_end = datetime(2026, 8, 2, 6, 0, tzinfo=dt_timezone.utc)
+        window_start = datetime(2026, 8, 1, 22, 0, tzinfo=UTC)
+        window_end = datetime(2026, 8, 2, 6, 0, tzinfo=UTC)
         return ObservationRecord.objects.create(
             target=target,
             user=owner,
@@ -494,7 +517,7 @@ class TestLinkedRunReproject(TestCase):
     def _night_2_block(self) -> tuple[datetime, datetime]:
         """A placed block whose site-local observing night is 2026-08-02 (the middle of the
         fixture run's 3-night window)."""
-        start = datetime(2026, 8, 2, 20, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 8, 2, 20, 0, tzinfo=UTC)
         end = start.replace(hour=21)
         self.assertEqual(observing_night(start, self.site_zone), date(2026, 8, 2))
         return start, end
@@ -536,8 +559,8 @@ class TestLinkedRunReproject(TestCase):
         ``self.run``."""
         target = NonSiderealTargetFactory.create()
         owner = User.objects.create(username=f'reproject-owner-{uuid4().hex[:8]}')
-        window_start = datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc)
-        window_end = datetime(2026, 8, 2, 6, 0, tzinfo=dt_timezone.utc)
+        window_start = datetime(2026, 8, 1, 22, 0, tzinfo=UTC)
+        window_end = datetime(2026, 8, 2, 6, 0, tzinfo=UTC)
         record = ObservationRecord.objects.create(
             target=target,
             user=owner,

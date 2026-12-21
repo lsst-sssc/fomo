@@ -1,6 +1,6 @@
 import copy
 import io
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
@@ -14,19 +14,24 @@ from tom_targets.models import Target, TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code.allocation_projector import allocation_events
+from solsys_code.calendar_utils import TOOK_DATA_PARAMETER_KEY
 from solsys_code.campaign_attribution import record_attribution_backlog
 from solsys_code.campaign_reconciler import reconcile_run
+from solsys_code.campaign_system_links import LinkCounts
 from solsys_code.campaign_utils import create_system_link
 from solsys_code.management.commands.backfill_lco_observations import (
     SCHEDULE_LOOKUP_FAILED_KEY,
     _build_parameters,
     _changed_record_fields,
     _failed_lookup_needs_marker,
+    _iter_request_groups,
     _preserve_observed_site_keys,
     _schedule_lookup_is_needed,
     sweep_proposal,
+    sweep_watched_rows,
 )
 from solsys_code.models import CalendarEventMeta, CampaignRun, CampaignRunObservation, WatchedProposal
+from solsys_code.observation_blocks import FomoLCOFacility
 from solsys_code.solsys_code_observatory.models import Observatory
 from solsys_code.telescope_runs import observing_night
 from solsys_code.tests.test_observation_blocks import REAL_FAILED_BLOCKS, failed_block, portal_side_effect
@@ -117,6 +122,7 @@ def _expected_summary(
     targets_added=0,
     system_links=0,
     links_skipped=0,
+    links_failed=0,
 ):
     """Build the exact summary line a run over these counts should produce.
 
@@ -151,7 +157,7 @@ def _expected_summary(
         f'block lookups failed: {block_lookups_failed_value}, '
         f'target list: {list_verb} {list_name!r}, '
         f'{targets_added_label}: {targets_added}, '
-        f'{system_links_label}: {system_links}, links skipped: {links_skipped}'
+        f'{system_links_label}: {system_links}, links skipped: {links_skipped}, links failed: {links_failed}'
     )
 
 
@@ -1064,6 +1070,24 @@ class TestBackfillLcoObservations(TestCase):
         self.assertFalse(WatchedProposal.objects.exists())
 
 
+class TestRequestGroupListingTimeout(TestCase):
+    """FIX-16 / 42.1 D-22: every page of the request-group listing carries the 30-second timeout."""
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_every_listing_page_passes_the_thirty_second_timeout(self, mock_make_request):
+        mock_make_request.side_effect = [
+            _page_response([_request_group(1, 'Didymos 2026 - ELP')], next_url='https://observe.lco.global/next'),
+            _page_response([_request_group(2, 'Didymos 2026 - LSC')]),
+        ]
+
+        groups = list(_iter_request_groups(FomoLCOFacility(), 'LCO2026A-003', None, None))
+
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(mock_make_request.call_count, 2)
+        for call in mock_make_request.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], 30)
+
+
 class TestSweepProposalFunction(TestCase):
     """Task 2 (36-RESEARCH.md Open Question 2, resolution): sweep_proposal() called
     directly -- no management command involved -- returns a summary string
@@ -1633,6 +1657,26 @@ class TestObservedSiteKeysSurviveDiscovery(TestCase):
         self.assertIn('observed_enclosure', record.parameters)
         self.assertIsNone(record.parameters['observed_enclosure'])
 
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_stored_took_data_value_survives_a_sweep_and_the_record_stays_unchanged(self, mock_make_request):
+        """FIX-15 preserve (pitfall P1): the projector sweep's took_data is never treated as portal drift."""
+        for took_data in (True, False):
+            with self.subTest(took_data=took_data):
+                ObservationRecord.objects.all().delete()
+                self._first_pass(mock_make_request)
+                record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+                record.parameters['took_data'] = took_data
+                record.save(update_fields=['parameters'])
+                record.refresh_from_db()
+                modified_before = record.modified
+
+                out = self._second_pass(mock_make_request, dry_run=False)
+
+                self.assertIn(self._summary(dry_run=False, updated=0, unchanged=1), out)
+                record.refresh_from_db()
+                self.assertIs(record.parameters['took_data'], took_data)
+                self.assertEqual(record.modified, modified_before)
+
 
 class TestPreserveObservedSiteKeys(SimpleTestCase):
     def test_present_keys_are_copied_including_none_and_portal_keys_come_from_rebuilt(self):
@@ -1690,6 +1734,117 @@ class TestPreserveObservedSiteKeys(SimpleTestCase):
 
         self.assertEqual(result, rebuilt)
         self.assertIsNot(result, rebuilt)
+
+    def test_took_data_is_carried_by_membership_true_and_false(self):
+        # FIX-15 preserve (pitfall P1). The key is spelled literally: it is the contract with the
+        # projector sweep's writer, so renaming the shared constant must fail this test.
+        self.assertEqual(TOOK_DATA_PARAMETER_KEY, 'took_data')
+        for took_data in (True, False):
+            with self.subTest(took_data=took_data):
+                result = _preserve_observed_site_keys({'took_data': took_data, 'proposal': 'old'}, {'proposal': 'P'})
+
+                self.assertEqual(result, {'proposal': 'P', 'took_data': took_data})
+
+    def test_a_record_without_took_data_gains_no_took_data_key(self):
+        result = _preserve_observed_site_keys({'proposal': 'old', 'observed_site': 'elp'}, {'proposal': 'P'})
+
+        self.assertNotIn('took_data', result)
+
+
+class TestBuildParametersRequestSite(SimpleTestCase):
+    """FIX-12 write side: a request's site restriction is kept as 'request_site', only when set."""
+
+    def test_a_site_restricted_request_stores_request_site(self):
+        request = _request(10)
+        request['location'] = {'site': 'lsc', 'telescope_class': '1m0'}
+
+        parameters = _build_parameters(_request_group(1, 'Didymos 2026 - LSC'), request)
+
+        self.assertEqual(parameters['request_site'], 'lsc')
+        # Never the parameters key 'site', which the LCO submission form owns.
+        self.assertNotIn('site', parameters)
+
+    def test_a_class_only_location_stores_no_request_site(self):
+        request = _request(10)
+        request['location'] = {'telescope_class': '1m0'}
+
+        self.assertNotIn('request_site', _build_parameters(_request_group(1, 'Didymos 2026 - ELP'), request))
+
+    def test_a_request_without_location_stores_no_request_site(self):
+        parameters = _build_parameters(_request_group(1, 'Didymos 2026 - ELP'), _request(10))
+
+        self.assertNotIn('request_site', parameters)
+        self.assertNotIn('site', parameters)
+
+    def test_a_null_location_or_blank_site_stores_no_request_site(self):
+        for location in (None, {'site': '', 'telescope_class': '1m0'}, {'site': None}):
+            with self.subTest(location=location):
+                request = _request(10)
+                request['location'] = location
+
+                self.assertNotIn('request_site', _build_parameters(_request_group(1, 'Didymos 2026 - ELP'), request))
+
+
+class TestRequestSiteSurvivesDiscovery(TestCase):
+    """FIX-12 write side, through the sweep: one save per change, then unchanged."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.existing_target = NonSiderealTargetFactory.create(name='Didymos')
+
+    def setUp(self):
+        patcher = patch('solsys_code.observation_blocks.FomoLCOFacility.get_observation_status')
+        self.mock_get_observation_status = patcher.start()
+        self.mock_get_observation_status.return_value = {
+            'state': 'COMPLETED',
+            'scheduled_start': '2026-07-01T00:10:00+00:00',
+            'scheduled_end': '2026-07-01T00:20:00+00:00',
+        }
+        self.addCleanup(patcher.stop)
+
+    def _sweep(self, mock_make_request, location):
+        request = _request(10)
+        if location is not None:
+            request['location'] = location
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026', requests=[request])])
+        return sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_new_restricted_request_is_created_with_request_site(self, mock_make_request):
+        self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+
+        record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+        self.assertEqual(record.parameters['request_site'], 'lsc')
+        self.assertNotIn('site', record.parameters)
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_an_unrestricted_existing_record_stays_unchanged(self, mock_make_request):
+        self._sweep(mock_make_request, {'telescope_class': '1m0'})
+        record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+        modified_before = record.modified
+
+        summary = self._sweep(mock_make_request, {'telescope_class': '1m0'})
+
+        self.assertIn('updated: 0, unchanged: 1', summary)
+        record.refresh_from_db()
+        self.assertNotIn('request_site', record.parameters)
+        self.assertEqual(record.modified, modified_before)
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_an_existing_restricted_record_is_updated_once_then_unchanged(self, mock_make_request):
+        self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+        # A record stored before FIX-12: same listing, but no request_site in its parameters.
+        record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
+        del record.parameters['request_site']
+        record.save(update_fields=['parameters'])
+
+        first = self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+        second = self._sweep(mock_make_request, {'site': 'lsc', 'telescope_class': '1m0'})
+
+        self.assertIn('updated: 1, unchanged: 0', first)
+        self.assertIn('updated: 0, unchanged: 1', second)
+        record.refresh_from_db()
+        self.assertEqual(record.parameters['request_site'], 'lsc')
 
 
 _MOVED_SCHEDULE = {
@@ -1948,8 +2103,8 @@ class TestSkipLookupForFinishedRecords(TestCase):
 
 _TERMINAL = frozenset({'COMPLETED', 'WINDOW_EXPIRED', 'CANCELED', 'FAILURE_LIMIT_REACHED', 'NOT_ATTEMPTED'})
 _FAILED = _TERMINAL - {'COMPLETED'}
-_START = datetime(2026, 7, 1, 0, 10, tzinfo=timezone.utc)
-_END = datetime(2026, 7, 1, 0, 20, tzinfo=timezone.utc)
+_START = datetime(2026, 7, 1, 0, 10, tzinfo=UTC)
+_END = datetime(2026, 7, 1, 0, 20, tzinfo=UTC)
 
 
 class TestScheduleLookupIsNeeded(SimpleTestCase):
@@ -2163,7 +2318,7 @@ class TestSweepSystemLinks(TestCase):
             f'(proposal + target + window).',
             stdout.getvalue(),
         )
-        self.assertTrue(summary.endswith('would link: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
         self.assertEqual(CampaignRunObservation.objects.count(), links_before)
         self.assertEqual(ObservationRecord.objects.count(), records_before)
         self.assertEqual(stderr.getvalue(), '')
@@ -2181,7 +2336,7 @@ class TestSweepSystemLinks(TestCase):
             f'(proposal + target + window).',
             stdout.getvalue(),
         )
-        self.assertTrue(summary.endswith('would link: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
         self.assertFalse(ObservationRecord.objects.exists())
         self.assertFalse(CampaignRunObservation.objects.exists())
 
@@ -2196,7 +2351,7 @@ class TestSweepSystemLinks(TestCase):
         summary = sweep_proposal('LCO2026A-003', dry_run=True, stdout=stdout, stderr=io.StringIO())
 
         self.assertNotIn('Would system-link', stdout.getvalue())
-        self.assertTrue(summary.endswith('would link: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('would link: 0, links skipped: 0, links failed: 0'), summary)
         self.assertFalse(Target.objects.filter(name='Brand New Comet').exists())
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
@@ -2213,7 +2368,7 @@ class TestSweepSystemLinks(TestCase):
         meta = CalendarEventMeta.objects.get(observation_record=record)
         self.assertEqual(meta.run_id, run.pk)
         self.assertIsNone(meta.confirmed_by)
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 0'), summary)
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
     def test_a_second_sweep_writes_no_second_row_and_leaves_confirmed_at_alone(self, mock_make_request):
@@ -2227,7 +2382,7 @@ class TestSweepSystemLinks(TestCase):
 
         self.assertEqual(CampaignRunObservation.objects.count(), 1)
         self.assertEqual(CampaignRunObservation.objects.get().confirmed_at, first.confirmed_at)
-        self.assertTrue(summary.endswith('system links: 0, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
         self.assertNotIn('System-linked', stdout.getvalue())
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
@@ -2235,19 +2390,22 @@ class TestSweepSystemLinks(TestCase):
         """D-01: runs are often created after their records."""
         mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
         first_summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
-        self.assertTrue(first_summary.endswith('system links: 0, links skipped: 0'), first_summary)
+        self.assertTrue(first_summary.endswith('system links: 0, links skipped: 0, links failed: 0'), first_summary)
         self.assertFalse(CampaignRunObservation.objects.exists())
         run = self._make_per_night_run()
 
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         self.assertIn('unchanged: 1', summary)
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 0'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 0'), summary)
         self.assertEqual(CampaignRunObservation.objects.get().run_id, run.pk)
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
     def test_a_failing_link_write_is_counted_and_the_sweep_continues(self, mock_make_request):
-        """D-08: the first write raises, the second record still links, the sweep returns."""
+        """D-08: the first write raises, the second record still links, the sweep returns.
+
+        FIX-08 (D-04): the raised write is a failed link, not a skipped check.
+        """
         self._make_per_night_run()
         mock_make_request.return_value = _page_response(
             [_request_group(1, 'Didymos 2026 - ELP', requests=[_request(10), _request(20)])]
@@ -2268,9 +2426,80 @@ class TestSweepSystemLinks(TestCase):
         second = ObservationRecord.objects.get(facility='LCO', observation_id='20')
         self.assertFalse(CampaignRunObservation.objects.filter(observation_record=first).exists())
         self.assertTrue(CampaignRunObservation.objects.filter(observation_record=second).exists())
-        self.assertTrue(summary.endswith('system links: 1, links skipped: 1'), summary)
+        self.assertTrue(summary.endswith('system links: 1, links skipped: 0, links failed: 1'), summary)
         self.assertIn('IntegrityError', stderr.getvalue())
         self.assertNotIn('boom', stderr.getvalue())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_failing_write_is_only_a_failed_link_and_fills_the_passed_counts(self, mock_make_request):
+        """FIX-08 (D-04, adjacency edge): a raised write counts under links failed and nowhere else."""
+        self._make_per_night_run()
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        counts = LinkCounts()
+        stderr = io.StringIO()
+
+        with patch('solsys_code.campaign_system_links.create_system_link', side_effect=IntegrityError('secret')):
+            summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=stderr, link_counts=counts)
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 1'), summary)
+        self.assertEqual(counts, LinkCounts(linked=0, skipped=0, failed=1))
+        self.assertTrue(stderr.getvalue().startswith('Could not system-link '), stderr.getvalue())
+        self.assertNotIn('secret', stderr.getvalue())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_failing_match_check_is_only_a_skipped_link(self, mock_make_request):
+        """FIX-08 (D-04, adjacency edge): a raised match check counts under links skipped and nowhere else."""
+        self._make_per_night_run()
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        counts = LinkCounts()
+
+        with patch('solsys_code.campaign_system_links.find_exact_run', side_effect=RuntimeError('secret')):
+            summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts)
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 1, links failed: 0'), summary)
+        self.assertEqual(counts, LinkCounts(linked=0, skipped=1, failed=0))
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_a_record_with_no_match_is_counted_nowhere(self, mock_make_request):
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        counts = LinkCounts()
+
+        summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts)
+
+        self.assertTrue(summary.endswith('system links: 0, links skipped: 0, links failed: 0'), summary)
+        self.assertEqual(counts, LinkCounts())
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_dry_run_tallies_a_would_be_link_as_linked(self, mock_make_request):
+        mock_make_request.return_value = _page_response([_request_group(1, 'Didymos 2026 - ELP')])
+        sweep_proposal('LCO2026A-003')
+        self._make_per_night_run()
+        counts = LinkCounts()
+
+        summary = sweep_proposal(
+            'LCO2026A-003', dry_run=True, stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts
+        )
+
+        self.assertTrue(summary.endswith('would link: 1, links skipped: 0, links failed: 0'), summary)
+        self.assertEqual(counts, LinkCounts(linked=1, skipped=0, failed=0))
+
+    @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
+    def test_sweep_watched_rows_adds_every_rows_links_into_one_counts_object(self, mock_make_request):
+        """FIX-08: the counts ride along as a keyword; the 3-tuple return is unchanged."""
+        self._make_per_night_run()
+        self._make_per_night_run(proposal_code='LCO2026A-004')
+        WatchedProposal.objects.create(proposal_code='LCO2026A-003')
+        WatchedProposal.objects.create(proposal_code='LCO2026A-004')
+        mock_make_request.side_effect = _watched_side_effect(
+            ('LCO2026A-003', {'group_id': 1, 'name': 'Didymos 2026 - ELP', 'requests': [_request(10)]}),
+            ('LCO2026A-004', {'group_id': 2, 'name': 'Didymos 2026 - COJ', 'requests': [_request(20)]}),
+        )
+        counts = LinkCounts()
+
+        result = sweep_watched_rows(dry_run=False, stdout=io.StringIO(), stderr=io.StringIO(), link_counts=counts)
+
+        self.assertEqual(result, (2, 0, []))
+        self.assertEqual(counts, LinkCounts(linked=2, skipped=0, failed=0))
 
     @patch('solsys_code.management.commands.backfill_lco_observations.make_request')
     def test_bare_invocation_records_the_link_count_on_the_watched_row(self, mock_make_request):
@@ -2283,7 +2512,9 @@ class TestSweepSystemLinks(TestCase):
         call_command('backfill_lco_observations', stdout=io.StringIO(), stderr=io.StringIO())
 
         row.refresh_from_db()
-        self.assertTrue(row.last_run_summary.endswith('system links: 1, links skipped: 0'), row.last_run_summary)
+        self.assertTrue(
+            row.last_run_summary.endswith('system links: 1, links skipped: 0, links failed: 0'), row.last_run_summary
+        )
 
 
 _ABORTED_BLOCK = {'state': 'ABORTED', 'start': '2026-07-01T01:00:00Z', 'end': '2026-07-01T01:40:00Z'}
@@ -2318,8 +2549,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
         self.assertEqual(record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
 
     @patch(_LISTING)
@@ -2357,8 +2588,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertEqual(mock_portal.call_count, 2)
         self.assertIn('fallback lookups needed: 1', summary)
 
@@ -2375,8 +2606,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
         sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
 
     @patch(_PORTAL)
     @patch(_LISTING)
@@ -2414,8 +2645,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
 
     @patch(_PORTAL)
@@ -2504,8 +2735,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', recheck_unscheduled=True, stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
         self.assertEqual(mock_portal.call_count, 2)
@@ -2531,7 +2762,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
         self.assertNotIn(night_before_url, run_urls())
 
         placed = {'state': 'PENDING', 'start': '2026-07-02T01:00:00Z', 'end': '2026-07-02T01:40:00Z'}
@@ -2539,8 +2770,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 2, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 2, 1, 40, tzinfo=UTC))
         self.assertIn('updated: 1', summary)
         self.assertIn('block lookups failed: 0', summary)
         self.assertNotIn(placed_night_url, run_urls())
@@ -2569,7 +2800,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         mock_portal.side_effect = portal_side_effect({'32': 'PENDING'}, {'32': [dict(_ABORTED_BLOCK), placed]})
         sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=UTC))
         self.assertNotIn(placed_night_url, run_urls())
 
         # Sweep 2: the window expires while the portal still lists the placed block as PENDING.
@@ -2578,8 +2809,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
         record.refresh_from_db()
         self.assertEqual(record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertIn('updated: 1', summary)
         self.assertIn('block lookups failed: 0', summary)
         self.assertNotIn(aborted_night_url, run_urls())
@@ -2597,7 +2828,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         self.assertIn('unchanged: 1', summary)
         self.assertIn('fallback lookups skipped: 1', summary)
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
 
     @patch(_PORTAL)
     @patch(_LISTING)
@@ -2615,7 +2846,7 @@ class TestRecheckUnscheduledSweep(TestCase):
 
         record.refresh_from_db()
         self.assertEqual(record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
         mock_portal.assert_not_called()
         self.assertFalse(
@@ -2634,7 +2865,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
         mock_portal.assert_not_called()
         self.assertFalse(
@@ -2723,8 +2954,8 @@ class TestRecheckUnscheduledSweep(TestCase):
 
         self.assertEqual(mock_portal.call_count, 2)
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertNotIn(SCHEDULE_LOOKUP_FAILED_KEY, record.parameters)
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
@@ -2788,8 +3019,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', recheck_unscheduled=True, stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
         self.assertIn('updated: 1', summary)
@@ -2824,8 +3055,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 19, 8, 57, 45, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 19, 14, 44, 26, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 19, 8, 57, 45, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 19, 14, 44, 26, tzinfo=UTC))
         self.assertIn('fallback lookups needed: 1', summary)
         self.assertIn('updated: 1', summary)
 
@@ -2878,8 +3109,8 @@ class TestFailedLookupKeepsTheStoredSchedule(TestCase):
             observation_id=str(request_id),
             status=state,
             parameters=_build_parameters(group, request),
-            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=UTC),
         )
         create_system_link(record, self.per_night_run)
         reconcile_run(self.per_night_run)
@@ -2891,8 +3122,8 @@ class TestFailedLookupKeepsTheStoredSchedule(TestCase):
 
     def _assert_still_placed(self, record):
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
 
@@ -3220,8 +3451,8 @@ class TestFailedLookupOnANewRecord(TestCase):
 
         self.assertEqual(mock_portal.call_count, 2)
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertNotIn(SCHEDULE_LOOKUP_FAILED_KEY, record.parameters)
         night = observing_night(record.scheduled_start, ZoneInfo('America/Santiago'))
         self.assertFalse(
@@ -3273,8 +3504,8 @@ class TestFailedLookupOnANewRecord(TestCase):
 
         mock_portal.assert_not_called()
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertNotIn(SCHEDULE_LOOKUP_FAILED_KEY, record.parameters)
         self.assertIn('embedded blocks: 1', summary)
 

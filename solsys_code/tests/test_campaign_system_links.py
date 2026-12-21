@@ -7,14 +7,13 @@ pointing targets included.
 """
 
 import io
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from tom_observations.models import ObservationRecord
 from tom_targets.models import TargetList
@@ -23,12 +22,17 @@ from tom_targets.tests.factories import NonSiderealTargetFactory
 from solsys_code.campaign_system_links import (
     BASIS_CAMPAIGN,
     BASIS_TARGET,
+    LINK_CHECK_FAILED_PREFIX,
+    LINK_WRITE_FAILED_PREFIX,
+    OUTCOME_FAILED,
     OUTCOME_LINKED,
     OUTCOME_NO_MATCH,
     OUTCOME_SKIPPED,
     OUTCOME_WOULD_LINK,
+    LinkCounts,
     attempt_system_link,
     find_exact_run,
+    tally_link_outcome,
 )
 from solsys_code.campaign_utils import create_system_link, write_and_reconcile_campaign_run
 from solsys_code.models import CampaignRun, CampaignRunObservation, ObservationRecordDismissal
@@ -272,7 +276,7 @@ class TestWindowContainment(SystemLinkTestBase):
     def test_block_on_window_end_date_links_and_window_end_plus_one_does_not(self):
         target = self._make_target()
         run = self._make_run(target=target, window_end=date(2026, 10, 4))
-        on_end = datetime(2026, 10, 4, 2, 0, tzinfo=dt_timezone.utc)
+        on_end = datetime(2026, 10, 4, 2, 0, tzinfo=UTC)
         after_end = on_end + timedelta(days=1)
 
         linked = self._make_record(target, scheduled_start=on_end, scheduled_end=on_end + timedelta(hours=1))
@@ -531,18 +535,22 @@ class TestAttemptSystemLink(SystemLinkTestBase):
         self.assertEqual(self._attempt(dry_run=False), OUTCOME_NO_MATCH)
         self.assertEqual(self.stdout.getvalue(), '')
 
-    def test_a_failing_write_is_skipped_and_never_leaks_the_message(self):
+    def test_a_failing_write_is_failed_and_never_leaks_the_message(self):
+        # FIX-08 (D-04): a match was found but the write raised -- a failed link, not a skipped check.
         with patch('solsys_code.campaign_system_links.create_system_link', side_effect=IntegrityError('secret detail')):
             outcome = self._attempt(dry_run=False)
 
-        self.assertEqual(outcome, OUTCOME_SKIPPED)
-        self.assertIn('IntegrityError', self.stderr.getvalue())
+        self.assertEqual(outcome, OUTCOME_FAILED)
+        self.assertTrue(self.stderr.getvalue().startswith('Could not system-link '), self.stderr.getvalue())
+        self.assertTrue(self.stderr.getvalue().endswith(': IntegrityError\n'), self.stderr.getvalue())
+        self.assertTrue(self.stderr.getvalue().startswith(LINK_WRITE_FAILED_PREFIX))
         self.assertIn(f'CampaignRun #{self.run_obj.pk}', self.stderr.getvalue())
         self.assertNotIn('secret detail', self.stderr.getvalue())
         self.assertEqual(self.stdout.getvalue(), '')
 
-    def test_a_link_lost_to_a_rollback_is_skipped_not_reported_as_linked(self):
-        # CR-01: a created=True with no row behind it must be counted as skipped.
+    def test_a_link_lost_to_a_rollback_is_failed_not_reported_as_linked(self):
+        # CR-01: a created=True with no row behind it must never be counted as linked. The write
+        # raised after a match was found, so FIX-08 (D-04) counts it as a failed link.
         with patch.object(
             CampaignRunObservation.objects,
             'get_or_create',
@@ -550,7 +558,7 @@ class TestAttemptSystemLink(SystemLinkTestBase):
         ):
             outcome = self._attempt(dry_run=False)
 
-        self.assertEqual(outcome, OUTCOME_SKIPPED)
+        self.assertEqual(outcome, OUTCOME_FAILED)
         self.assertEqual(self.stdout.getvalue(), '')
         self.assertIn('IntegrityError', self.stderr.getvalue())
 
@@ -559,7 +567,9 @@ class TestAttemptSystemLink(SystemLinkTestBase):
             outcome = self._attempt(dry_run=False)
 
         self.assertEqual(outcome, OUTCOME_SKIPPED)
-        self.assertIn('RuntimeError', self.stderr.getvalue())
+        self.assertTrue(self.stderr.getvalue().startswith('System link check failed for '), self.stderr.getvalue())
+        self.assertTrue(self.stderr.getvalue().startswith(LINK_CHECK_FAILED_PREFIX))
+        self.assertTrue(self.stderr.getvalue().endswith(': RuntimeError\n'), self.stderr.getvalue())
         self.assertIn(repr(self.record.observation_id), self.stderr.getvalue())
         self.assertNotIn('secret detail', self.stderr.getvalue())
 
@@ -570,3 +580,31 @@ class TestAttemptSystemLink(SystemLinkTestBase):
 
         self.assertIn(outcome, (OUTCOME_SKIPPED, OUTCOME_NO_MATCH))
         self.assertEqual(CampaignRunObservation.objects.count(), 0)
+
+
+class TestLinkCounts(SimpleTestCase):
+    """FIX-08 (D-04): the three link counts the discovery tick carries."""
+
+    def test_starts_at_zero(self):
+        counts = LinkCounts()
+
+        self.assertEqual((counts.linked, counts.skipped, counts.failed), (0, 0, 0))
+
+    def test_each_outcome_lands_in_exactly_one_count_and_no_match_in_none(self):
+        counts = LinkCounts()
+
+        for outcome in (OUTCOME_LINKED, OUTCOME_WOULD_LINK, OUTCOME_SKIPPED, OUTCOME_FAILED, OUTCOME_NO_MATCH):
+            tally_link_outcome(counts, outcome)
+
+        self.assertEqual((counts.linked, counts.skipped, counts.failed), (2, 1, 1))
+
+    def test_no_match_alone_counts_nowhere(self):
+        counts = LinkCounts()
+
+        tally_link_outcome(counts, OUTCOME_NO_MATCH)
+
+        self.assertEqual(counts, LinkCounts())
+
+    def test_the_two_prefixes_are_the_stderr_line_openings(self):
+        self.assertEqual(LINK_CHECK_FAILED_PREFIX, 'System link check failed for')
+        self.assertEqual(LINK_WRITE_FAILED_PREFIX, 'Could not system-link')

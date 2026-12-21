@@ -30,8 +30,7 @@ disagree about who may write an event is the defect this module exists downstrea
 
 import hashlib
 import logging
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -282,7 +281,7 @@ def _night_span_utc(run: CampaignRun, night) -> tuple[datetime, datetime]:
     site_zone = ZoneInfo(run.site.timezone)
     local_evening = datetime(night.year, night.month, night.day, 18, tzinfo=site_zone)
     local_morning = local_evening + timedelta(hours=12)
-    return local_evening.astimezone(dt_timezone.utc), local_morning.astimezone(dt_timezone.utc)
+    return local_evening.astimezone(UTC), local_morning.astimezone(UTC)
 
 
 def _time_of_day_to_datetime(t, night, night_span: tuple[datetime, datetime]) -> datetime:
@@ -310,8 +309,8 @@ def _time_of_day_to_datetime(t, night, night_span: tuple[datetime, datetime]) ->
     span_start, span_end = night_span
     next_night = night + timedelta(days=1)
     candidates = [
-        datetime(night.year, night.month, night.day, t.hour, t.minute, t.second, tzinfo=dt_timezone.utc),
-        datetime(next_night.year, next_night.month, next_night.day, t.hour, t.minute, t.second, tzinfo=dt_timezone.utc),
+        datetime(night.year, night.month, night.day, t.hour, t.minute, t.second, tzinfo=UTC),
+        datetime(next_night.year, next_night.month, next_night.day, t.hour, t.minute, t.second, tzinfo=UTC),
     ]
 
     def _distance(candidate: datetime) -> timedelta:
@@ -355,11 +354,11 @@ def night_bounds(run: CampaignRun, night, sunset, sunrise) -> tuple[datetime, da
     """
     night_span = _night_span_utc(run, night)
     if run.night_start_utc is None:
-        start = sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        start = sunset.to_datetime(timezone=UTC).replace(microsecond=0)
     else:
         start = _time_of_day_to_datetime(run.night_start_utc, night, night_span)
     if run.night_end_utc is None:
-        end = sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        end = sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
     else:
         end = _time_of_day_to_datetime(run.night_end_utc, night, night_span)
     _raise_if_inverted(run, night, start, end)
@@ -728,8 +727,8 @@ def _span_needs_remint(run: CampaignRun, night, existing: CalendarEvent, *, dry_
     # alone differed (CR-01 Task 2; T-35-24-01): resolve the unknown side(s) against ONE
     # real sun_event() call, never inferring provenance from the stored value.
     sunset, sunrise = sun_event(run.site, night, kind='sun')
-    expected_sunset = sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
-    expected_sunrise = sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+    expected_sunset = sunset.to_datetime(timezone=UTC).replace(microsecond=0)
+    expected_sunrise = sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
     stale = False
     if run.night_start_utc is None and abs(existing.start_time - expected_sunset) > _UNRECORDED_PROVENANCE_TOLERANCE:
         stale = True
@@ -885,8 +884,8 @@ def _mint_fields(run: CampaignRun, night) -> dict[str, Any]:
     """
     sunset, sunrise = sun_event(run.site, night, kind='sun')
     dark_start, dark_end = sun_event(run.site, night, kind='dark')
-    dark_start_iso = dark_start.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0).isoformat()
-    dark_end_iso = dark_end.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0).isoformat()
+    dark_start_iso = dark_start.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
+    dark_end_iso = dark_end.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
     dark_line = f'{_DARK_WINDOW_PREFIX}{dark_start_iso} to {dark_end_iso}'
     telescope, instrument = split_telescope_instrument(run.telescope_instrument)
     start, end = night_bounds(run, night, sunset, sunrise)
@@ -1491,8 +1490,8 @@ def project_allocation(run: CampaignRun, *, dry_run: bool = False) -> tuple[Reco
                 # dark-window line is the only site-derived field a correction can still
                 # reach.
                 dark_start, dark_end = sun_event(run.site, night, kind='dark')
-                dark_start_iso = dark_start.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0).isoformat()
-                dark_end_iso = dark_end.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0).isoformat()
+                dark_start_iso = dark_start.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
+                dark_end_iso = dark_end.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
                 dark_line = f'{_DARK_WINDOW_PREFIX}{dark_start_iso} to {dark_end_iso}'
             else:
                 dark_line = preserved_dark_window_line(existing)

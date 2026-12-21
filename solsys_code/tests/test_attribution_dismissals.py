@@ -6,8 +6,7 @@ test module before this plan). Follows test_campaign_run_observation.py's fixtur
 `transaction.atomic()`-wrapped `assertRaises(IntegrityError)` conventions.
 """
 
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
@@ -45,8 +44,8 @@ class TestCalendarEventDismissal(TestCase):
 
         cls.event = CalendarEvent.objects.create(
             title='FTN/MuSCAT3 run',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
 
     def test_unique_calendar_event_dismissal_pair_constraint_fires(self):
@@ -99,7 +98,7 @@ class TestCalendarEventDismissal(TestCase):
             event=self.event,
             run=self.run_a,
             dismissed_by=self.dismissing_user,
-            dismissed_at=datetime(2026, 7, 31, 12, 0, tzinfo=dt_timezone.utc),
+            dismissed_at=datetime(2026, 7, 31, 12, 0, tzinfo=UTC),
             reason='Wrong instrument match.',
         )
 
@@ -195,7 +194,7 @@ class TestObservationRecordDismissal(TestCase):
             observation_record=self.record,
             run=self.run_a,
             dismissed_by=self.dismissing_user,
-            dismissed_at=datetime(2026, 7, 31, 12, 0, tzinfo=dt_timezone.utc),
+            dismissed_at=datetime(2026, 7, 31, 12, 0, tzinfo=UTC),
             reason='Duplicate suggestion, already confirmed elsewhere.',
         )
 
@@ -215,8 +214,8 @@ class TestCalendarEventMetaAuditFieldDefaults(TestCase):
     def test_plain_orm_create_leaves_confirmed_by_and_confirmed_at_blank(self):
         event = CalendarEvent.objects.create(
             title='Freshly resolved event',
-            start_time=datetime(2025, 7, 6, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 7, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 6, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 7, 6, 0, tzinfo=UTC),
         )
         meta = CalendarEventMeta.objects.create(event=event, is_verified=True)
 

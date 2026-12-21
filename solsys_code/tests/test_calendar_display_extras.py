@@ -5,8 +5,9 @@ public tags: proposal_color (DISPLAY-04, D-04/D-05), status_border_css (DISPLAY-
 D-08/D-09), and visible_proposals (DISPLAY-07, D-02/D-04/D-06).
 """
 
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+import re
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 from django.db.models.signals import m2m_changed, post_save
@@ -19,15 +20,18 @@ from tom_targets.models import TargetList
 from tom_targets.tests.factories import NonSiderealTargetFactory
 
 from solsys_code import observation_projector as op
+from solsys_code import status_vocabulary
 from solsys_code.models import CalendarEventMeta, CampaignRun
 from solsys_code.observation_projector import receiver_on_group_membership_changed, receiver_on_record_save
 from solsys_code.templatetags.calendar_display_extras import (
     NEUTRAL_SLOT_COLOR,
     NO_PROPOSAL_LABEL,
     PROPOSAL_PALETTE,
+    QUEUED_RING_CSS,
     STRIPE_OUTER_EDGE_COLOR,
     TELESCOPE_PALETTE,
     TELESCOPE_STRIPE_PALETTE,
+    TERMINAL_RING_CSS,
     _contrast_ratio,
     _relative_luminance,
     is_web_url,
@@ -37,12 +41,22 @@ from solsys_code.templatetags.calendar_display_extras import (
     proposal_color,
     run_tally,
     status_border_css,
+    status_ring_legend,
     telescope_color,
     telescope_stripe_color,
     text_color_for_bg,
     unused_night_decoration,
     visible_classical_telescopes,
     visible_proposals,
+)
+
+# 42.1 D-21 (FIX-19): the lowest contrast the unused-night dash may reach against its own fill, both
+# composited at the rule's opacity over the white day cell. NEUTRAL_SLOT_COLOR is the weakest palette
+# entry at about 2.37:1; a later palette or opacity change that drops below this makes the dash invisible.
+UNUSED_DASH_CONTRAST_FLOOR = 2.3
+
+CALENDAR_TEMPLATE = (
+    Path(__file__).resolve().parents[2] / 'src' / 'templates' / 'tom_calendar' / 'partials' / 'calendar.html'
 )
 
 QUEUED_BOX_SHADOW = 'box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);'
@@ -268,6 +282,15 @@ class TelescopeColorTest(TestCase):
         color = telescope_color('NTT')
         self.assertIn(color, TELESCOPE_PALETTE)
 
+    def test_fix12_request_tokens_get_palette_colours(self):
+        # FIX-12 (UI-SPEC F4): the new request tokens are ordinary telescope strings to the
+        # chip colour helpers -- each gets a palette member, never the neutral slot.
+        for token in ('LCO-1m0', 'LSC-1m0'):
+            with self.subTest(token=token):
+                self.assertIn(telescope_color(token), TELESCOPE_PALETTE)
+                self.assertIn(telescope_stripe_color(token), TELESCOPE_STRIPE_PALETTE)
+                self.assertRegex(telescope_color(token), r'^#[0-9a-fA-F]{6}$')
+
 
 def _make_classical_weeks(entries):
     """Build a minimal fake weeks structure from a flat list of (proposal, telescope) tuples."""
@@ -440,6 +463,106 @@ class TestTelescopeStripeContrast(TestCase):
         self.assertGreater(l_pure_blue, max_l_for_neutral_darker_side)
 
 
+class TestUnusedNightDashContrast(SimpleTestCase):
+    """42.1 D-21 (FIX-19): the unused awarded night's dashed border, drawn as ``currentColor`` (the text
+    colour ``text_color_for_bg`` picked from the fill's luminance), stays visible on a filled all-day bar
+    in every proposal colour. The rule is read from calendar.html itself, so a later palette or opacity
+    change that makes the dash invisible fails here."""
+
+    @staticmethod
+    def _unused_rule_body() -> str:
+        matches = re.findall(r'\.cal-event-unused\s*\{([^}]*)\}', CALENDAR_TEMPLATE.read_text())
+        assert len(matches) == 1, (
+            f'expected exactly one .cal-event-unused rule in {CALENDAR_TEMPLATE}, found {len(matches)}'
+        )
+        return matches[0]
+
+    @staticmethod
+    def _over_white(hex_color: str, alpha: float) -> str:
+        """Composite a '#rrggbb' colour at ``alpha`` opacity over white, as the day cell shows it."""
+        h = hex_color.lstrip('#')
+        if len(h) == 3:
+            h = ''.join(ch * 2 for ch in h)
+        channels = [round(alpha * int(h[i : i + 2], 16) + (1 - alpha) * 255) for i in (0, 2, 4)]
+        return '#{:02x}{:02x}{:02x}'.format(*channels)
+
+    def test_the_rule_declares_two_pixel_dash_in_the_text_colour_and_no_shadow(self):
+        body = self._unused_rule_body()
+        self.assertIn('opacity: 0.55;', body)
+        self.assertIn('border: 2px dashed currentColor;', body)
+        self.assertNotIn('box-shadow', body)
+
+    def test_dash_clears_the_contrast_floor_on_every_palette_fill(self):
+        body = self._unused_rule_body()
+        alpha = float(re.search(r'opacity:\s*([0-9.]+);', body).group(1))
+        for fill in [*PROPOSAL_PALETTE, NEUTRAL_SLOT_COLOR]:
+            with self.subTest(fill=fill):
+                dash = self._over_white(text_color_for_bg(fill), alpha)
+                faded_fill = self._over_white(fill, alpha)
+                self.assertGreaterEqual(_contrast_ratio(dash, faded_fill), UNUSED_DASH_CONTRAST_FLOOR)
+
+
+class TestStatusRingLegend(SimpleTestCase):
+    """42.1 FIX-19 (D-13): status_ring_legend() explains the two status rings from the same two CSS
+    constants status_border_css() draws and the same vocabulary the marker legend reads, so the legend
+    cannot drift from the ring. It needs no database and never raises."""
+
+    @staticmethod
+    def _expected_caption(prefix: str, states: frozenset) -> str:
+        parts = [
+            f'{entry["marker"]} {entry["label"]}'
+            for entry in status_vocabulary.LEGEND
+            if any(status_vocabulary.MARKER[state] == entry['marker'] for state in states)
+        ]
+        return f'{prefix}: ' + ', '.join(parts)
+
+    def test_ring_constants_are_what_status_border_css_returns_and_the_test_pins(self):
+        self.assertEqual(QUEUED_RING_CSS, QUEUED_BOX_SHADOW)
+        self.assertEqual(TERMINAL_RING_CSS, TERMINAL_BOX_SHADOW)
+        self.assertEqual(status_border_css('[Q] x'), QUEUED_RING_CSS)
+        self.assertEqual(status_border_css('[QUEUED] x'), QUEUED_RING_CSS)
+        self.assertEqual(status_border_css('[X] x'), TERMINAL_RING_CSS)
+
+    def test_returns_the_grey_then_the_red_entry(self):
+        legend = status_ring_legend()
+        self.assertEqual([entry['css'] for entry in legend], [QUEUED_RING_CSS, TERMINAL_RING_CSS])
+        self.assertEqual(legend[0]['caption'], 'Grey ring: [Q] Queued')
+        self.assertEqual(
+            legend[1]['caption'],
+            'Red ring: [X] Window expired, [o] Part observed, [C] Cancelled, [F] Failed, '
+            '[W] Weather/technical failure, [?] Inconsistent record',
+        )
+
+    def test_captions_are_derived_from_the_vocabulary_in_legend_order(self):
+        legend = status_ring_legend()
+        self.assertEqual(
+            legend[0]['caption'], self._expected_caption('Grey ring', status_vocabulary.RING_QUEUED_STATES)
+        )
+        self.assertEqual(
+            legend[1]['caption'], self._expected_caption('Red ring', status_vocabulary.RING_TERMINAL_STATES)
+        )
+
+    def test_no_caption_starts_with_a_bracket(self):
+        # CalendarStatusLegendRenderTest counts '<small ...>[' between marker entries; a caption that
+        # began with a bracket could be mistaken for one.
+        for entry in status_ring_legend():
+            with self.subTest(caption=entry['caption']):
+                self.assertFalse(entry['caption'].startswith('['))
+
+    def test_no_dashed_and_no_unused_marker_in_either_entry(self):
+        for entry in status_ring_legend():
+            with self.subTest(caption=entry['caption']):
+                self.assertNotIn('dashed', entry['css'])
+                self.assertNotIn(status_vocabulary.MARKER[status_vocabulary.DisplayState.UNUSED], entry['caption'])
+
+    def test_calls_are_independent_and_need_no_database(self):
+        first = status_ring_legend()
+        first.append({'css': 'x', 'caption': 'y'})
+        first[0]['caption'] = 'changed'
+        self.assertEqual(len(status_ring_legend()), 2)
+        self.assertEqual(status_ring_legend()[0]['caption'], 'Grey ring: [Q] Queued')
+
+
 class TestProjectorMarkerRings(TestCase):
     """PROJ-03/D-02 (Phase 34 Plan 03): status_border_css() extended to recognize the
     observation projector's own terse bracket-letter marker vocabulary, without touching
@@ -484,6 +607,9 @@ class TestProjectorMarkerRings(TestCase):
         self.assertEqual(status_border_css('[C] x'), TERMINAL_BOX_SHADOW)
         self.assertEqual(status_border_css('[F] x'), TERMINAL_BOX_SHADOW)
         self.assertEqual(status_border_css('[W] x'), TERMINAL_BOX_SHADOW)
+        # FIX-15: a part-observed chip takes the same terminal ring; the upper-case observed marker takes none.
+        self.assertEqual(status_border_css('[o] COJ-2m0 65803'), TERMINAL_BOX_SHADOW)
+        self.assertEqual(status_border_css('[O] COJ-2m0 65803'), '')
         self.assertEqual(status_border_css('[UNVERIFIED] x'), '')
         self.assertEqual(status_border_css('bare title'), '')
 
@@ -493,11 +619,11 @@ class TestObservationStatusLegend(TestCase):
     marker vocabulary (read from status_vocabulary.LEGEND, Phase 37 STATUS-01/02) to
     calendar.html."""
 
-    def test_returns_nine_entries_covering_every_marker(self):
+    def test_returns_ten_entries_covering_every_marker(self):
         legend = observation_status_legend()
-        self.assertEqual(len(legend), 9)
+        self.assertEqual(len(legend), 10)
         markers = [entry['marker'] for entry in legend]
-        self.assertEqual(markers, ['[Q]', '[S]', '[O]', '[X]', '[C]', '[F]', '[W]', '[?]', '[U]'])
+        self.assertEqual(markers, ['[Q]', '[S]', '[O]', '[X]', '[o]', '[C]', '[F]', '[W]', '[?]', '[U]'])
 
     def test_every_entry_has_a_non_empty_label(self):
         for entry in observation_status_legend():
@@ -657,25 +783,25 @@ class TestObservationSeriesDecoration(TestCase):
     def _make_event(self, title: str = 'series test event') -> CalendarEvent:
         return CalendarEvent.objects.create(
             title=title,
-            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=UTC),
         )
 
     def test_three_member_group_returns_name_index_size_and_links(self):
         r1 = self._make_record(
             'series-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'series-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         r3 = self._make_record(
             'series-3',
-            datetime(2026, 9, 3, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 4, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 3, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 4, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='3I/ATLAS nightly cadence')
         self._add_to_group(group, r1, r2, r3)
@@ -700,13 +826,13 @@ class TestObservationSeriesDecoration(TestCase):
         case."""
         r1 = self._make_record(
             'unattributed-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'unattributed-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Unattributed portal RequestGroup name')
         self._add_to_group(group, r1, r2)
@@ -729,13 +855,13 @@ class TestObservationSeriesDecoration(TestCase):
         def make_group_event(group_name: str, run: CampaignRun | None) -> CalendarEvent:
             r1 = self._make_record(
                 f'{group_name}-1',
-                datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-                datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+                datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+                datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             )
             r2 = self._make_record(
                 f'{group_name}-2',
-                datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-                datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+                datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+                datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
             )
             group = ObservationGroup.objects.create(name=group_name)
             self._add_to_group(group, r1, r2)
@@ -766,13 +892,13 @@ class TestObservationSeriesDecoration(TestCase):
         # order -- proves the sort key is window_start, not pk or creation order.
         r_latest = self._make_record(
             'reverse-1',
-            datetime(2026, 9, 3, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 4, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 3, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 4, 6, 0, tzinfo=UTC),
         )
         r_earliest = self._make_record(
             'reverse-2',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Reverse-order group')
         self._add_to_group(group, r_latest, r_earliest)
@@ -786,8 +912,8 @@ class TestObservationSeriesDecoration(TestCase):
     def test_unwindowed_sibling_sorts_last_without_raising(self):
         r_windowed = self._make_record(
             'unwindowed-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r_unwindowed = self._make_unwindowed_record('unwindowed-2')
         group = ObservationGroup.objects.create(name='Half-projectable group')
@@ -806,8 +932,8 @@ class TestObservationSeriesDecoration(TestCase):
         raises TypeError, not ValueError) must sort last, not 500 the modal."""
         r_windowed = self._make_record(
             'malformed-window-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r_malformed = self._make_malformed_window_record('malformed-window-2')
         group = ObservationGroup.objects.create(name='Malformed-window group')
@@ -828,8 +954,8 @@ class TestObservationSeriesDecoration(TestCase):
     def test_returns_none_for_companion_row_with_no_group(self):
         r1 = self._make_record(
             'nogroup-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         event = self._make_event()
         CalendarEventMeta.objects.create(event=event, observation_record=r1, observation_group=None)
@@ -838,8 +964,8 @@ class TestObservationSeriesDecoration(TestCase):
     def test_returns_none_for_single_member_group(self):
         r1 = self._make_record(
             'solo-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Solo group')
         self._add_to_group(group, r1)
@@ -861,8 +987,8 @@ class TestObservationSeriesDecoration(TestCase):
             facility='LCO',
             observation_id='byte-1',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
             parameters={'proposal': 'TESTPROP', 'instrument_type': '2M0-SCICAM-MUSCAT'},
         )
         r2 = ObservationRecord.objects.create(
@@ -870,8 +996,8 @@ class TestObservationSeriesDecoration(TestCase):
             facility='LCO',
             observation_id='byte-2',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 2, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 2, 1, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 2, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 2, 1, 19, tzinfo=UTC),
             parameters={'proposal': 'TESTPROP', 'instrument_type': '2M0-SCICAM-MUSCAT'},
         )
         group = ObservationGroup.objects.create(name='Byte-identical group')
@@ -922,8 +1048,8 @@ class TestRunTally(TestCase):
     def _make_event(self, title: str = 'run tally event') -> CalendarEvent:
         return CalendarEvent.objects.create(
             title=title,
-            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=UTC),
         )
 
     def test_non_calendar_event_returns_none_without_raising(self):

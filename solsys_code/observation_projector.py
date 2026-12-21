@@ -37,13 +37,13 @@ from tom_observations.models import ObservationGroup, ObservationRecord
 
 from solsys_code.calendar_utils import (
     InstrumentExtractionError,
-    coarse_telescope_label,
     coerce_schedule_datetime,
     derive_telescope,
     extract_instrument,
     insert_or_create_calendar_event,
     preview_calendar_event_action,
     record_time_window,
+    request_telescope_label,
 )
 from solsys_code.models import CalendarEventMeta
 from solsys_code.status_vocabulary import (
@@ -51,8 +51,11 @@ from solsys_code.status_vocabulary import (
     MARKER,
     STAGE_MARKER,
     DisplayState,
+    OCSState,
     failed_states_for,
+    is_part_observed,
     observed_states_for,
+    state_for_title,
 )
 
 logger = logging.getLogger(__name__)
@@ -143,9 +146,19 @@ def stage_for(record: ObservationRecord, facility: Any) -> str:
 
     Returns:
         str: one of 'inconsistent' (half-set scheduled_start/scheduled_end, D-13),
-            'terminal-negative' (status in the facility's failed states, D-11), 'observed'
-            or 'completed-no-block' (status in terminal-minus-failed, with or without a
-            placed block, D-12), or 'placed'/'queued' (with or without a placed block).
+            'cancelled-unplaced' (status CANCELED with neither scheduled_start nor
+            scheduled_end stored: a request cancelled before any block was placed, which
+            gets no calendar event -- Phase 41.1 FIX-14), 'terminal-negative' (any other
+            status in the facility's failed states, including a CANCELED record that holds a
+            block, D-11), 'observed' or 'completed-no-block' (status in terminal-minus-failed,
+            with or without a placed block, D-12), or 'placed'/'queued' (with or without a
+            placed block).
+
+    FIX-14 is the one narrow exception (developer approval 2026-10-13T04:21:50Z) to the v2.4
+    rule that a terminal-negative record is always marked: only CANCELED, and only with no
+    stored block. WINDOW_EXPIRED, FAILURE_LIMIT_REACHED, NOT_ATTEMPTED and a block-holding
+    CANCELED record keep their markers. The half-set test runs first, so a CANCELED record
+    holding exactly one of the two times still reads 'inconsistent'.
 
     As of Phase 37 (STATUS-02) the two state sets are sourced from
     ``status_vocabulary.observed_states_for()``/``.failed_states_for()`` instead of calling
@@ -157,6 +170,8 @@ def stage_for(record: ObservationRecord, facility: Any) -> str:
     if has_start != has_end:
         return 'inconsistent'
     has_block = has_start and has_end
+    if record.status == OCSState.CANCELED and not has_block:
+        return 'cancelled-unplaced'
     failed = failed_states_for(facility)
     successful = observed_states_for(facility)
     if record.status in failed:
@@ -191,20 +206,23 @@ def observed_token(record: ObservationRecord) -> str | None:
 
 # D-07: only these two stages ever read the stored observed-telescope token -- a record
 # still queued or placed has nothing to read yet (the lookup only ever fires at a
-# successful-terminal stage, plan 34-02 Task 3), so it always falls through to the coarse
-# label below.
+# successful-terminal stage, plan 34-02 Task 3), so it always falls through to the request
+# token below.
 _OBSERVED_TOKEN_STAGES = ('observed', 'completed-no-block')
 
 
 def telescope_token(record: ObservationRecord, stage: str, instrument: str) -> str:
     """Return the telescope token used in both the title and CalendarEvent.telescope.
 
-    For an 'observed'/'completed-no-block' record whose observed site has already been
-    resolved (D-07), returns that observed-telescope token instead of the coarse aperture
-    class -- e.g. 'FTN' rather than '2m0'. Every other stage, and a successful-terminal
-    record whose lookup has not (yet) succeeded, keeps the coarse aperture-class label as
-    its standing fallback -- the same label used throughout the record's lifecycle up to
-    that point, so the token never regresses to something coarser once observed.
+    In order (FIX-12, D-11): for an 'observed'/'completed-no-block' record whose observed site
+    has already been resolved (D-07), that observed-telescope token -- e.g. 'FTN'; otherwise
+    the request token from ``calendar_utils.request_telescope_label()``: the site the request
+    is restricted to (``parameters['request_site']``, written by discovery), e.g. 'LSC-1m0', or
+    'LCO-<class>' when it may run at any site ('SOAR' for a SOAR record; a raw instrument type
+    that names no aperture class is kept unchanged). A successful-terminal record whose lookup
+    has not (yet) succeeded keeps the request token it carried up to that point, so the token
+    never regresses to something coarser once observed. The marker, not the token, says
+    whether a block was placed.
 
     Args:
         record: the ObservationRecord being projected.
@@ -213,14 +231,14 @@ def telescope_token(record: ObservationRecord, stage: str, instrument: str) -> s
 
     Returns:
         str: the observed-telescope label when available for 'observed'/'completed-no-block'
-            (D-07), else the coarse aperture-class label
-            (``calendar_utils.coarse_telescope_label()``).
+            (D-07), else the request token (``calendar_utils.request_telescope_label()``).
     """
     if stage in _OBSERVED_TOKEN_STAGES:
         token = observed_token(record)
         if token is not None:
             return token
-    return coarse_telescope_label(instrument, record.facility)
+    request_site = record.parameters.get('request_site') if isinstance(record.parameters, dict) else None
+    return request_telescope_label(request_site, instrument, record.facility)
 
 
 def title_for(record: ObservationRecord, stage: str, token: str, target_name: str, facility: Any) -> str:
@@ -234,10 +252,16 @@ def title_for(record: ObservationRecord, stage: str, token: str, target_name: st
         facility: the record's facility instance, used to resolve a failure marker.
 
     Returns:
-        str: ``f'{marker} {token} {target_name}'`` truncated to 200 characters. A failure
-            marker wins over a stage marker; an unrecognised stage falls back to '[?]'.
+        str: ``f'{marker} {token} {target_name}'`` truncated to 200 characters. A
+            window-expired record whose stored ``parameters['took_data']`` is True (FIX-15,
+            ``status_vocabulary.is_part_observed()``) reads ``[o]`` Part observed; otherwise a
+            failure marker wins over a stage marker; an unrecognised stage falls back to '[?]'.
     """
-    marker = _failure_marker(record.status, facility)
+    # FIX-15: the projector reads only the stored took_data value; the one-time portal lookup that stores it
+    # lives on the command side (project_observation_calendar.resolve_observed_site()), never here.
+    marker = (
+        MARKER[DisplayState.PART_OBSERVED] if is_part_observed(record) else _failure_marker(record.status, facility)
+    )
     if marker is None:
         # WR-09 (37-REVIEW.md): same fix as _failure_marker() above -- MARKER[INCONSISTENT],
         # not a bare '[?]' literal.
@@ -369,6 +393,84 @@ def write_event_meta(event: Any, record: ObservationRecord) -> None:
     )
 
 
+def _remarked_title(title: str, marker: str) -> str:
+    """Return ``title`` with its leading status marker replaced by ``marker`` (GC-02).
+
+    Only the leading ``'<marker> '`` is swapped; the token and target after it are kept, because
+    a staff member may have edited them. Every marker is three characters, so the title keeps
+    its length. A title with no recognised leading marker (``state_for_title()`` is None -- a
+    staff rewrite) is returned unchanged.
+
+    Args:
+        title: a ``CalendarEvent.title``.
+        marker: the replacement marker, for example ``status_vocabulary.MARKER[DisplayState.CANCELLED]``.
+
+    Returns:
+        str: the re-marked title, or ``title`` itself when it has no leading marker.
+    """
+    if state_for_title(title) is None:
+        return title
+    return marker + title[title.index(' ') :]
+
+
+def _remove_cancelled_unplaced_events(record: ObservationRecord, facility: Any, *, write: bool) -> tuple[str, int, int]:
+    """Remove (or, with ``write=False``, count) a cancelled-unplaced record's event (FIX-14).
+
+    Looks only at ``CalendarEvent`` rows whose ``url`` is this record's own facility
+    observation URL (``event_url()``), so an ``ALLOC:``/``RUN:`` event or another record's
+    event on the same night is never touched. An event whose companion row has
+    ``confirmed_by`` set -- a staff member confirmed it -- is kept, never deleted: a human
+    confirmation always outranks this automated removal. When ``write`` is True its title's
+    leading marker is re-written to the record's failure marker (``[C]`` for CANCELED; GC-02,
+    which supersedes 41.1-08's "kept untouched" rule), so its status ring reads Cancelled
+    instead of a stale ``[Q]``/``[S]``; the rest of the title, the times, the companion row's
+    ``confirmed_by``/``confirmed_at``/``run`` and every other field stay as staff left them.
+    Deleting an event cascades to its ``CalendarEventMeta`` companion row
+    (``on_delete=CASCADE``), as in ``receiver_on_record_delete()``.
+
+    Args:
+        record: a record ``stage_for()`` classified as 'cancelled-unplaced'.
+        facility: the record's facility instance.
+        write: delete the removable events and re-mark the kept ones when True; only count
+            them when False (the dry run, and the sweep's pre-write snapshot).
+
+    Returns:
+        tuple[str, int, int]: ``(action, removed, kept)``. ``action`` is 'removed' when at
+            least one event was (or would be) deleted, 'kept' when only staff-confirmed
+            events are at the url, and 'unchanged' when there is no event at all.
+            ``removed``/``kept`` are the event counts behind it.
+
+    Raises:
+        ValueError: if ``record.observation_id`` is blank or whitespace-only -- the same
+            CR-01 guard ``event_fields_for()`` applies, because every blank id maps to the
+            same bare listing URL, and deleting at that URL would reach other records' events.
+    """
+    if not (record.observation_id or '').strip():
+        raise ValueError(f'record pk={record.pk} has no observation_id; cannot key an event')
+    events = CalendarEvent.objects.filter(url=event_url(record, facility))
+    confirmed = events.filter(telescope_label_meta__confirmed_by__isnull=False)
+    removable = events.exclude(pk__in=confirmed.values('pk'))
+    kept = confirmed.count()
+    removed = removable.count()
+    if removed and write:
+        # QuerySet.delete() cascades to each event's CalendarEventMeta row.
+        removable.delete()
+    if kept and write:
+        # GC-02: only the leading marker is projector-owned; save just the title (and
+        # ``modified``, which auto_now sets only on a real change) so staff fields stay untouched.
+        marker = _failure_marker(record.status, facility)
+        for event in confirmed:
+            new_title = _remarked_title(event.title, marker) if marker else event.title
+            if new_title != event.title:
+                event.title = new_title
+                event.save(update_fields=['title', 'modified'])
+    if removed:
+        return 'removed', removed, kept
+    if kept:
+        return 'kept', 0, kept
+    return 'unchanged', 0, 0
+
+
 def project_record(record: ObservationRecord) -> tuple[str, str]:
     """Create/update/leave-unchanged the record's event. Never raises (TRIG-02).
 
@@ -391,14 +493,24 @@ def project_record(record: ObservationRecord) -> tuple[str, str]:
     Args:
         record: the ObservationRecord being projected.
 
+    A 'cancelled-unplaced' record (FIX-14: CANCELED, no stored block) mints no event: its
+    own event, if any, is deleted with its companion row inside the same savepoint, unless a
+    staff member confirmed it: that event is kept with its staff fields and attribution
+    unchanged and its title's marker re-written to ``[C]`` (GC-02,
+    ``_remove_cancelled_unplaced_events()``).
+
     Returns:
         tuple[str, str]: (action, stage) where action is one of
             ``insert_or_create_calendar_event()``'s 'created'/'updated'/'unchanged', or
-            'unprojectable' (stage then carries the caught exception's class name).
+            'unprojectable' (stage then carries the caught exception's class name). For a
+            'cancelled-unplaced' record the action is 'removed', 'kept' or 'unchanged'.
     """
     try:
         with transaction.atomic():
             facility = facility_for(record)
+            if stage_for(record, facility) == 'cancelled-unplaced':
+                action, _removed, _kept = _remove_cancelled_unplaced_events(record, facility, write=True)
+                return action, 'cancelled-unplaced'
             fields, stage = event_fields_for(record, facility)
             event, action = insert_or_create_calendar_event({'url': event_url(record, facility)}, fields)
             write_event_meta(event, record)
@@ -408,17 +520,105 @@ def project_record(record: ObservationRecord) -> tuple[str, str]:
     return action, stage
 
 
-# TRIG-03/D-17: the six sweep counters project_queryset() accumulates per facility. Public
-# (IN-04) so the command module (project_observation_calendar.py) can import this exact tuple
-# for seeding a facility that is in scope but contributed no records, since project_queryset()
-# only ever returns keys for facilities it actually saw -- a single source of truth instead of
-# two hand-maintained copies.
-SWEEP_COUNTER_KEYS = ('created', 'updated', 'unchanged', 'unprojectable', 'site_lookups', 'site_lookup_failed')
+# TRIG-03/D-17: the eight sweep counters project_queryset() accumulates per facility, in the
+# order every summary line prints them (format_sweep_counters()). Public (IN-04) so the command
+# module (project_observation_calendar.py) can import this exact tuple for seeding a facility
+# that is in scope but contributed no records, since project_queryset() only ever returns keys
+# for facilities it actually saw -- a single source of truth instead of two hand-maintained
+# copies. FIX-14 (Phase 41.1) added the two cancelled-unplaced counters after 'unprojectable':
+# 'cancelled_unplaced' counts the events of cancelled requests that never held a block that the
+# sweep removed (or a dry run would remove), 'cancelled_unplaced_kept' the staff-confirmed ones
+# it kept (GC-02: kept with their staff fields unchanged, the title marker re-written to [C] by a real run).
+SWEEP_COUNTER_KEYS = (
+    'created',
+    'updated',
+    'unchanged',
+    'unprojectable',
+    'cancelled_unplaced',
+    'cancelled_unplaced_kept',
+    'site_lookups',
+    'site_lookup_failed',
+)
+
+# FIX-06 (Phase 41.1): a dry run makes no portal lookup, so these two counters are reported as
+# not attempted rather than as a 0 that reads as "none needed".
+_SITE_LOOKUP_COUNTER_KEYS = ('site_lookups', 'site_lookup_failed')
+_NOT_ATTEMPTED_DRY_RUN = 'not attempted (dry run)'
+
+
+def format_sweep_counters(counters: dict[str, dict[str, int]], *, dry_run: bool) -> str:
+    """Build the per-facility sweep summary shared by the command and the unattended step.
+
+    One ``'{facility}: key: value, ...'`` segment per facility, joined with ``' | '``, keys in
+    ``SWEEP_COUNTER_KEYS`` order -- so ``project_observation_calendar`` and
+    ``unattended.step_project_sweep`` print the same counters in the same order and words.
+
+    Args:
+        counters: ``{facility_name: {counter_key: int, ...}, ...}`` as ``project_queryset()``
+            returns it (every key of ``SWEEP_COUNTER_KEYS`` present).
+        dry_run: when True the two site-lookup counters read ``not attempted (dry run)``
+            (FIX-06), because a dry run never makes the lookup.
+
+    Returns:
+        str: the joined segments, or an empty string when ``counters`` is empty.
+    """
+    segments = []
+    for facility, facility_counters in counters.items():
+        parts = []
+        for key in SWEEP_COUNTER_KEYS:
+            value = _NOT_ATTEMPTED_DRY_RUN if dry_run and key in _SITE_LOOKUP_COUNTER_KEYS else facility_counters[key]
+            parts.append(f'{key}: {value}')
+        segments.append(f'{facility}: ' + ', '.join(parts))
+    return ' | '.join(segments)
 
 
 def _new_sweep_counters() -> dict[str, int]:
     """Return a fresh zeroed counter dict for one facility (a NEW dict every call)."""
     return dict.fromkeys(SWEEP_COUNTER_KEYS, 0)
+
+
+def _count_cancelled_unplaced(
+    record: ObservationRecord,
+    facility: Any,
+    facility_counters: dict[str, int],
+    rows: list[dict[str, Any]],
+    *,
+    dry_run: bool,
+) -> None:
+    """Sweep one 'cancelled-unplaced' record (FIX-14): count from the snapshot, then remove.
+
+    Reads the removal from the pre-write snapshot (``write=False``) in both modes, so the
+    dry-run and real counts agree; a real run then removes through ``project_record()``. A
+    write failure there is counted ``unprojectable`` instead of the snapshot's prediction,
+    matching ``project_queryset()``'s counting rule for every other stage.
+    """
+    action, removed, kept = _remove_cancelled_unplaced_events(record, facility, write=False)
+    if not dry_run:
+        real_action, real_stage = project_record(record)
+        if real_action == 'unprojectable':
+            logger.warning('sweep write failed for observation_id=%r: %s', record.observation_id, real_stage)
+            facility_counters['unprojectable'] += 1
+            rows.append(
+                {
+                    'observation_id': record.observation_id,
+                    'status': record.status,
+                    'stage': real_stage,
+                    'action': 'unprojectable',
+                }
+            )
+            return
+    facility_counters['cancelled_unplaced'] += removed
+    facility_counters['cancelled_unplaced_kept'] += kept
+    if action == 'unchanged':
+        facility_counters['unchanged'] += 1
+    rows.append(
+        {
+            'observation_id': record.observation_id,
+            'status': record.status,
+            'stage': 'cancelled-unplaced',
+            'action': action,
+        }
+    )
 
 
 def project_queryset(
@@ -469,7 +669,18 @@ def project_queryset(
     ``dry_run`` is True, so the observed-telescope token (D-07) is never resolved in a dry
     run. A record whose only pending change is the coarse-to-observed token (e.g. ``'2m0'``
     -> ``'FTN'``) is therefore reported ``unchanged`` by ``--dry-run`` and ``updated`` by the
-    real run that follows it, and ``site_lookups`` itself is always 0 in a dry run.
+    real run that follows it, and ``site_lookups``/``site_lookup_failed`` are always 0 in a
+    dry run (``format_sweep_counters()`` prints them as ``not attempted (dry run)``, FIX-06).
+
+    A 'cancelled-unplaced' record (FIX-14: CANCELED with no stored block) builds no field
+    values and is never compared through the preview helper. Both modes read the same
+    pre-sweep snapshot through ``_remove_cancelled_unplaced_events(..., write=False)``: the
+    events it would remove are added to ``cancelled_unplaced``, the staff-confirmed events it
+    keeps to ``cancelled_unplaced_kept``, and a record with no event to ``unchanged``. The
+    real run then removes them, and re-marks each kept confirmed event's title ``[C]`` (GC-02;
+    a dry run leaves the title alone), through ``project_record()`` (its savepoint), so for the same
+    database state the dry-run and real counts agree, and a second sweep reports
+    ``cancelled_unplaced: 0``. The row's action is 'removed', 'kept' or 'unchanged'.
 
     ``pre_fields_hook``, when given, is called once per record with ``(record, facility)``
     AFTER ``before`` is captured and BEFORE ``fields``/``stage`` are built -- the extension
@@ -496,7 +707,8 @@ def project_queryset(
     Returns:
         dict[str, Any]: ``{'counters': {facility_name: {counter_key: int, ...}, ...},
             'rows': [{'observation_id': str, 'status': str, 'stage': str, 'action': str}, ...]}``.
-            ``rows`` is in the same primary-key order the sweep iterated.
+            ``rows`` is in the same primary-key order the sweep iterated. The counter keys
+            are ``SWEEP_COUNTER_KEYS``.
     """
     counters: dict[str, dict[str, int]] = {}
     rows: list[dict[str, Any]] = []
@@ -516,6 +728,10 @@ def project_queryset(
                 if increment:
                     for key, value in increment.items():
                         facility_counters[key] += value
+
+            if stage_for(record, facility) == 'cancelled-unplaced':
+                _count_cancelled_unplaced(record, facility, facility_counters, rows, dry_run=dry_run)
+                continue
 
             try:
                 fields, stage = event_fields_for(record, facility)

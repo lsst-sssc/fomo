@@ -11,8 +11,7 @@ prior `is_staff` test precedent exists in this codebase per 15-RESEARCH.md Wave 
 """
 
 import re
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 from uuid import uuid4
 
@@ -44,7 +43,11 @@ from solsys_code.observation_projector import receiver_on_record_save
 from solsys_code.solsys_code_observatory.models import Observatory
 
 # A locmem cache for the tests that must not touch (or clear) the real shared FileBasedCache.
-TEST_CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+# 39.1 IN-04: a LOCATION of its own, so this module's locmem cache is never the same store as
+# another test module's (locmem caches with the same LOCATION share one dict in a process).
+TEST_CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'campaign-views-tests'}
+}
 
 # Cycle of run_status values for the "filler" rows -- deliberately excludes PLANNED/OBSERVED/
 # CANCELLED, which are pinned to specific rows below so the multi-select filter test (VIEW-04)
@@ -722,21 +725,24 @@ class TestCampaignRunRowAnchor(CampaignViewTestBase):
         self.client.force_login(self.staff_user)
         response = self.client.get(self.table_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'tr:target')
+        self.assertContains(response, 'tr:target > *')
+        self.assertContains(response, '--bs-table-bg: #fff3cd')
 
     def test_anonymous_get_contains_tr_target_highlight_rule(self):
         """CR-01, anonymous/dict-row branch -- the highlight rule is page-level CSS, not
         per-row markup, so it must be served identically regardless of viewer."""
         response = self.client.get(self.table_url())
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'tr:target')
+        self.assertContains(response, 'tr:target > *')
+        self.assertContains(response, '--bs-table-bg: #fff3cd')
 
     def test_empty_campaign_still_serves_tr_target_highlight_rule(self):
         """ANNOT-02 empty edge: the highlight rule ships with the page, not with a row --
         a campaign with zero run rows must still serve it."""
         response = self.client.get(self.table_url(campaign=self.empty_campaign))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'tr:target')
+        self.assertContains(response, 'tr:target > *')
+        self.assertContains(response, '--bs-table-bg: #fff3cd')
 
 
 class TestCampaignRunAnchorPagination(CampaignViewTestBase):
@@ -782,6 +788,134 @@ class TestCampaignRunAnchorPagination(CampaignViewTestBase):
         response = self.client.get(self._pagination_table_url(), {'page': 2})
         self.assertEqual(response.status_code, 200)
         self.assertIn(f'id="run-{self.oldest_run.pk}"', response.content.decode())
+
+
+# Each rendered row's opening tag and the first link inside it (the instrument cell is the first
+# column), so a test can check that a row's link points at that same row and no other.
+_ROW_AND_FIRST_LINK_RE = re.compile(r'<tr[^>]*\bid="run-(\d+)"[^>]*>.*?<a href="([^"]*)" title="([^"]*)">', re.DOTALL)
+
+
+class TestCampaignRunRowLink(CampaignViewTestBase):
+    """FIX-13 (D-07, UI-SPEC Surface 1): the instrument cell links to its own run -- the admin
+    change page for staff (model rows), the row's own ``#run-<pk>`` anchor for everyone else
+    (dict rows) -- and the public page never carries an admin URL."""
+
+    def _admin_url(self, run):
+        return reverse('admin:solsys_code_campaignrun_change', args=[run.pk])
+
+    def test_staff_rows_link_to_the_admin_change_page(self):
+        self.client.force_login(self.staff_user)
+        response = self.client.get(self.table_url())
+        self.assertContains(
+            response,
+            f'<a href="{self._admin_url(self.most_recent_run)}" title="Open this run in the admin">'
+            f'{self.most_recent_run.telescope_instrument}</a>',
+            html=True,
+        )
+
+    def test_anonymous_rows_link_to_their_own_anchor_and_no_admin_url(self):
+        response = self.client.get(self.table_url())
+        content = response.content.decode()
+        self.assertContains(
+            response,
+            f'<a href="#run-{self.most_recent_run.pk}" title="Link to this run">'
+            f'{self.most_recent_run.telescope_instrument}</a>',
+            html=True,
+        )
+        self.assertNotIn('/admin/', content)
+        self.assertNotIn('Open this run in the admin', content)
+
+    def test_each_anonymous_row_links_only_to_itself(self):
+        """Edge FIX-13 adjacency: the pk in every row's href is that row's own id."""
+        content = self.client.get(self.table_url()).content.decode()
+        pairs = _ROW_AND_FIRST_LINK_RE.findall(content)
+        self.assertEqual(len(pairs), 20)  # 30 runs, 10 pending-review hidden from the public
+        for row_pk, href, title in pairs:
+            self.assertEqual(href, f'#run-{row_pk}')
+            self.assertEqual(title, 'Link to this run')
+
+    def test_each_staff_row_links_only_to_its_own_admin_page(self):
+        self.client.force_login(self.staff_user)
+        content = self.client.get(self.table_url()).content.decode()
+        pairs = _ROW_AND_FIRST_LINK_RE.findall(content)
+        self.assertEqual(len(pairs), 25)
+        for row_pk, href, title in pairs:
+            self.assertEqual(href, reverse('admin:solsys_code_campaignrun_change', args=[int(row_pk)]))
+            self.assertEqual(title, 'Open this run in the admin')
+
+    def test_blank_instrument_text_renders_run_pk_label_never_an_empty_link(self):
+        blank = CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='',
+            window_start=date(2027, 1, 1),
+            window_end=date(2027, 1, 1),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        anon = self.client.get(self.table_url())
+        self.assertContains(anon, f'<a href="#run-{blank.pk}" title="Link to this run">Run {blank.pk}</a>', html=True)
+        self.assertNotIn('"></a>', anon.content.decode())
+
+        self.client.force_login(self.staff_user)
+        staff = self.client.get(self.table_url())
+        self.assertContains(
+            staff,
+            f'<a href="{self._admin_url(blank)}" title="Open this run in the admin">Run {blank.pk}</a>',
+            html=True,
+        )
+        self.assertNotIn('"></a>', staff.content.decode())
+
+    def test_instrument_text_is_escaped_inside_the_link(self):
+        """T-41.1-35: community-edited instrument text is autoescaped by format_html."""
+        CampaignRun.objects.create(
+            campaign=self.campaign,
+            telescope_instrument='<b>"x"</b>',
+            window_start=date(2027, 1, 2),
+            window_end=date(2027, 1, 2),
+            approval_status=CampaignRun.ApprovalStatus.APPROVED,
+        )
+        for login in (False, True):
+            if login:
+                self.client.force_login(self.staff_user)
+            content = self.client.get(self.table_url()).content.decode()
+            self.assertIn('&lt;b&gt;&quot;x&quot;&lt;/b&gt;</a>', content)
+            self.assertNotIn('<b>"x"</b>', content)
+
+    def test_sorting_by_the_instrument_column_still_orders_by_its_text(self):
+        """Edge FIX-13 ordering: the link changes the cell, not the sort key or paging."""
+        self.client.force_login(self.staff_user)
+        response = self.client.get(self.table_url(), {'sort': 'telescope_instrument'})
+        table = response.context['table']
+        texts = [row.record.telescope_instrument for row in table.page.object_list]
+        self.assertEqual(len(texts), 25)
+        self.assertEqual(texts, sorted(r.telescope_instrument for r in self.runs)[:25])
+
+    def test_header_text_is_unchanged(self):
+        response = self.client.get(self.table_url())
+        self.assertContains(response, 'Telescope / instrument')
+
+    def test_render_method_handles_dict_and_model_rows_without_the_request(self):
+        """UI E1 partial: the link kind follows the row type, never request.user."""
+        table = CampaignRunTable([])
+        run = self.most_recent_run
+        model_cell = table.render_telescope_instrument(run)
+        dict_cell = table.render_telescope_instrument({'pk': run.pk, 'telescope_instrument': run.telescope_instrument})
+        self.assertIn(self._admin_url(run), model_cell)
+        self.assertIn(f'href="#run-{run.pk}"', dict_cell)
+        self.assertNotIn('/admin/', dict_cell)
+        # A record with no resolvable pk renders its text only, never a link.
+        self.assertEqual(str(table.render_telescope_instrument({'telescope_instrument': 'A<b>'})), 'A&lt;b&gt;')
+
+    def test_approval_queue_instrument_cells_link_to_the_admin(self):
+        pending = self.runs[_TOTAL_RUNS - 2]  # PENDING_REVIEW in the shared fixture
+        self.client.force_login(self.staff_user)
+        response = self.client.get(reverse('campaigns:approval_queue'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            f'<a href="{self._admin_url(pending)}" title="Open this run in the admin">'
+            f'{pending.telescope_instrument}</a>',
+            html=True,
+        )
 
 
 # todo 2026-10-07 / Phase 39.1 SPEED-03: a private cache even if a host's local_settings.py overrides
@@ -844,8 +978,8 @@ class TestGapAnalysisSiteUnknownCount(TestCase):
                 facility='LCO',
                 observation_id='SITEUNKNOWN-1',
                 status='COMPLETED',
-                scheduled_start=datetime(2026, 6, 5, 22, 0, tzinfo=dt_timezone.utc),
-                scheduled_end=datetime(2026, 6, 6, 4, 0, tzinfo=dt_timezone.utc),
+                scheduled_start=datetime(2026, 6, 5, 22, 0, tzinfo=UTC),
+                scheduled_end=datetime(2026, 6, 6, 4, 0, tzinfo=UTC),
                 parameters={},
             )
         finally:
@@ -961,21 +1095,21 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
             run,
             group=group1,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self._link_record(
             run,
             group=group2,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=UTC),
         )
         self._link_record(
             run,
             status='WINDOW_EXPIRED',
-            scheduled_start=datetime(2026, 7, 12, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 12, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 12, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 12, 3, 30, tzinfo=UTC),
         )
 
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
@@ -1023,9 +1157,13 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
         self.assertContains(response, '[U] ≈3')
 
     def test_unused_segment_reads_not_yet_known_before_any_fetch(self):
+        # FIX-10 (41.1-12): a coded run's not-yet-known figure moved to its proposal line above
+        # the table; a run with a blank code still reads it in its own cell (UI-SPEC F1).
         self._make_run(telescope_instrument='FTN/Unknown', proposal_code='NEVER-FETCHED-001')
+        self._make_run(telescope_instrument='FTN/UnknownBlank')
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
-        self.assertContains(response, '[U] not yet known')
+        self.assertContains(response, 'NEVER-FETCHED-001:</span> [U] unused nights not yet known')
+        self.assertContains(response, '[U] not yet known', count=1)
 
     def test_anonymous_and_staff_requests_render_the_same_segments(self):
         staff_user = User.objects.create_user(username='progress-staff', password='pw', is_staff=True)
@@ -1033,8 +1171,8 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         url = reverse('campaigns:table', kwargs={'pk': self.campaign.pk})
 
@@ -1094,6 +1232,180 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
         three_row_count = len(ctx_three.captured_queries)
 
         self.assertEqual(three_row_count - two_row_count, 3)
+
+
+class TestProposalUnusedLines(CampaignTallyViewTestBase):
+    """FIX-10 (D-08, UI-SPEC Surface 2 and F1): one unused-nights line per proposal code above
+    the table, inside the roll-up card; a run row whose figure is that proposal-level estimate
+    drops its ``[U]`` segment, a run with its own allocation events keeps ``[U] n``, and a run
+    with a blank code keeps ``[U] not yet known``."""
+
+    def setUp(self):
+        cache.clear()
+
+    def _url(self):
+        return reverse('campaigns:table', kwargs={'pk': self.campaign.pk})
+
+    @staticmethod
+    def _allocation(code: str, unused_hours: float, used_hours: float = 0.0) -> ProposalTimeAllocation:
+        return ProposalTimeAllocation.objects.create(
+            proposal_code=code,
+            semester='2026B',
+            instrument_type='1M0-SCICAM-SINISTRO',
+            allocation_type='std',
+            allocated_hours=unused_hours + used_hours,
+            used_hours=used_hours,
+            fetched_at=timezone.now(),
+        )
+
+    @staticmethod
+    def _progress_cells(response) -> dict[int, str]:
+        table = response.context['table']
+        return {
+            Accessor('pk').resolve(row.record, quiet=True): str(row.get_cell('progress'))
+            for row in table.paginated_rows
+        }
+
+    def test_two_runs_sharing_a_code_give_one_line_and_three_segment_rows(self):
+        run_a = self._make_run(telescope_instrument='FTN/KeyA', proposal_code='KEY2026B-004')
+        run_b = self._make_run(telescope_instrument='FTN/KeyB', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        response = self.client.get(self._url())
+        content = response.content.decode()
+        self.assertEqual(content.count('KEY2026B-004:</span>'), 1)
+        self.assertContains(
+            response,
+            '<div class="mt-1" title="Unused awarded night"><span class="fw-bold">KEY2026B-004:</span> '
+            '[U] ≈14 unused nights</div>',
+            html=True,
+        )
+        self.assertEqual(
+            response.context['proposal_unused_lines'],
+            [{'code': 'KEY2026B-004', 'text': '[U] ≈14 unused nights', 'title': 'Unused awarded night'}],
+        )
+        cells = self._progress_cells(response)
+        for run in (run_a, run_b):
+            self.assertIn('[O] 0 [S] 0 [X/F] 0</span>', cells[run.pk])
+            self.assertNotIn('[U]', cells[run.pk])
+            self.assertNotIn('Unused awarded night', cells[run.pk])
+            self.assertIn('title="Observed, Scheduled, Expired/failed"', cells[run.pk])
+            # The cell stays exactly two lines.
+            self.assertEqual(cells[run.pk].count('d-block text-nowrap'), 2)
+
+    def test_one_night_is_singular_and_zero_is_plural(self):
+        self._make_run(telescope_instrument='FTN/One', proposal_code='ONE-001')
+        self._make_run(telescope_instrument='FTN/Zero', proposal_code='ZERO-001')
+        self._allocation('ONE-001', 10.0)
+        self._allocation('ZERO-001', 0.0, used_hours=10.0)
+
+        lines = self.client.get(self._url()).context['proposal_unused_lines']
+        self.assertEqual(
+            [(line['code'], line['text']) for line in lines],
+            [('ONE-001', '[U] ≈1 unused night'), ('ZERO-001', '[U] ≈0 unused nights')],
+        )
+
+    def test_an_unfetched_code_reads_not_yet_known_never_zero(self):
+        run = self._make_run(telescope_instrument='FTN/Unfetched', proposal_code='NEVER-41-12')
+        response = self.client.get(self._url())
+        self.assertContains(
+            response,
+            '<div class="mt-1" title="Unused awarded night"><span class="fw-bold">NEVER-41-12:</span> '
+            '[U] unused nights not yet known</div>',
+            html=True,
+        )
+        self.assertNotIn('≈0', response.content.decode())
+        self.assertNotIn('[U]', self._progress_cells(response)[run.pk])
+
+    def test_no_line_and_no_heading_when_no_code_has_an_estimate(self):
+        """Edge FIX-10 empty / UI E2 empty."""
+        run_exact = self._make_run(telescope_instrument='FTN/Exact')
+        self._make_alloc_event(run_exact, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        self._make_run(telescope_instrument='FTN/Blank')
+        response = self.client.get(self._url())
+        self.assertEqual(response.context['proposal_unused_lines'], [])
+        self.assertNotIn('unused night', response.content.decode())
+
+    def test_own_allocation_run_keeps_its_count_beside_an_estimate_run_of_the_same_code(self):
+        """Edge FIX-10 adjacency: one line for the code; the own-allocation run keeps [U] n."""
+        run_own = self._make_run(telescope_instrument='FTN/Own', proposal_code='MIX-41-12')
+        self._make_alloc_event(run_own, date(2026, 7, 9), end_time=timezone.now() - timedelta(days=1))
+        run_est = self._make_run(telescope_instrument='FTN/Est', proposal_code='MIX-41-12')
+        self._allocation('MIX-41-12', 30.0)
+
+        response = self.client.get(self._url())
+        self.assertEqual(response.content.decode().count('MIX-41-12:</span>'), 1)
+        cells = self._progress_cells(response)
+        self.assertIn('[U] 1', cells[run_own.pk])
+        self.assertNotIn('[U]', cells[run_est.pk])
+
+    def test_a_blank_code_run_keeps_its_not_yet_known_segment(self):
+        """UI-SPEC F1: no line can carry a blank code's figure, so its row keeps it."""
+        run_blank = self._make_run(telescope_instrument='FTN/BlankCode')
+        self._make_run(telescope_instrument='FTN/Coded', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        cells = self._progress_cells(self.client.get(self._url()))
+        self.assertIn('[U] not yet known', cells[run_blank.pk])
+
+    def test_lines_sort_case_insensitively(self):
+        for code in ('b-41-12', 'KEY2026B-004', 'A-41-12'):
+            self._make_run(telescope_instrument=f'FTN/{code}', proposal_code=code)
+        codes = [line['code'] for line in self.client.get(self._url()).context['proposal_unused_lines']]
+        self.assertEqual(codes, ['A-41-12', 'b-41-12', 'KEY2026B-004'])
+
+    def test_paging_and_the_status_filter_do_not_change_the_lines(self):
+        """UI E2 zero-one-many: the set is campaign-wide."""
+        for i in range(3):
+            self._make_run(telescope_instrument=f'FTN/Page{i}', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+        expected = [{'code': 'KEY2026B-004', 'text': '[U] ≈14 unused nights', 'title': 'Unused awarded night'}]
+
+        for params in ({'per_page': 1, 'page': 3}, {'run_status': CampaignRun.RunStatus.CANCELLED}):
+            response = self.client.get(self._url(), params)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context['proposal_unused_lines'], expected)
+
+    def test_a_staff_only_pending_run_drops_its_segment_only_when_its_code_has_a_line(self):
+        """Plan decision: a pending-review run is not in the roll-up, so it keeps its own [U]
+        unless an approved run's code put a line above the table."""
+        staff = User.objects.create_user(username='lines-staff', password='pw', is_staff=True)
+        pending_alone = self._make_run(
+            telescope_instrument='FTN/PendingAlone',
+            proposal_code='PENDING-41-12',
+            approval_status=CampaignRun.ApprovalStatus.PENDING_REVIEW,
+        )
+        pending_shared = self._make_run(
+            telescope_instrument='FTN/PendingShared',
+            proposal_code='KEY2026B-004',
+            approval_status=CampaignRun.ApprovalStatus.PENDING_REVIEW,
+        )
+        self._make_run(telescope_instrument='FTN/Approved', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+
+        self.client.force_login(staff)
+        response = self.client.get(self._url())
+        self.assertEqual([line['code'] for line in response.context['proposal_unused_lines']], ['KEY2026B-004'])
+        cells = self._progress_cells(response)
+        self.assertIn('[U] not yet known', cells[pending_alone.pk])
+        self.assertNotIn('[U]', cells[pending_shared.pk])
+
+    def test_a_code_is_escaped_in_its_line(self):
+        self._make_run(telescope_instrument='FTN/Xss', proposal_code='<i>x</i>')
+        content = self.client.get(self._url()).content.decode()
+        self.assertIn('&lt;i&gt;x&lt;/i&gt;:</span>', content)
+        self.assertNotIn('<i>x</i>', content)
+
+    def test_the_public_table_data_never_carries_the_proposal_code(self):
+        """T-41.1-34: the run set reaches the table as pks, never as a row field."""
+        self._make_run(telescope_instrument='FTN/Public', proposal_code='KEY2026B-004')
+        self._allocation('KEY2026B-004', 140.0)
+        response = self.client.get(self._url())
+        self.assertNotIn('proposal_code', campaign_views.ALLOWED_FIELDS_FOR_NON_STAFF)
+        for row in response.context['table'].paginated_rows:
+            self.assertIsInstance(row.record, dict)
+            self.assertNotIn('proposal_code', row.record)
+        self.assertEqual(len(response.context['table'].proposal_level_pks), 1)
 
 
 class TestProgressColumnCoversEveryRenderedRow(CampaignTallyViewTestBase):
@@ -1345,8 +1657,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
         self.assertEqual(response.status_code, 200)
@@ -1360,8 +1672,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             pending_run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
         rollup = response.context['rollup']
@@ -1378,8 +1690,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         response = self.client.get(reverse('campaigns:list'))
         self.assertEqual(response.status_code, 200)
@@ -1407,8 +1719,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
 
         second_table = self.client.get(table_url)
@@ -1417,9 +1729,9 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self.assertContains(second_list, '1 night')
 
     def test_build_rollup_cache_key_moves_with_the_change_stamp(self):
-        a = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=dt_timezone.utc))
-        b = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 2, tzinfo=dt_timezone.utc))
-        c = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=dt_timezone.utc))
+        a = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=UTC))
+        b = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 2, tzinfo=UTC))
+        c = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=UTC))
         self.assertNotEqual(a, b)
         self.assertEqual(a, c)
 
@@ -1558,7 +1870,10 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         body = ' '.join(response.content.decode().split())
         self.assertIn('[U] at least 2 (1 run not yet known)', body)
         self.assertIn('[U] 2', body)
-        self.assertIn('[U] not yet known', body)
+        # FIX-10 (41.1-12): the coded run's not-yet-known figure is its proposal's line above
+        # the table, and its own row drops the [U] segment.
+        self.assertIn('NEVER-FETCHED-37-6:</span> [U] unused nights not yet known', body)
+        self.assertNotIn('[U] not yet known', body)
         self.assertNotIn('[U] ≈2', body)
 
     def test_the_approximation_qualifier_and_the_unknown_run_count_can_co_occur(self):
@@ -1615,22 +1930,22 @@ class TestProgressColumnOnClassWideRun(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 10, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 10, 30, tzinfo=UTC),
             parameters=coj,
         )
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 12, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 12, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 12, 30, tzinfo=UTC),
             parameters=ogg,
         )
         self._link_record(
             run,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 20, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 20, 10, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 20, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 20, 10, 30, tzinfo=UTC),
             parameters={},
         )
         self._link_record(

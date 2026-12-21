@@ -11,9 +11,8 @@ standalone contribution back to ``tom_toolkit``.
 
 import io
 import logging
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from datetime import time as dt_time
-from datetime import timezone as dt_timezone
 from typing import Any, TextIO
 from urllib.parse import urlencode, urljoin
 
@@ -30,12 +29,15 @@ from tom_targets.models import Target, TargetList
 # The parameters-key reservation shared with the projector sweep's one-time observed-site
 # lookup (calendar_utils D-09). Discovery must carry these keys forward and never erase them
 # (F1, v2.4-INTENT-REVIEW.md).
-from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS
+from solsys_code.calendar_utils import OBSERVED_SITE_PARAMETER_KEYS, TOOK_DATA_PARAMETER_KEY
 from solsys_code.campaign_system_links import (
+    OUTCOME_FAILED,
     OUTCOME_LINKED,
     OUTCOME_SKIPPED,
     OUTCOME_WOULD_LINK,
+    LinkCounts,
     attempt_system_link,
+    tally_link_outcome,
 )
 from solsys_code.models import WatchedProposal
 from solsys_code.observation_blocks import FomoLCOFacility, is_request_finished, select_schedule_block
@@ -50,6 +52,11 @@ logger = logging.getLogger(__name__)
 # write removes the key (the freshly built parameters never contain it). Only the sweep writes it:
 # _build_parameters() copies nothing from the portal payload into this key.
 SCHEDULE_LOOKUP_FAILED_KEY = 'schedule_lookup_failed'
+
+# FIX-16 / 42.1 D-22: an explicit timeout on each page of the request-group listing, single attempt, no retry. A
+# page carries up to 100 requests with their nested requests, so it gets longer than the 10-second per-request
+# reads in observation_blocks. The timeout bounds each socket wait, not the whole listing or the tick.
+_LISTING_TIMEOUT_SECONDS = 30
 
 # Portal wire key -> TOM Target field name, the inverse of OCSFacility._build_target_fields'
 # own field_mapping (tom_observations/facilities/ocs.py:843-850), verified at plan time (D-E).
@@ -86,6 +93,14 @@ def _iter_request_groups(facility: LCOFacility, proposal: str, created_after: st
     Yields:
         dict: each RequestGroup object (with its nested 'requests' list) returned by the
             portal, regardless of whether it passes the client-side created-window check.
+
+    Raises:
+        requests.exceptions.Timeout: when a page does not answer within 30 seconds
+            (``_LISTING_TIMEOUT_SECONDS``): ``ReadTimeout`` for a stall before the response headers,
+            ``ConnectTimeout`` for a connect stall.
+        requests.exceptions.ConnectionError: when a page stalls while its body is read (``requests``
+            reports that case as ``ConnectionError``, not as a timeout). ``sweep_watched_rows()`` records
+            any of the three as that proposal's failure, by class name only.
     """
     params: dict[str, Any] = {'proposal': proposal, 'limit': 100}
     if created_after:
@@ -95,7 +110,12 @@ def _iter_request_groups(facility: LCOFacility, proposal: str, created_after: st
     query = urlencode(params)
     url = urljoin(facility.facility_settings.get_setting('portal_url'), f'/api/requestgroups/?{query}')
     while url:
-        response = make_request('GET', url, headers=facility._portal_headers())
+        response = make_request(
+            'GET',
+            url,
+            headers=facility._portal_headers(),
+            timeout=_LISTING_TIMEOUT_SECONDS,
+        )
         payload = response.json()
         yield from payload.get('results', [])
         url = payload.get('next')
@@ -126,7 +146,7 @@ def _parse_datetime_value(value: Any) -> datetime | None:
                 return None
         value = parsed
     if timezone.is_naive(value):
-        value = timezone.make_aware(value, dt_timezone.utc)
+        value = timezone.make_aware(value, UTC)
     return value
 
 
@@ -278,10 +298,16 @@ def _build_parameters(request_group: dict[str, Any], request: dict[str, Any]) ->
     no c_N_*-prefixed multi-configuration keys are present, so backfilled records stay
     readable by the existing sync command.
 
+    When the request is restricted to one site (``request['location']['site']`` is set), that
+    site code is also stored as ``'request_site'`` (FIX-12). The key is absent for an unrestricted
+    request, so its parameters compare equal to what an earlier sweep stored and the record stays
+    unchanged; it is never stored as ``'site'``, which the LCO submission form uses for its own
+    constraint.
+
     Args:
         request_group: the parent RequestGroup object (for 'proposal').
-        request: a single request from request_group['requests'] (for 'windows' and the
-            first configuration with an 'instrument_type').
+        request: a single request from request_group['requests'] (for 'windows', the
+            first configuration with an 'instrument_type', and 'location').
 
     Returns:
         dict[str, Any] | None: the parameters dict, or None if the request has no
@@ -301,6 +327,12 @@ def _build_parameters(request_group: dict[str, Any], request: dict[str, Any]) ->
                 parameters['start'] = windows[0]['start']
             if windows[0].get('end'):
                 parameters['end'] = windows[0]['end']
+        # FIX-12: keep a site restriction so the event title can name the site before the block is
+        # placed. Written only when the request names a site, so an unrestricted record's parameters
+        # are unchanged; never under 'site', which the LCO submission form already uses.
+        request_site = (request.get('location') or {}).get('site')
+        if request_site:
+            parameters['request_site'] = request_site
         return parameters
     return None
 
@@ -511,7 +543,7 @@ def _failed_lookup_needs_marker(
 
 
 def _preserve_observed_site_keys(existing: Any, rebuilt: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy of 'rebuilt' that also carries the sweep's observed-site keys from 'existing'.
+    """Return a copy of 'rebuilt' that also carries the projector sweep's keys from 'existing'.
 
     The projector sweep stores the OBSERVED_SITE_PARAMETER_KEYS in ObservationRecord.parameters
     once its lookup for a record succeeds, and treats their presence as "already looked up": the record is looked up
@@ -524,6 +556,11 @@ def _preserve_observed_site_keys(existing: Any, rebuilt: dict[str, Any]) -> dict
     Presence is tested by membership, never truthiness, so a key the sweep stored as None
     (for example 'observed_enclosure' when the portal block has no enclosure) survives too.
 
+    TOOK_DATA_PARAMETER_KEY ('took_data', FIX-15) is carried the same way, False included: the
+    projector sweep writes it once for an expired record with a stored block, and without this the
+    discovery sweep would erase it on every tick, the title would flip back to [X] and the next
+    project sweep would repeat the portal lookup (pitfall P1).
+
     Args:
         existing: the record's current parameters. Anything that is not a dict carries nothing.
         rebuilt: the freshly built parameters dict. Its portal-owned keys always win.
@@ -533,7 +570,7 @@ def _preserve_observed_site_keys(existing: Any, rebuilt: dict[str, Any]) -> dict
     """
     merged = dict(rebuilt)
     if isinstance(existing, dict):
-        for key in OBSERVED_SITE_PARAMETER_KEYS:
+        for key in (*OBSERVED_SITE_PARAMETER_KEYS, TOOK_DATA_PARAMETER_KEY):
             if key in existing:
                 merged[key] = existing[key]
     return merged
@@ -563,7 +600,8 @@ def _changed_record_fields(
         parameters: the freshly built ObservationRecord.parameters dict. Any of the
             OBSERVED_SITE_PARAMETER_KEYS already on 'record.parameters' are carried into it
             before comparing (F1), so the sweep's one-time site lookup is never erased or
-            counted as portal drift. The SCHEDULE_LOOKUP_FAILED_KEY marker is carried the same
+            counted as portal drift; a stored TOOK_DATA_PARAMETER_KEY is carried the same way
+            (FIX-15, pitfall P1). The SCHEDULE_LOOKUP_FAILED_KEY marker is carried the same
             way when this run resolved no schedule (``compare_schedule`` False, which includes a
             failed lookup), so a dry run, a skipped lookup or another failed lookup never reports
             it as drift; when a schedule was resolved the freshly built dict, which never has the
@@ -644,6 +682,7 @@ def sweep_proposal(
     recheck_unscheduled: bool = False,
     stdout: Any = None,
     stderr: Any = None,
+    link_counts: LinkCounts | None = None,
 ) -> str:
     """Backfill ObservationRecords, non-sidereal Targets and an ObservationGroup for every
     request/RequestGroup returned for one LCO proposal, and collect every touched Target
@@ -683,6 +722,9 @@ def sweep_proposal(
             ``io.StringIO()`` so this function is callable with no sink at all).
         stderr: a file-like sink for skip/failure lines (defaults to a fresh
             ``io.StringIO()``).
+        link_counts: an optional counts object every system-link outcome of this sweep is
+            added to (FIX-08), so a caller sweeping several proposals reads one running total
+            without parsing the summary. None (the default) counts nothing beyond the summary.
 
     System links (ALLOC-06): every record the sweep touches -- created, updated or unchanged
     alike, whatever its own status -- is offered to
@@ -691,12 +733,14 @@ def sweep_proposal(
     campaign membership when the proposal is unique in the campaign) and window is linked to it
     and its allocation night retires on this sweep; one stdout line per link names the
     ``observation_id``, the ``CampaignRun`` pk and the match basis. The summary ends with
-    ``system links: N, links skipped: M`` (``would link: N, links skipped: M`` under
-    ``dry_run``); ``links skipped`` counts a match check or write that raised, which never fails
-    the sweep. A target this sweep adds to its own ``<proposal>_targets`` list counts as a
-    campaign member from the NEXT tick, because that list is written after the loop. Under
-    ``dry_run`` an existing record is judged on its stored window and a not-yet-created record on
-    its request window; a would-be-new target is never asked.
+    ``system links: N, links skipped: M, links failed: K`` (``would link: N, ...`` under
+    ``dry_run``). ``links skipped`` counts a record whose match check raised, so it could not be
+    judged; ``links failed`` counts a record that matched a run but whose link write raised
+    (FIX-08, D-04; always 0 under ``dry_run``, which writes nothing). Neither fails the sweep, and
+    a record with no match is counted in neither. A target this sweep adds to its own
+    ``<proposal>_targets`` list counts as a campaign member from the NEXT tick, because that list
+    is written after the loop. Under ``dry_run`` an existing record is judged on its stored window
+    and a not-yet-created record on its request window; a would-be-new target is never asked.
 
     Returns:
         str: a one-line summary of the counts described in the ``Command`` class docstring.
@@ -733,9 +777,11 @@ def sweep_proposal(
     fallback_lookups_needed = 0
     fallback_lookups_skipped = 0
     # ALLOC-06: exact-identity system links written (or, under --dry-run, that would be
-    # written) and link attempts that raised, both reported at the end of the summary.
+    # written), match checks that raised and link writes that raised (FIX-08, D-04), all
+    # reported at the end of the summary.
     system_links = 0
     links_skipped = 0
+    links_failed = 0
     # De-dups the dry-run target counter within this invocation only (see the dry-run
     # branch below): a real run saves the target on the first request in a group and
     # matches it on the second, but a dry run never saves anything, so without this set
@@ -896,6 +942,10 @@ def sweep_proposal(
                         system_links += 1
                     elif link_outcome == OUTCOME_SKIPPED:
                         links_skipped += 1
+                    elif link_outcome == OUTCOME_FAILED:
+                        links_failed += 1
+                    if link_counts is not None:
+                        tally_link_outcome(link_counts, link_outcome)
                 processed_in_group.append(True)
                 continue
 
@@ -952,6 +1002,10 @@ def sweep_proposal(
                 system_links += 1
             elif link_outcome == OUTCOME_SKIPPED:
                 links_skipped += 1
+            elif link_outcome == OUTCOME_FAILED:
+                links_failed += 1
+            if link_counts is not None:
+                tally_link_outcome(link_counts, link_outcome)
 
             processed_in_group.append(record)
 
@@ -1004,7 +1058,8 @@ def sweep_proposal(
         f'block lookups failed: {"n/a (dry-run)" if dry_run else block_lookups_failed}, '
         f'target list: {list_verb} {list_name!r}, '
         f'{"targets would add to list" if dry_run else "targets added to list"}: {targets_added}, '
-        f'{"would link" if dry_run else "system links"}: {system_links}, links skipped: {links_skipped}'
+        f'{"would link" if dry_run else "system links"}: {system_links}, links skipped: {links_skipped}, '
+        f'links failed: {links_failed}'
     )
     return summary
 
@@ -1029,6 +1084,7 @@ def sweep_watched_rows(
     recheck_unscheduled: bool = False,
     stdout: TextIO | None = None,
     stderr: TextIO | None = None,
+    link_counts: LinkCounts | None = None,
 ) -> tuple[int, int, list[str]]:
     """Sweep every active ``WatchedProposal`` row through ``sweep_proposal()`` (D-07..D-09).
 
@@ -1051,6 +1107,9 @@ def sweep_watched_rows(
             progress lines to.
         stderr: forwarded to ``sweep_proposal()``, and used to report the class name of
             any per-row failure (D-17) when supplied.
+        link_counts: forwarded to every ``sweep_proposal()`` call, so it ends holding the
+            linked / links skipped / links failed totals over every row (FIX-08). The return
+            value is unchanged; ``unattended.step_discovery()`` passes one and reads it.
 
     Returns:
         tuple[int, int, list[str]]: ``(rows_swept, failed_count, failed_codes)``.
@@ -1072,6 +1131,7 @@ def sweep_watched_rows(
                 recheck_unscheduled=recheck_unscheduled,
                 stdout=stdout,
                 stderr=stderr,
+                link_counts=link_counts,
             )
         except Exception as exc:  # noqa: BLE001 -- the only catch point, D-09
             # D-17: a portal/facility/network exception's message can embed request or
@@ -1190,8 +1250,10 @@ class Command(BaseCommand):
     proposal) and a run window that contains the record's. A match is linked on the spot as a
     system link (no staff confirmation, undoable from the attribution queue), which retires the
     run's allocation night for that block on the same sweep. Re-running writes no second link.
-    The summary ends with 'system links: N, links skipped: M' ('would link' under --dry-run);
-    every link also writes one line naming the observation id, the run and the match basis.
+    The summary ends with 'system links: N, links skipped: M, links failed: K' ('would link' under
+    --dry-run): 'links skipped' counts a record whose match check raised and 'links failed' one that
+    matched but whose link write raised (FIX-08); every link also writes one line naming the
+    observation id, the run and the match basis.
     The similarity scorer is never consulted: an ambiguous or partial match stays in the
     attribution queue for a person to decide.
     """

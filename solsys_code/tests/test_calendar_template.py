@@ -11,10 +11,12 @@ legend with click-to-filter infrastructure.
 """
 
 import difflib
+import hashlib
+import importlib.metadata
 import re
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 import tom_calendar
 from django.contrib.auth.models import User
@@ -41,6 +43,7 @@ from solsys_code.templatetags.attribution_display_extras import high_band_attrib
 from solsys_code.templatetags.calendar_display_extras import (
     observation_status_legend,
     proposal_color,
+    status_ring_legend,
     telescope_color,
     telescope_stripe_color,
 )
@@ -68,43 +71,43 @@ class CalendarTemplateTest(TestCase):
         # All-day branch: start/end dates differ.
         self.all_day_fallback = CalendarEvent.objects.create(
             title='All-day fallback',
-            start_time=datetime(2026, 6, 10, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 11, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 10, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 11, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=self.all_day_fallback, is_verified=False)
 
         self.all_day_verified = CalendarEvent.objects.create(
             title='All-day verified',
-            start_time=datetime(2026, 6, 12, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 13, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 12, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 13, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=self.all_day_verified, is_verified=True)
 
         self.all_day_no_row = CalendarEvent.objects.create(
             title='All-day no sidecar row',
-            start_time=datetime(2026, 6, 14, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 15, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 14, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 15, 6, 0, tzinfo=UTC),
         )
 
         # Timed branch: start/end share the same date.
         self.timed_fallback = CalendarEvent.objects.create(
             title='Timed fallback',
-            start_time=datetime(2026, 6, 16, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 16, 23, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 16, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 16, 23, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=self.timed_fallback, is_verified=False)
 
         self.timed_verified = CalendarEvent.objects.create(
             title='Timed verified',
-            start_time=datetime(2026, 6, 17, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 17, 23, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 17, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 17, 23, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=self.timed_verified, is_verified=True)
 
         self.timed_no_row = CalendarEvent.objects.create(
             title='Timed no sidecar row',
-            start_time=datetime(2026, 6, 18, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 18, 23, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 18, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 18, 23, 0, tzinfo=UTC),
         )
 
         # Phase 9 fixtures — proposal-color, status rings, composition (DISPLAY-04/05/06/07).
@@ -112,8 +115,8 @@ class CalendarTemplateTest(TestCase):
         self.queued_event = CalendarEvent.objects.create(
             title='[QUEUED] LTP2025A run',
             proposal='LTP2025A-004',
-            start_time=datetime(2026, 6, 20, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 21, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 20, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 21, 6, 0, tzinfo=UTC),
         )
 
         self.terminal_event = CalendarEvent.objects.create(
@@ -122,24 +125,24 @@ class CalendarTemplateTest(TestCase):
             # proved the developer database held none of it.
             title='[F] LTP2025B run',
             proposal='LTP2025B-012',
-            start_time=datetime(2026, 6, 22, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 23, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 22, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 23, 6, 0, tzinfo=UTC),
         )
 
         # Timed event with a proposal — exercises the timed proposal bullet (DISPLAY-04 both-branches).
         self.timed_with_proposal = CalendarEvent.objects.create(
             title='LTP2025A timed run',
             proposal='LTP2025A-004',
-            start_time=datetime(2026, 6, 25, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 25, 11, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 25, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 25, 11, 0, tzinfo=UTC),
         )
 
         # Empty-proposal all-day event — exercises the neutral slot (DISPLAY-04, DISPLAY-07).
         self.no_proposal_event = CalendarEvent.objects.create(
             title='Classical block',
             proposal='',
-            start_time=datetime(2026, 6, 24, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 25, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 24, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 25, 6, 0, tzinfo=UTC),
         )
 
         # Pitfall 3 composition fixture: queued AND fallback-labeled timed event.
@@ -148,8 +151,8 @@ class CalendarTemplateTest(TestCase):
         self.queued_fallback_timed = CalendarEvent.objects.create(
             title='[QUEUED] fallback run',
             proposal='LTP2025A-004',
-            start_time=datetime(2026, 6, 27, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 27, 11, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 27, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 27, 11, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=self.queued_fallback_timed, is_verified=False)
 
@@ -160,8 +163,8 @@ class CalendarTemplateTest(TestCase):
             title='Classical NTT run',
             proposal='',
             telescope='NTT',
-            start_time=datetime(2026, 6, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 2, 6, 0, tzinfo=UTC),
         )
 
         # The all-day fallback event spans 2 calendar days (Jun 10-11), so the calendar
@@ -307,8 +310,8 @@ class CalendarTemplateTest(TestCase):
         # Add one more CalendarEvent in the visible month and recount.
         CalendarEvent.objects.create(
             title='Extra event for N+1 test',
-            start_time=datetime(2026, 6, 28, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 29, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 28, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 29, 6, 0, tzinfo=UTC),
         )
         with CaptureQueriesContext(connection) as extra_ctx:
             self._get_calendar()
@@ -323,8 +326,8 @@ class CalendarTemplateTest(TestCase):
         # Create an event with an incomplete todo so the count parenthetical renders.
         event_with_todo = CalendarEvent.objects.create(
             title='Event with todo',
-            start_time=datetime(2026, 6, 28, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 6, 29, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 6, 28, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 29, 6, 0, tzinfo=UTC),
         )
         EventTodo.objects.create(event=event_with_todo, description='Test task', is_completed=False)
 
@@ -453,29 +456,29 @@ class EventModalCampaignRunLinkTest(TestCase):
 
         cls.event_with_approved_run = CalendarEvent.objects.create(
             title='Event with approved run',
-            start_time=datetime(2026, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 5, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_approved_run, run=cls.approved_run)
 
         cls.event_with_pending_run = CalendarEvent.objects.create(
             title='Event with pending run',
-            start_time=datetime(2026, 7, 5, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 6, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 5, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 6, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_pending_run, run=cls.pending_run)
 
         cls.event_with_null_run = CalendarEvent.objects.create(
             title='Event with null run',
-            start_time=datetime(2026, 7, 6, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 7, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 6, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 7, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_null_run, run=None)
 
         cls.event_with_no_meta_row = CalendarEvent.objects.create(
             title='Event with no companion row at all',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
 
         # WR-04: a TBD run (window_start/window_end both NULL) linked to a
@@ -490,8 +493,8 @@ class EventModalCampaignRunLinkTest(TestCase):
         )
         cls.event_with_tbd_run = CalendarEvent.objects.create(
             title='Event with TBD-window run',
-            start_time=datetime(2026, 7, 8, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 9, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 8, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 9, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_tbd_run, run=cls.tbd_run)
 
@@ -507,8 +510,8 @@ class EventModalCampaignRunLinkTest(TestCase):
         )
         cls.event_with_no_campaign_run = CalendarEvent.objects.create(
             title='Event with no-campaign run',
-            start_time=datetime(2026, 7, 10, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 11, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 10, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 11, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_no_campaign_run, run=cls.no_campaign_run)
 
@@ -656,15 +659,15 @@ class EventModalRunTallyTest(TestCase):
 
         cls.event_with_approved_run = CalendarEvent.objects.create(
             title='Event with approved run tally',
-            start_time=datetime(2026, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 5, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_approved_run, run=cls.approved_run)
 
         cls.event_with_pending_run = CalendarEvent.objects.create(
             title='Event with pending run tally',
-            start_time=datetime(2026, 7, 5, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 6, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 5, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 6, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_with_pending_run, run=cls.pending_run)
 
@@ -724,8 +727,8 @@ class MonthCellUnusedNightRenderTest(TestCase):
         # class-list assertions below can pin the exact combined class string.
         cls.elapsed_all_day_event = CalendarEvent.objects.create(
             title='NTT/EFOSC2',
-            start_time=datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 6, 0, tzinfo=UTC),
             url=f'ALLOC:{cls.active_run.pk}:2026-08-01',
         )
         CalendarEventMeta.objects.create(event=cls.elapsed_all_day_event, run=cls.active_run)
@@ -733,8 +736,8 @@ class MonthCellUnusedNightRenderTest(TestCase):
         # Timed branch: a same-day span, also elapsed.
         cls.elapsed_timed_event = CalendarEvent.objects.create(
             title='NTT/EFOSC2',
-            start_time=datetime(2026, 8, 3, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 3, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 3, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 3, 21, 0, tzinfo=UTC),
             url=f'ALLOC:{cls.active_run.pk}:2026-08-03',
         )
         CalendarEventMeta.objects.create(event=cls.elapsed_timed_event, run=cls.active_run)
@@ -771,6 +774,18 @@ class MonthCellUnusedNightRenderTest(TestCase):
         self.assertNotIn('cal-event-timed cal-event-unused', content)
         self.assertNotIn('data-unused="1"', content)
         self.assertNotIn('[U] NTT/EFOSC2', content)
+
+    def test_the_unused_rule_declares_a_two_pixel_dash_in_the_text_colour(self):
+        # 42.1 D-21 (FIX-19): the dash is drawn in the chip's own text colour at 2px so it shows on a
+        # filled all-day bar in any proposal colour, and both class strings are still rendered.
+        content = self._get_calendar(2026, 8).content.decode()
+        rule = re.search(r'\.cal-event-unused\s*\{([^}]*)\}', content)
+        self.assertIsNotNone(rule)
+        self.assertIn('border: 2px dashed currentColor;', rule.group(1))
+        self.assertIn('opacity: 0.55;', rule.group(1))
+        self.assertNotIn('box-shadow', rule.group(1))
+        self.assertIn('cal-event-classical cal-event-unused', content)
+        self.assertIn('cal-event-timed cal-event-unused', content)
 
     def test_rendering_the_month_view_leaves_stored_titles_byte_identical(self):
         before_all_day_title = self.elapsed_all_day_event.title
@@ -819,8 +834,8 @@ class EventModalAttributionHintTest(TestCase):
             telescope='2m0',
             instrument='FTS/MuSCAT4',
             target_list=cls.campaign,
-            start_time=datetime(2026, 7, 16, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 16, 11, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 16, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 16, 11, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.unlinked_event_with_candidate, is_verified=True, run=None)
 
@@ -828,16 +843,16 @@ class EventModalAttributionHintTest(TestCase):
         # no CalendarEventMeta row at all, so candidates_for_event() returns [].
         cls.unlinked_event_no_campaign = CalendarEvent.objects.create(
             title='SBAG Meeting',
-            start_time=datetime(2026, 7, 17, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 17, 11, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 17, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 17, 11, 0, tzinfo=UTC),
         )
 
         # linked_event: already attributed to matched_run.
         cls.linked_event = CalendarEvent.objects.create(
             title='Didymos 2026: FTS/MuSCAT4 (window 2026-07-07..2026-07-21)',
             target_list=cls.campaign,
-            start_time=datetime(2026, 7, 18, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 18, 11, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 18, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 18, 11, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.linked_event, is_verified=True, run=cls.matched_run)
 
@@ -968,6 +983,31 @@ class EventModalAttributionHintTest(TestCase):
         self.assertEqual(CalendarEvent.objects.count(), before)
         self.assertFalse(CalendarEvent.objects.filter(title=title).exists())
 
+    def test_staff_save_and_edit_create_post_renders_the_new_events_edit_form(self):
+        """39-REVIEW IN-06: the third way create_event renders event_form.html -- a valid POST carrying
+        ``save_and_edit`` re-renders the pop-up as the new event's edit form (action update), the one path out of
+        the New Event pop-up where the staff hint branch is evaluated."""
+        title = 'Staff save and edit'
+        before = CalendarEvent.objects.count()
+        response = self._signed_in_client(self.staff_user).post(
+            reverse('calendar:create-event'),
+            {
+                'title': title,
+                'start_time': '2026-07-16T10:00',
+                'end_time': '2026-07-16T11:00',
+                'save_and_edit': '1',
+            },
+            headers={'HX-Request': 'true'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['HX-Retarget'], '#cal-modal-body')
+        self.assertEqual(CalendarEvent.objects.count(), before + 1)
+        new_event = CalendarEvent.objects.get(title=title)
+        body = response.content.decode()
+        self.assertIn('<form', body)
+        self.assertIn(f'hx-post="{self._modal_url(new_event)}"', body)
+        self.assertNotIn(f'hx-post="{reverse("calendar:create-event")}"', body)
+
     def test_attribution_tag_returns_empty_list_for_a_non_event(self):
         """G-39-4 (a): the tag's docstring promises it never raises; the create form hands it '' for a missing event."""
         for value in ('', None):
@@ -1018,6 +1058,12 @@ class EventModalAttributionHintTest(TestCase):
         self.assertIn(f'hx-post="{self._modal_url(event)}"', body)
         self.assertNotIn('Possible campaign run match', body)
         self.assertNotIn(f'{reverse("campaigns:attribution")}?band=high', body)
+
+        # 39-REVIEW IN-08: this test's own positive control -- a staff client sees the hint for the same event and
+        # fixture, so the absences above come from the staff gate, not from an event that offers no hint at all.
+        staff_body = self._signed_in_client(self.staff_user).get(self._modal_url(event)).content.decode()
+        self.assertIn('Possible campaign run match', staff_body)
+        self.assertIn(f'{reverse("campaigns:attribution")}?band=high', staff_body)
 
 
 class TemplateCommentSyntaxSweepTest(SimpleTestCase):
@@ -1093,8 +1139,8 @@ class MonthCellCampaignMarkerTest(TestCase):
         # sibling of the filtered title, never folded inside the filter expression.
         cls.all_day_event = CalendarEvent.objects.create(
             title='AllDayAttrEighteen',
-            start_time=datetime(2026, 8, 3, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 4, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 3, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 4, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.all_day_event, run=cls.approved_run)
 
@@ -1102,8 +1148,8 @@ class MonthCellCampaignMarkerTest(TestCase):
         # characters -- the timed loop's truncatechars:16 budget.
         cls.timed_event = CalendarEvent.objects.create(
             title='TimedAttrSixteen',
-            start_time=datetime(2026, 8, 4, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 4, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 4, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 4, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.timed_event, run=cls.approved_run)
 
@@ -1154,8 +1200,8 @@ class CalendarModalOpenerRenderTest(TestCase):
         )
         cls.timed_event = CalendarEvent.objects.create(
             title='ModalGuardEvent',
-            start_time=datetime(2026, 9, 4, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 4, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 4, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 4, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.timed_event, run=cls.approved_run)
 
@@ -1209,8 +1255,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
         cls.linked_event = CalendarEvent.objects.create(
             title='Original',
             description='Original description',
-            start_time=datetime(2026, 9, 4, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 4, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 4, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 4, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.linked_event, run=cls.approved_run)
 
@@ -1223,8 +1269,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
         )
         cls.no_campaign_event = CalendarEvent.objects.create(
             title='No-campaign attributed event',
-            start_time=datetime(2026, 9, 5, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 5, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 5, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 5, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.no_campaign_event, run=cls.no_campaign_run)
 
@@ -1243,8 +1289,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
         )
         cls.pending_event = CalendarEvent.objects.create(
             title='Pending attributed event',
-            start_time=datetime(2026, 9, 6, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 6, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 6, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 6, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.pending_event, run=cls.pending_run)
 
@@ -1260,8 +1306,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
         )
         cls.pii_event = CalendarEvent.objects.create(
             title='PII guard event',
-            start_time=datetime(2026, 9, 7, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 7, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 7, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 7, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.pii_event, run=cls.pii_run)
 
@@ -1352,8 +1398,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
         )
         single_event = CalendarEvent.objects.create(
             title='Single query event',
-            start_time=datetime(2026, 10, 1, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 10, 1, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 10, 1, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 10, 1, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=single_event, run=single_run)
 
@@ -1372,8 +1418,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
             )
             event_n = CalendarEvent.objects.create(
                 title=f'N+1 guard event {i}',
-                start_time=datetime(2026, 10, 2 + i, 20, 0, tzinfo=dt_timezone.utc),
-                end_time=datetime(2026, 10, 2 + i, 21, 0, tzinfo=dt_timezone.utc),
+                start_time=datetime(2026, 10, 2 + i, 20, 0, tzinfo=UTC),
+                end_time=datetime(2026, 10, 2 + i, 21, 0, tzinfo=UTC),
             )
             CalendarEventMeta.objects.create(event=event_n, run=run_n)
 
@@ -1400,8 +1446,8 @@ class DecorationSurvivalAndGuardsTest(TestCase):
         )
         encoding_event = CalendarEvent.objects.create(
             title='Encoding guard event',
-            start_time=datetime(2026, 9, 8, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 8, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 8, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 8, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=encoding_event, run=encoding_run)
 
@@ -1426,6 +1472,37 @@ class CalendarStatusLegendRenderTest(TestCase):
             with self.subTest(marker=entry['marker']):
                 self.assertIn(entry['marker'], content)
                 self.assertIn(entry['label'], content)
+        # FIX-15 / UI-SPEC E9: [o] Part observed renders immediately after [X] Window expired and before
+        # [C] Cancelled, as an inert (not filterable) legend entry.
+        expired = content.index('<small class="text-secondary">[X] Window expired</small>')
+        part_observed = content.index('<small class="text-secondary">[o] Part observed</small>')
+        cancelled = content.index('<small class="text-secondary">[C] Cancelled</small>')
+        self.assertLess(expired, part_observed)
+        self.assertLess(part_observed, cancelled)
+        self.assertEqual(content.count('<small class="text-secondary">[', expired + 1, part_observed), 0)
+        self.assertRegex(
+            content,
+            r'<span class="cal-legend-telescope me-3">\s*<small class="text-secondary">\[o\] Part observed</small>',
+        )
+
+    def test_calendar_page_renders_the_status_ring_legend_after_the_markers(self):
+        # 42.1 FIX-19: the ring legend is fixed vocabulary, so it renders on an empty month too (this
+        # test database holds no events), after the last marker entry and grey before red.
+        response = self.client.get(reverse('calendar:calendar'), {'year': 2026, 'month': 9})
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        ring_legend = status_ring_legend()
+        positions = []
+        for entry in ring_legend:
+            with self.subTest(caption=entry['caption']):
+                swatch = f'<span class="cal-legend-ring" style="{entry["css"]}"></span>'
+                self.assertIn(swatch, content)
+                self.assertIn(f'<small class="text-secondary">{escape(entry["caption"])}</small>', content)
+                positions.append(content.index(swatch))
+        unused = content.index('<small class="text-secondary">[U] Unused awarded night</small>')
+        self.assertLess(unused, positions[0])
+        self.assertLess(positions[0], positions[1])
+        self.assertIn('[W] Weather/technical failure', ring_legend[1]['caption'])
 
 
 class EventModalSeriesDecorationTest(TestCase):
@@ -1508,21 +1585,21 @@ class EventModalSeriesDecorationTest(TestCase):
         an anonymous visitor of the unauthenticated event-update view."""
         r1 = self._make_record(
             'modal-series-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'modal-series-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Series Modal Group')
         self._add_to_group(group, r1, r2)
 
         event = CalendarEvent.objects.create(
             title='Series modal event',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, observation_record=r1, observation_group=group)
 
@@ -1535,21 +1612,21 @@ class EventModalSeriesDecorationTest(TestCase):
     def test_grouped_event_modal_shows_group_name_and_night_n_of_n_to_authenticated_viewer(self):
         r1 = self._make_record(
             'modal-series-auth-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'modal-series-auth-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Series Modal Group (authenticated)')
         self._add_to_group(group, r1, r2)
 
         event = CalendarEvent.objects.create(
             title='Series modal event',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, observation_record=r1, observation_group=group)
 
@@ -1569,21 +1646,21 @@ class EventModalSeriesDecorationTest(TestCase):
         anonymous-viewer counterpart this same fixture must satisfy."""
         r1 = self._make_record(
             'modal-both-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'modal-both-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Both Decorations Group')
         self._add_to_group(group, r1, r2)
 
         event = CalendarEvent.objects.create(
             title='Series and campaign event',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(
             event=event, observation_record=r1, observation_group=group, run=self.campaign_run
@@ -1606,21 +1683,21 @@ class EventModalSeriesDecorationTest(TestCase):
         an approved run."""
         r1 = self._make_record(
             'modal-both-anon-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'modal-both-anon-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Both Decorations Group Anon')
         self._add_to_group(group, r1, r2)
 
         event = CalendarEvent.objects.create(
             title='Series and campaign event (anonymous)',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(
             event=event, observation_record=r1, observation_group=group, run=self.campaign_run
@@ -1643,13 +1720,13 @@ class EventModalSeriesDecorationTest(TestCase):
         id) to an anonymous visitor of the unauthenticated event-update view."""
         r1 = self._make_record(
             'modal-pending-review-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'modal-pending-review-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Pending Review Group Name')
         self._add_to_group(group, r1, r2)
@@ -1663,8 +1740,8 @@ class EventModalSeriesDecorationTest(TestCase):
 
         event = CalendarEvent.objects.create(
             title='Pending review series event',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, observation_record=r1, observation_group=group, run=pending_run)
 
@@ -1680,8 +1757,8 @@ class EventModalSeriesDecorationTest(TestCase):
         records = [
             self._make_record(
                 f'{group_name}-{i}',
-                datetime(2026, month, 1 + i, 20, 0, tzinfo=dt_timezone.utc),
-                datetime(2026, month, 1 + i, 21, 0, tzinfo=dt_timezone.utc),
+                datetime(2026, month, 1 + i, 20, 0, tzinfo=UTC),
+                datetime(2026, month, 1 + i, 21, 0, tzinfo=UTC),
             )
             for i in range(size)
         ]
@@ -1689,8 +1766,8 @@ class EventModalSeriesDecorationTest(TestCase):
         self._add_to_group(group, *records)
         event = CalendarEvent.objects.create(
             title=f'{group_name} event',
-            start_time=datetime(2026, month, 1, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, month, 1, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, month, 1, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, month, 1, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, observation_record=records[0], observation_group=group)
         return event
@@ -1742,8 +1819,8 @@ class EventFormUrlLinkTest(TestCase):
         self.client.force_login(self.editor)
         event = CalendarEvent.objects.create(
             title='URL case',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
             url=url,
         )
         response = self.client.get(reverse('calendar:update-event', args=[event.id]))
@@ -1786,8 +1863,8 @@ class CalendarMonthViewReadOnlyTest(TestCase):
     def setUpTestData(cls) -> None:
         cls.event = CalendarEvent.objects.create(
             title='Month Event',
-            start_time=datetime(2026, 8, 4, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 4, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 4, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 4, 21, 0, tzinfo=UTC),
         )
         cls.editor = User.objects.create_user(username='month-editor', password='pw')
 
@@ -1836,8 +1913,8 @@ class EventModalReadOnlyCardTest(TestCase):
         cls.event = CalendarEvent.objects.create(
             title='Card Event',
             description='Line one\nLine two',
-            start_time=datetime(2026, 8, 4, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 4, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 4, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 4, 21, 0, tzinfo=UTC),
             url='https://observe.lco.global/requests/4229878',
             target_list=cls.target_list,
             user='tlister',
@@ -1850,14 +1927,14 @@ class EventModalReadOnlyCardTest(TestCase):
         cls.open_todo = EventTodo.objects.create(event=cls.event, description='Reduce frames', is_completed=False)
         cls.bare_event = CalendarEvent.objects.create(
             title='Bare Event',
-            start_time=datetime(2026, 8, 5, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 5, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 5, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 5, 21, 0, tzinfo=UTC),
         )
         cls.markup_event = CalendarEvent.objects.create(
             title='Card <b>bold</b> title',
             description='Line one\nLine two <script>alert(1)</script>',
-            start_time=datetime(2026, 8, 6, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 6, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 6, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 6, 21, 0, tzinfo=UTC),
         )
         cls.editor = User.objects.create_user(username='card-editor', password='pw')
 
@@ -2006,8 +2083,8 @@ class EventCardUrlLinkTest(TestCase):
     def _card_html(self, url: str) -> str:
         event = CalendarEvent.objects.create(
             title='URL card case',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
             url=url,
         )
         response = self.client.get(reverse('calendar:update-event', args=[event.id]))
@@ -2071,10 +2148,17 @@ def normalized_upstream_diff(upstream_lines: list[str], body_lines: list[str]) -
 
 
 class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
-    """WARN-01 / D-10: event_form.html's header lists exactly the blocks that differ from the installed upstream."""
+    """WARN-01 / D-10: event_form.html's header lists exactly the blocks that differ from the installed upstream.
 
+    The pinned snapshot starts with the header's sha256 (39-REVIEW WR-02), so it cannot be regenerated past a header
+    that was not updated, nor the header edited without regenerating it; and the snapshot test first checks the
+    installed tomtoolkit is the version the snapshot is named for (39-REVIEW WR-03).
+    """
+
+    # The upstream release event_form.html and its snapshot are diffed against (the snapshot file is named for it).
+    PINNED_TOMTOOLKIT = '3.2.2'
     TEMPLATE = Path(__file__).resolve().parents[2] / 'src/templates/tom_calendar/partials/event_form.html'
-    SNAPSHOT = Path(__file__).resolve().parent / 'data' / 'event_form_vs_tomtoolkit_3_1_0.diff'
+    SNAPSHOT = Path(__file__).resolve().parent / 'data' / 'event_form_vs_tomtoolkit_3_2_2.diff'
     # Per header item: literals that must occur in a differing region and in that item's own header text.
     ANCHORS = {
         1: ('attribution_display_extras',),
@@ -2108,7 +2192,14 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
 
     @classmethod
     def current_diff(cls) -> str:
-        return normalized_upstream_diff(cls._upstream_lines(), cls._body_lines())
+        """The snapshot text: a ``# header-sha256 <hex>`` line binding the header list, then the body diff."""
+        header_hash = hashlib.sha256(cls._header().encode()).hexdigest()
+        return f'# header-sha256 {header_hash}\n' + normalized_upstream_diff(cls._upstream_lines(), cls._body_lines())
+
+    @classmethod
+    def _pinned_body_diff(cls) -> str:
+        """The pinned snapshot without its header-hash line: the body diff alone."""
+        return cls.SNAPSHOT.read_text().split('\n', 1)[1]
 
     @classmethod
     def _differing_regions(cls, upstream: list[str], body: list[str]) -> list[str]:
@@ -2135,7 +2226,7 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
         self.assertTrue(source.startswith('{% comment %}'))
         header = self._header()
         for needed in (
-            'tomtoolkit 3.1.0',
+            f'tomtoolkit {self.PINNED_TOMTOOLKIT}',
             'tom_calendar/templates/tom_calendar/partials/event_form.html',
             'FOMO override of the upstream tom_calendar partial',
         ):
@@ -2185,24 +2276,63 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
         """The body's full diff against upstream is pinned, so any new difference fails until the header is updated.
 
         difflib merges the card and decoration blocks into one inserted region, so the anchor rule above cannot see an
-        unlisted line inside it (39-REVIEW WR-02); this snapshot can.
+        unlisted line inside it (39-REVIEW WR-02); this snapshot can. Its first line is the header's sha256, so the
+        header and the snapshot can only change together (WR-02). The installed tomtoolkit is checked first, so an
+        upstream upgrade fails with its own message rather than one blaming FOMO's body (WR-03).
         """
+        installed = importlib.metadata.version('tomtoolkit')
+        self.assertEqual(
+            installed,
+            self.PINNED_TOMTOOLKIT,
+            f'tomtoolkit {installed} is installed but event_form.html is pinned against {self.PINNED_TOMTOOLKIT}: the '
+            "installed upstream tomtoolkit changed, not FOMO's body. Re-diff the override against the new upstream "
+            'partial (T-27-20), update the header, and add a snapshot named for the new version.',
+        )
         self.assertTrue(self.SNAPSHOT.exists(), f'pinned snapshot missing at {self.SNAPSHOT}')
         self.maxDiff = None
         self.assertEqual(
             self.current_diff(),
             self.SNAPSHOT.read_text(),
-            "event_form.html's body now differs from tomtoolkit 3.1.0 in a way the pinned snapshot does not record; "
-            "update the header's numbered list, then regenerate the snapshot with: python manage.py shell -c "
+            f"event_form.html's body or header now differs from what the pinned snapshot records (tomtoolkit "
+            f"{self.PINNED_TOMTOOLKIT}); update the header's numbered list, then regenerate the snapshot (its first "
+            'line is the header hash) with: python manage.py shell -c '
             '"from solsys_code.tests.test_calendar_template import EventFormHeaderMatchesUpstreamTest as T; '
             'T.SNAPSHOT.write_text(T.current_diff())"',
         )
+
+    def test_an_edited_header_no_longer_matches_the_pinned_snapshot(self):
+        """39-REVIEW WR-02: the snapshot's first line is the header's sha256, so the header list and the snapshot can
+        only change together -- editing the header without regenerating the snapshot fails, and so does the reverse."""
+        pinned = self.SNAPSHOT.read_text()
+        self.assertRegex(pinned.split('\n', 1)[0], r'^# header-sha256 [0-9a-f]{64}$')
+        self.assertEqual(self.current_diff(), pinned)
+
+        header = self._header()
+        pinned_name = f'tomtoolkit {self.PINNED_TOMTOOLKIT}'
+        edited = header.replace(pinned_name, f'{pinned_name} (an edited header)', 1)
+        self.assertNotEqual(edited, header)
+        with mock.patch.object(type(self), '_header', return_value=edited):
+            edited_diff = self.current_diff()
+        self.assertNotEqual(edited_diff, pinned)
+        # Only the hash line moved: the body diff itself is unchanged.
+        self.assertEqual(edited_diff.split('\n', 1)[1], pinned.split('\n', 1)[1])
+
+    def test_a_different_installed_tomtoolkit_fails_naming_upstream_not_fomo(self):
+        """39-REVIEW WR-03: the snapshot pins PINNED_TOMTOOLKIT, so another installed version fails first with a
+        message that blames the upstream upgrade, not FOMO's body."""
+        with mock.patch('importlib.metadata.version', return_value='3.1.1'):
+            with self.assertRaises(AssertionError) as caught:
+                self.test_body_diff_matches_pinned_snapshot()
+        message = str(caught.exception)
+        self.assertIn('upstream', message)
+        self.assertIn('3.1.1', message)
+        self.assertIn("not FOMO's body", message)
 
     def test_snapshot_detects_an_unlisted_line_inside_an_anchored_region(self):
         """A line inserted beside an anchored line passes the anchor rule yet changes the diff (39-REVIEW WR-02)."""
         upstream = self._upstream_lines()
         body = self._body_lines()
-        pinned = self.SNAPSHOT.read_text()
+        pinned = self._pinned_body_diff()
         self.assertEqual(normalized_upstream_diff(upstream, body), pinned)
 
         index = next(i for i, line in enumerate(body) if 'cal-event-card' in line)

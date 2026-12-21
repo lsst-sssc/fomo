@@ -327,14 +327,17 @@ class ScoutTargetListFilterTest(TestCase):
         self.assertEqual(response.status_code, 200)
         return {t.name for t in response.context['object_list']}
 
-    def test_no_filter_lists_everything(self):
-        self.assertEqual(self._names(), {'ACTIVE1', 'RETIRED1', 'PLAIN1', 'STAR1'})
+    def test_no_filter_lists_every_target_of_the_type(self):
+        # The list shows one target type at a time and starts on settings.TARGET_TYPE.
+        self.assertEqual(self._names(), {'ACTIVE1', 'RETIRED1', 'PLAIN1'})
+        self.assertEqual(self._names(type=Target.SIDEREAL), {'STAR1'})
 
     def test_scout_choices(self):
         self.assertEqual(self._names(scout='active'), {'ACTIVE1'})
         self.assertEqual(self._names(scout='retired'), {'RETIRED1'})
         self.assertEqual(self._names(scout='any'), {'ACTIVE1', 'RETIRED1'})
-        self.assertEqual(self._names(scout='none'), {'PLAIN1', 'STAR1'})
+        self.assertEqual(self._names(scout='none'), {'PLAIN1'})
+        self.assertEqual(self._names(scout='none', type=Target.SIDEREAL), {'STAR1'})
 
     def test_combines_with_general_search(self):
         self.assertEqual(self._names(scout='any', query='RET'), {'RETIRED1'})
@@ -359,17 +362,20 @@ class ScoutTargetListFilterTest(TestCase):
     def test_origin_column(self):
         response = self.client.get(self.url)
         origins = {t.name: t.origin for t in response.context['object_list']}
-        self.assertEqual(origins, {'ACTIVE1': 'Scout', 'RETIRED1': 'Scout', 'PLAIN1': 'MPC', 'STAR1': ''})
+        self.assertEqual(origins, {'ACTIVE1': 'Scout', 'RETIRED1': 'Scout', 'PLAIN1': 'MPC'})
         content = response.content.decode()
-        # Sortable header cells carry hx-get="?sort=<column>"; column order: Name, Origin, Type.
+        # Sortable header cells carry hx-get="?sort=<column>"; column order: Name, Origin, then the Target fields.
         self.assertLess(content.index('?sort=name"'), content.index('?sort=origin"'))
-        self.assertLess(content.index('?sort=origin"'), content.index('?sort=type"'))
+        self.assertLess(content.index('?sort=origin"'), content.index('?sort=eccentricity"'))
+        sidereal = self.client.get(self.url, {'type': Target.SIDEREAL})
+        self.assertEqual({t.name: t.origin for t in sidereal.context['object_list']}, {'STAR1': ''})
+        self.assertIn('sort=origin"', sidereal.content.decode())
 
     def _sorted_names(self, sort):
         table = self.client.get(self.url, {'sort': sort}).context['table']
         return [row.record.name for row in table.page.object_list]
 
     def test_origin_column_sortable(self):
-        # '' (sidereal) < 'MPC' < 'Scout'
-        self.assertEqual(self._sorted_names('origin')[:2], ['STAR1', 'PLAIN1'])
-        self.assertEqual(self._sorted_names('-origin')[-2:], ['PLAIN1', 'STAR1'])
+        # 'MPC' < 'Scout'
+        self.assertEqual(self._sorted_names('origin')[0], 'PLAIN1')
+        self.assertEqual(self._sorted_names('-origin')[-1], 'PLAIN1')

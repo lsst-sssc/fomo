@@ -6,6 +6,8 @@ wrongly force it required, contradicting D-05 ("everything except `campaign` is 
 Explicit `required=False` on every non-`campaign` field sidesteps this entirely.
 """
 
+from datetime import date
+
 from crispy_forms.bootstrap import FormActions
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import HTML, Div, Fieldset, Layout, Submit
@@ -13,8 +15,45 @@ from django import forms
 from django.urls import reverse_lazy
 from tom_targets.models import Target, TargetList
 
+from solsys_code.campaign_gap import selectable_sites
 from solsys_code.campaign_utils import parse_obs_window
 from solsys_code.solsys_code_observatory.models import Observatory
+
+# GC-01 (CR-01, WR-02): the gap page's start date must lie within this many calendar years of today,
+# either way. It keeps a public anonymous GET away from dates near `date.max` and bounds how many
+# distinct cache entries a visitor can ask for.
+START_DATE_MAX_YEARS = 5
+
+
+def _today() -> date:
+    """Return the server's local date; the seam the start-date bound tests patch.
+
+    `datetime.date` is a C type whose `today` cannot be patched, so the bound reads the date
+    through this function instead. It has three readers: the form's pre-filled start date, the
+    5-year bound in `clean_start_date()`, and `CampaignGapAnalysisView.get`'s default for a bound
+    GET with no start date (which calls it through this module so a patch reaches it).
+
+    Returns:
+        date: today's date on the server.
+    """
+    return date.today()
+
+
+def _shift_years(day: date, years: int) -> date:
+    """Move a date by whole calendar years; an impossible 29 February becomes 28 February.
+
+    Args:
+        day: the date to move.
+        years: whole years to add (negative to subtract).
+
+    Returns:
+        date: the same month and day `years` years away, or 28 February when that
+            29 February does not exist in the target year.
+    """
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:
+        return day.replace(year=day.year + years, day=28)
 
 
 class CampaignRunSubmissionForm(forms.Form):
@@ -156,22 +195,65 @@ class CampaignGapAnalysisForm(forms.Form):
 
     target = forms.ModelChoiceField(queryset=Target.objects.none(), required=False, label='Target')
     site = forms.ModelChoiceField(queryset=Observatory.objects.none(), required=True, label='Site')
-    end_date = forms.DateField(required=False, label='End date (optional)')
+    # FIX-09 (D-09): any start date, past or future. Its initial is set in `__init__` (IN-07).
+    start_date = forms.DateField(
+        required=False,
+        label='Start date (optional)',
+        help_text='YYYY-MM-DD. Defaults to today. A past date analyses a window that has already happened.',
+    )
+    end_date = forms.DateField(
+        required=False,
+        label='End date (optional)',
+        help_text='YYYY-MM-DD. Defaults to 90 days after the start date; at most 180 days after it.',
+    )
+
+    def clean_start_date(self):
+        """Keep the start date within `START_DATE_MAX_YEARS` years of today, both ends included (GC-01).
+
+        A missing start passes through (the view then uses today). An unreadable date never
+        reaches here: the field's own `Enter a valid date.` error comes first.
+
+        Returns:
+            date | None: the start date, unchanged, when it lies in range.
+
+        Raises:
+            forms.ValidationError: when the start is earlier than today minus the bound or
+                later than today plus the bound; the message names the accepted range.
+        """
+        start = self.cleaned_data.get('start_date')
+        if start is None:
+            return start
+        today = _today()
+        earliest = _shift_years(today, -START_DATE_MAX_YEARS)
+        latest = _shift_years(today, START_DATE_MAX_YEARS)
+        if not earliest <= start <= latest:
+            raise forms.ValidationError(
+                f'Choose a start date between {earliest.isoformat()} and {latest.isoformat()} '
+                f'(within {START_DATE_MAX_YEARS} years of today).'
+            )
+        return start
 
     def __init__(self, *args, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # IN-07 (FIX-09): the initial is the module's `_today` seam, looked up each time a form is built,
+        # so the unbound form shows the date of each request and the initial, the 5-year bound and the
+        # gap view's default for a bound GET with no start date (IN-01) read today through the same
+        # function. Django copies the class's fields for each form but keeps the callable the class body
+        # was given, so a class-level reference would not see a test's patch.
+        self.fields['start_date'].initial = _today
         if campaign is not None:
             # D-12: target is optional (auto-selected server-side) for a single-target
             # campaign; required when there's more than one target to disambiguate.
             self.fields['target'].queryset = campaign.targets.all()
             self.fields['target'].required = campaign.targets.count() > 1
-            # D-13: only Observatory records actually used by this campaign's CampaignRuns.
-            self.fields['site'].queryset = Observatory.objects.filter(campaign_runs__campaign=campaign).distinct()
+            # D-13: only Observatory records actually used by this campaign's CampaignRuns (the one shared query).
+            self.fields['site'].queryset = selectable_sites(campaign)
         self.helper = FormHelper()
         self.helper.form_method = 'get'  # D-09: gap analysis is a plain GET, not an htmx POST
         self.helper.layout = Layout(
             'target',
             'site',
+            'start_date',
             'end_date',
             FormActions(Submit('submit', 'Update Results')),
         )

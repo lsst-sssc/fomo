@@ -80,6 +80,8 @@ from tom_observations.facilities.lco import LCOFacility
 from tom_observations.facilities.ocs import make_request
 from tom_observations.facilities.soar import SOARFacility
 
+from solsys_code.constants import PORTAL_REQUEST_TIMEOUT_SECONDS
+
 
 class BlockState:
     """Observation-BLOCK states from ``/api/requests/{id}/observations/``.
@@ -109,7 +111,7 @@ class UnexpectedBlockPayloadError(ValueError):
     """
 
 
-def _block_took_data(block: dict[str, Any]) -> bool:
+def block_took_data(block: dict[str, Any]) -> bool:
     """Say whether a block's configurations report any completed time.
 
     True when ``block['configuration_statuses']`` is a list with at least one entry that is a dict whose
@@ -141,6 +143,11 @@ def _block_took_data(block: dict[str, Any]) -> bool:
         if completed > 0:
             return True
     return False
+
+
+# The private name the block-choice rule and its tests used before FIX-15 made the helper public (the projector
+# sweep's took-data lookup, project_observation_calendar.resolve_observed_site(), reads it too).
+_block_took_data = block_took_data
 
 
 def is_request_finished(state: Any, facility: Any) -> bool:
@@ -222,7 +229,7 @@ def select_schedule_block(blocks: Any, *, request_finished: bool = False) -> dic
         if state == BlockState.COMPLETED:
             return block
         if state in (BlockState.ABORTED, BlockState.IN_PROGRESS) or (
-            state == BlockState.FAILED and _block_took_data(block)
+            state == BlockState.FAILED and block_took_data(block)
         ):
             last_started = block
         elif state == BlockState.PENDING:
@@ -230,6 +237,16 @@ def select_schedule_block(blocks: Any, *, request_finished: bool = False) -> dic
     if request_finished:
         return last_started if last_started is not None else last_pending
     return last_pending if last_pending is not None else last_started
+
+
+# FIX-16 / 42.1 D-22: an explicit timeout on each per-request portal read, single attempt, no retry or backoff.
+# Before this a stalled portal read held the cron lock for days (seen 2026-10-10, 2026-10-16 and 2026-12-16). A read
+# that does not answer in time raises a ``requests`` exception like any other ``make_request`` failure
+# (``ReadTimeout`` before the response headers, ``ConnectTimeout`` for a connect stall, ``ConnectionError`` for a
+# stall while the body is read), so every caller's existing failure handling applies. The timeout bounds each
+# socket wait, not the whole tick.
+# The value is ``solsys_code.constants.PORTAL_REQUEST_TIMEOUT_SECONDS``, the one source every per-request read shares.
+_API_TIMEOUT_SECONDS = PORTAL_REQUEST_TIMEOUT_SECONDS
 
 
 class ScheduleBlockRuleMixin:
@@ -242,10 +259,12 @@ class ScheduleBlockRuleMixin:
     def get_observation_status(self, observation_id: str) -> dict[str, Any]:
         """Return the request state and the chosen block's start and end.
 
-        Makes the same two portal GETs TOM's own implementation makes; ``make_request``'s
-        exceptions propagate exactly as TOM's do. An empty block list still means "no block"; a block
-        list that is not a list at all is a failed lookup. The rule is told whether the request is finished
-        from the state the first GET returns (:func:`is_request_finished`, review WR-20).
+        Makes the same two portal GETs TOM's own implementation makes, each with a 10-second timeout
+        (``_API_TIMEOUT_SECONDS``); ``make_request``'s exceptions, a ``requests.exceptions.Timeout`` or a
+        ``requests.exceptions.ConnectionError`` (a stall while the body is read) included, propagate exactly as
+        TOM's do. An empty block list still means "no block"; a block list that is not a list at all
+        is a failed lookup. The rule is told whether the request is finished from the state the first GET
+        returns (:func:`is_request_finished`, review WR-20).
 
         Args:
             observation_id: the LCO request id.
@@ -264,6 +283,7 @@ class ScheduleBlockRuleMixin:
             'GET',
             urljoin(portal_url, f'/api/requests/{observation_id}'),
             headers=self._portal_headers(),
+            timeout=_API_TIMEOUT_SECONDS,
         )
         state = response.json()['state']
 
@@ -271,6 +291,7 @@ class ScheduleBlockRuleMixin:
             'GET',
             urljoin(portal_url, f'/api/requests/{observation_id}/observations/'),
             headers=self._portal_headers(),
+            timeout=_API_TIMEOUT_SECONDS,
         )
         blocks = response.json()
         if not isinstance(blocks, list):
