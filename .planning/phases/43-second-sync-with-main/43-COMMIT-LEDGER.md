@@ -7,10 +7,10 @@ are counted). Every requirement that compares the branch with `main` reads the m
 line below (D-05). Each key starts as `pending` and is replaced by the plan that records it; `conflicted` later holds
 space-separated paths, or `none` when the merge had no conflicts. The checks in `43-check.sh` read this file.
 
-merged_main: pending
-pre_merge_head: pending
-merge_commit: pending
-conflicted: pending
+merged_main: e232274e9e93f259f78622093af337ffeaca15de
+pre_merge_head: a4ed05dd9ea34a3a404bfb6e532ac4ab3a122ca3
+merge_commit: c940d2d0a5ab4da7a6e009dc571530011690766e
+conflicted: CLAUDE.md pyproject.toml solsys_code/views.py src/fomo/settings.py
 proof_head: pending
 snapshot_commit: pending
 
@@ -25,6 +25,7 @@ snapshot_commit: pending
 
 | seq | commit | kind | files | command | skip | suite_after |
 | --- | --- | --- | --- | --- | --- | --- |
+| 1 | c940d2d0a5ab4da7a6e009dc571530011690766e | merge | 36 | git merge --no-ff --no-commit e232274e9e93f259f78622093af337ffeaca15de (conflicts in 4 files resolved per D-04) | django-test,ruff,ruff-format: D-03 keeps the rewrite and the suite out of the merge; whitenoise is not installed until 43-03 | n/a: the working environment cannot run the suite until 43-03 installs whitenoise |
 
 Column meanings:
 
