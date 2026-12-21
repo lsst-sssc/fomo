@@ -675,7 +675,7 @@ Plans:
 **Depends on**: Phase 42.1
 **Requirements**: SYNC-09, SYNC-10, SYNC-11, SYNC-12, SYNC-13, SYNC-14, SYNC-15, SYNC-16, SYNC-17, SYNC-18, SYNC-19, SYNC-20, SYNC-21, SYNC-22, SYNC-23, SYNC-24, SYNC-25
 **Context**: `.planning/phases/43-second-sync-with-main/43-CONTEXT.md` (decisions D-01 to D-30, 2026-12-20). `main` was `e232274e` at discuss time; the phase merges `main`'s head at merge time and every requirement that compares the branch with `main` names that merged hash. The ruff rewrite goes in tool-only commits so Phase 44 can re-run reports as deltas.
-**Plans**: 2/9 plans executed (one per wave, strictly sequential: D-02 turns worktree parallelism off so the merge lands on the real branch, and the pre-commit hooks force the commit order; every plan but 43-06 can stop for the developer)
+**Plans**: 3/9 plans executed (one per wave, strictly sequential: D-02 turns worktree parallelism off so the merge lands on the real branch, and the pre-commit hooks force the commit order; every plan but 43-06 can stop for the developer)
 
 Plans:
 **Wave 1**
@@ -685,7 +685,7 @@ Plans:
 - [x] 43-02-PLAN.md — Fetch and record the merged hash, merge `origin/main`, resolve the four conflicts keeping both sides, developer approval of each resolved diff, then the merge commit with `SKIP=django-test,ruff,ruff-format` (developer checkpoint)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 43-03-PLAN.md — Fresh Python 3.11 environment and trial migrate on a copy of the database; then one cron-pause window: pause, upgrade the working environment, back up and migrate the real database, check every user's default target type, restore the crontab byte for byte (developer checkpoint)
+- [x] 43-03-PLAN.md — Fresh Python 3.11 environment and trial migrate on a copy of the database; then one cron-pause window: pause, upgrade the working environment, back up and migrate the real database, check every user's default target type, restore the crontab byte for byte (developer checkpoint)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 43-04-PLAN.md — Hand lint fixes (two F821, one SIM102), then the tool-only `pre-commit run ruff --all-files` commit and the tool-only `pre-commit run ruff-format --all-files` commit, each proven pure
@@ -775,7 +775,7 @@ Plans:
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 7/7 | Complete    | 2026-12-19 |
 | 42.1. Re-verification Fixes (INSERTED) | v2.5 | 10/10 | Complete    | 2026-12-19 |
-| 43. Second sync with main | v2.5 | 2/9 | In Progress | - |
+| 43. Second sync with main | v2.5 | 3/9 | In Progress | - |
 | 44. Re-verify after the second sync | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.

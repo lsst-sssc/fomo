@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
 status: executing
-stopped_at: Completed 43-02-PLAN.md
-last_updated: "2026-12-21T19:20:55.862Z"
+stopped_at: Completed 43-03-PLAN.md
+last_updated: "2026-12-21T21:33:39.769Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 43 execution started
-state_head: 09a1ab76c0481b046de7bc1e5c1c7e72d876b4cf
+state_head: 56bff4f0a99867c662148176436b3f0be6656bce
 progress:
   total_phases: 10
   completed_phases: 47
   total_plans: 93
-  completed_plans: 86
-  percent: 92
+  completed_plans: 87
+  percent: 94
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 ## Current Position
 
 Phase: 43 (Second sync with main) — EXECUTING
-Plan: 2 of 9 complete (43-02); 43-03 next
+Plan: 3 of 9 complete (43-03); 43-04 next
 Status: Ready to execute
-Last activity: 2026-12-21 — Completed 43-02 (merge of origin/main e232274e as c940d2d0, developer-approved)
+Last activity: 2026-12-21 — Completed 43-03 (working environment and real database on tomtoolkit 3.2.2 in a 31-second cron pause, 0 ticks missed)
 
-Progress: [██████████████████░░] 86/93 plans ([█████████░] 92%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, none executed; Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [███████████████████░] 87/93 plans ([█████████░] 94%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 3 executed (43-01, 43-02, 43-03); Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -127,6 +127,7 @@ Progress: [██████████████████░░] 86/93 p
 | Phase 42 P07 | 25 min | 2 tasks | 5 files |
 | Phase 43 P01 | 15 min | 2 tasks | 2 files |
 | Phase 43 P02 | 5h 16min elapsed (checkpoint wait included) | 3 tasks | 38 files |
+| Phase 43 P03 | 9 min | 3 tasks | 0 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -271,6 +272,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 38]: Phase 38 re-verified at HEAD 2026-12-20 after its report went stale: 71/76 must-haves (3 superseded), no gaps; UAT 5/5 answered (4 pass, 1 issue already closed by 38-07); report status set to passed. Test 5 decision: the truths that compare the branch with `main` are read against main at the merge (a910c17), where every one holds. `main` has since moved to e232274e (51 commits, PR #79); with no milestone planned after v2.5, the developer chose to do a second sync with `main` now, as a new v2.5 phase, before the milestone closes
 - [Phase 43]: 43-01: conflicted may be 'none'; S25 puts a snapshot row last; S13 re-run half proven on ff8dd3c2 (reproduces)
 - [Phase 43]: 43-02: developer approved the staged merge resolution and the package list for 43-03 at 2026-12-21T19:18:40Z; merge commit c940d2d0 (parents a4ed05dd, e232274e) made with SKIP=django-test,ruff,ruff-format; S09, S11, S15, S25 OK; not pushed
+- [Phase 43]: 43-03: developer approved the pause window at 2026-12-21T21:24:35Z (answer: Approve: run it now); cron line paused 2026-12-21T13:25:36-08:00, restored 13:26:07-08:00 (31 s, 0 ticks missed); real database migrated to tomtoolkit 3.2.2 with every user NON_SIDEREAL
 
 ### Pending Todos
 
@@ -338,8 +340,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-21T19:20:55.214Z
-**Stopped at:** Completed 43-02-PLAN.md
+**Last session:** 2026-12-21T21:33:39.110Z
+**Stopped at:** Completed 43-03-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
