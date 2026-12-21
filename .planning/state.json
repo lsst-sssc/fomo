@@ -246,7 +246,7 @@
     {
       "number": "43",
       "name": "Second sync with main",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "44",
@@ -257,7 +257,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 9 of 10 · 90% · executing"
+    "reason": "Phase 9 of 10 · 91% · executing"
   },
-  "updated_at": "2026-12-21T08:53:40.292Z"
+  "updated_at": "2026-12-21T14:01:59.851Z"
 }

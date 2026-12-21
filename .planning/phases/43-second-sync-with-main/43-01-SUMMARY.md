@@ -109,7 +109,7 @@ status: complete
 | d | `SKIP_RERUN=1 LEDGER=$S/l38.md HEAD_REF=ff8dd3c2... bash $P/43-check.sh S13` | exactly one line, `FAIL S13 ff8dd3c2 commit message does not name the command pre-commit run ruff-format --all-files`, exit 1 |
 | e | `bash $P/43-check.sh S15 <T>` with T the first line of `git merge-tree --write-tree HEAD origin/main` | `OK S15 150e977f3e240f928277f55dac38662f2ea96b8c`, exit 0 |
 | f | `bash $P/43-check.sh S15` (pre-merge HEAD) | 15 FAIL lines (3.14 matrix, timeouts, Seed MPC steps, apt-get update, rev count), exit 1 |
-| g | `LEDGER=$S/l43pre.md bash $P/43-check.sh S11` (merged_main = origin/main e232274e) | FAIL lines for the floors and ruff target version (36 lines), exit 1 |
+| g | `LEDGER=$S/l43pre.md bash $P/43-check.sh S11` (merged_main = origin/main e232274e) | FAIL lines for the floors and ruff target version (33 lines), exit 1 |
 | h | `bash $P/43-check.sh S24` (pre-merge tree) | exit 1, **33 FAIL lines: 27 stale-version matches plus 6 wording checks** |
 | i | `LEDGER=$S/l38.md HEAD_REF=e12158c3... bash $P/43-check.sh S16` | `OK S16`, exit 0 |
 | j | `bash $P/43-check.sh S23` (snapshot_commit pending) | `FAIL setup S23: key merged_main is still pending ...`, exit 2 |

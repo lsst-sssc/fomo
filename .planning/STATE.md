@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
 status: executing
-stopped_at: Phase 43 planned (9 plans)
-last_updated: "2026-12-21T08:53:40.281Z"
+stopped_at: Completed 43-01-PLAN.md
+last_updated: "2026-12-21T14:02:02.031Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 43 planned (9 plans in 9 waves, SYNC-09 to SYNC-25 minted); Phase 44 not yet discussed
-state_head: 65837d3e5e812c1748ff2153254d1bb751b22811
+last_activity_desc: Phase 43 execution started
+state_head: 45fa2075da448ee68c2791c9c098cdaa6a80fbf6
 progress:
   total_phases: 10
   completed_phases: 47
   total_plans: 93
-  completed_plans: 84
-  percent: 90
+  completed_plans: 85
+  percent: 91
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** v2.5 — plan and run Phase 43, a second sync with `main`, then Phase 44, which re-runs the verification reports that sync makes stale (developer decisions at the Phase 38 UAT and the Phase 43 discussion, 2026-12-20); the eight earlier phases are complete
+**Current focus:** Phase 43 — Second sync with main
 
 ## Current Position
 
-Phase: 43 (Second sync with main) — READY TO EXECUTE
-Plan: 0 of 9 (43-01 is next)
+Phase: 43 (Second sync with main) — EXECUTING
+Plan: 1 of 9 complete (43-01); 43-02 next
 Status: Ready to execute
-Last activity: 2026-12-21 — Phase 43 planned: research (a scratch rehearsal of the merge), SYNC-09 to SYNC-25 minted, 9 plans in 9 waves, plan check passed after one revision
+Last activity: 2026-12-21 — Completed 43-01 (commit ledger and git-evidence checks)
 
-Progress: [██████████████████░░] 84/93 plans ([█████████░] 90%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, none executed; Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [██████████████████░░] 85/93 plans ([█████████░] 91%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, none executed; Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -125,6 +125,7 @@ Progress: [██████████████████░░] 84/93 p
 | Phase 42.1 P09 | 12h 30m | 3 tasks | 4 files |
 | Phase 42.1 P10 | 33 min | 3 tasks | 4 files |
 | Phase 42 P07 | 25 min | 2 tasks | 5 files |
+| Phase 43 P01 | 15 min | 2 tasks | 2 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -267,6 +268,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: 42-07: the v2.4 record was written after Phase 42.1 landed; both suites passed at HEAD (unit 2708 tests, functional 15 tests); table rows 34, 35, 36, 37, 37.1 and recorded-gap bullets written
 - [Phase 42]: Phase 42 closed 2026-12-19: verification passed 12/12; UAT 1/1 — the developer confirmed the three judgment-only prohibition groups J1 to J3 (no executor-side verifier dispatch; no live-database read, management command, crontab change, heartbeat or MPC call; no hand edit of a verifier-written report field); security 0 threats open; the last v2.5 phase, so the milestone is ready for /gsd-complete-milestone
 - [Phase 38]: Phase 38 re-verified at HEAD 2026-12-20 after its report went stale: 71/76 must-haves (3 superseded), no gaps; UAT 5/5 answered (4 pass, 1 issue already closed by 38-07); report status set to passed. Test 5 decision: the truths that compare the branch with `main` are read against main at the merge (a910c17), where every one holds. `main` has since moved to e232274e (51 commits, PR #79); with no milestone planned after v2.5, the developer chose to do a second sync with `main` now, as a new v2.5 phase, before the milestone closes
+- [Phase 43]: 43-01: conflicted may be 'none'; S25 puts a snapshot row last; S13 re-run half proven on ff8dd3c2 (reproduces)
 
 ### Pending Todos
 
@@ -334,9 +336,9 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-21T06:18:53.535Z
-**Stopped at:** Phase 43 context gathered
-**Resume file:** .planning/phases/43-second-sync-with-main/43-CONTEXT.md
+**Last session:** 2026-12-21T14:02:01.547Z
+**Stopped at:** Completed 43-01-PLAN.md
+**Resume file:** None
 
 ## Operator Next Steps
 
