@@ -438,17 +438,13 @@ class TestCalendarProjection(CampaignApprovalTestBase):
 
         first_event = CalendarEvent.objects.get(url=allocation_night_url(run, date(2026, 8, 1)))
         expected_sunset, _ = sun_event(self.ground_site, date(2026, 8, 1), kind='sun')
-        self.assertEqual(
-            first_event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(first_event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertEqual(first_event.title, allocation_night_title(run))
         self.assertNotIn('(window', first_event.title)
 
         last_event = CalendarEvent.objects.get(url=allocation_night_url(run, date(2026, 8, 15)))
         _, expected_sunrise = sun_event(self.ground_site, date(2026, 8, 15), kind='sun')
-        self.assertEqual(
-            last_event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(last_event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_approve_range_run_space_site_creates_single_whole_day_span_event(self):
         """FIX-04: a satellite range-window run still projects exactly one whole-day-span

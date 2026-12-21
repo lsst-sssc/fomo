@@ -190,12 +190,8 @@ class TestEndToEndAllocationNight(AllocationProjectorTestBase):
             self.assertEqual(event.instrument, 'EFOSC2')
             self.assertIsNone(event.target_list)
             expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-            self.assertEqual(
-                event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-            )
-            self.assertEqual(
-                event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
-            )
+            self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+            self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_cancelled_run_status_prefixes_title_and_flip_back_refreshes_in_place(self):
         night = date(2026, 7, 9)
@@ -1949,9 +1945,7 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         event_after = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, _expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertEqual(event_after.end_time, still_set_end)
 
     def test_probe_shape_a_both_fields_cleared_remints_to_the_real_sun_event(self):
@@ -1979,12 +1973,8 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         event_after = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
-        self.assertEqual(
-            event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+        self.assertEqual(event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_probe_shape_b_half_nulls_remaining_set_field_cleared_remints_to_the_real_sun_event(self):
         """Probe shape B (35-VERIFICATION.md): a night minted from a half-null window (one
@@ -2010,12 +2000,8 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         event_after = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
-        self.assertEqual(
-            event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+        self.assertEqual(event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_dry_run_of_probe_shape_a_agrees_with_the_real_run_and_writes_nothing(self):
         """Dry-run parity (35-19-PLAN.md): for shape A, `reconcile_run(run, dry_run=True)`
@@ -2116,12 +2102,8 @@ class TestUnrecordedProvenanceNight(AllocationProjectorTestBase):
         event_after = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
-        self.assertEqual(
-            event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+        self.assertEqual(event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_dry_run_of_a_genuinely_stale_legacy_night_agrees_with_the_real_run_and_writes_nothing(self):
         night = date(2026, 7, 9)
@@ -2223,9 +2205,7 @@ class TestRemintHumanConfirmationGuard(AllocationProjectorTestBase):
         event_after = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, _expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
-        )
+        self.assertEqual(event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_staff_state_is_verified_false_declines_the_remint(self):
         """Probe 9 (35-REVIEW.md): `PROBE9 new meta observation_record= None is_verified=
@@ -2798,12 +2778,8 @@ class TestSetWindowSiteCorrection(AllocationProjectorTestBase):
 
         corrected_site = Observatory.objects.get(pk=self.chilean_site.pk)
         expected_dark_start, expected_dark_end = sun_event(corrected_site, night, kind='dark')
-        expected_dark_start_iso = (
-            expected_dark_start.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
-        )
-        expected_dark_end_iso = (
-            expected_dark_end.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
-        )
+        expected_dark_start_iso = expected_dark_start.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
+        expected_dark_end_iso = expected_dark_end.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
         expected_line = f'{_DARK_WINDOW_PREFIX}{expected_dark_start_iso} to {expected_dark_end_iso}'
         self.assertEqual(event_after.description.split('\n', 1)[0], expected_line)
         token_after = event_after.telescope_label_meta.minted_sub_night_window
