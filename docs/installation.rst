@@ -20,7 +20,7 @@ Requirements
 * tom_eso>=0.3.1
 * tom_jpl>=0.3.0
 * numpy>1.24 (tomtoolkit currently caps this below 2.2)
-* sorcha (which has several other dependencies of which the ones below are likely to be the largest or most troublesome):
+* sorcha>=1.2.1 (which has several other dependencies of which the ones below are likely to be the largest or most troublesome):
 
   * assist
   * numba
@@ -94,6 +94,17 @@ The first command will create the database (by default `src/fomo_db.sqlite3` usi
 The second command creates an admin user for FOMO; this can be anything for local development (and the email address is not used). You can ignore any warnings that look like::
 
    User <foo> is not logged in. Cannot re-encrypt sensitive data. Clearing all encrypted fields instead.
+
+A third command adds the observatory entries for the six LCO sites, which the Plan panel of
+non-sidereal targets needs (see :doc:`visibility`):
+
+.. code-block:: console
+
+   >> python3 manage.py seed_lco_observatories
+
+It queries the Minor Planet Center's Observatory Codes API, so it needs a network connection. It is
+safe to run again: entries that already exist are updated from the MPC. If the MPC cannot be reached for
+a site, the command says which and exits with an error; run it again later.
 
 Starting up the webserver
 --------------------------------

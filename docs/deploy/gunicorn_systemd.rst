@@ -42,7 +42,8 @@ Prerequisites
 -------------
 
 * A working FOMO install in a virtual environment, as described in
-  :doc:`../installation`, with the database migrated and the SPICE kernels
+  :doc:`../installation`, with the database migrated, the LCO observatories
+  seeded (``python manage.py seed_lco_observatories``) and the SPICE kernels
   already downloaded to ``~/.cache/sorcha/`` (run the dev server once, or
   generate one ephemeris, to trigger the ~1.6 GB download before switching over).
 * systemd (any modern Linux distribution).

@@ -55,17 +55,18 @@ class MPCObscodeFetcher:
                 print('Error: ', response.status_code, self._flatten_error_dict(json_resp))
             return json_resp
 
-    def to_observatory(self):
+    def to_observatory(self, observatory=None):
         """
-        Instantiates a ``Observatory`` object with the data from the obscode query search result.
+        Fills an ``Observatory`` object with the data from the obscode query search result and saves it.
 
+        :param observatory: Existing ``Observatory`` to update in place; a new one is made when omitted
         :returns: ``Observatory` representation of the entry from the ObsCodes API
 
         """
         if not self.obs_data:
             raise MissingDataException('No observatory data. Did you call query()?')
         else:
-            obs = Observatory()
+            obs = observatory or Observatory()
 
             obs.obscode = self.obs_data['obscode']
             obs.name = self.obs_data['name_utf8']
