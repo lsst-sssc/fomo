@@ -120,7 +120,8 @@ locally. It still runs when you name it directly.
 ## Conventions
 
 - Database is local SQLite (`src/fomo_db.sqlite3`); `DEBUG=True` and the secret key in `settings.py` are
-  dev defaults — production overrides belong in a `local_settings.py` (imported at the end of `settings.py`).
+  dev defaults — production overrides belong in `src/fomo/local_settings.py` (gitignored; relative-imported at the
+  end of `settings.py`, so it must sit next to it — a copy anywhere else is silently ignored).
 - Targets are `NON_SIDEREAL`; default target permission is `OPEN` and `AUTH_STRATEGY='READ_ONLY'`.
 - **Target test factories:** when fixturing a `Target` in tests or notebooks, always use
   `tom_targets.tests.factories.NonSiderealTargetFactory`, never `SiderealTargetFactory` — FOMO is
@@ -134,7 +135,7 @@ locally. It still runs when you name it directly.
   ruff and ruff-format, and runs the Django tests minus the `functional`, `ephemeris_segfault` and
   `migration` tags, in parallel with combined coverage (`django-test` hook, about 80 seconds on the developer
   machine since Phase 39.1; code commits no longer need `SKIP=django-test` -- keep it for a deliberately red
-  work-in-progress commit). Sphinx docs are built only in CI. CI (`.github/workflows/`) tests Python 3.10–3.12.
+  work-in-progress commit). Sphinx docs are built only in CI. CI (`.github/workflows/`) tests Python 3.11–3.14.
 - The repo is generated from the LINCC python-project-template (`.copier-answers.yml`). The template's
   CI/pre-commit files assume pytest; after each `copier update` the test steps in
   `testing-and-coverage.yml`, `smoke-test.yml` and `.pre-commit-config.yaml` must be re-pointed at
@@ -144,8 +145,12 @@ locally. It still runs when you name it directly.
   `coverage erase`/`coverage combine` on the CI unit-test step and the `django-test` hook, the
   `concurrency`/`parallel` keys in `[tool.coverage.run]` (the daily smoke test stays serial on purpose: it is
   the one whole-suite run in a single process), and the pre-executed-notebook
-  hook path `docs/notebooks/pre_executed/`. Answer `custom_install: custom`, never `retrofit` (which strips
-  the ruff config).
+  hook path `docs/notebooks/pre_executed/`; so are the CI hardening changes, which must also survive a
+  `copier update`: job and install-step `timeout-minutes`, no `sudo apt-get update` outside the docs build's
+  pandoc step, and the `~/.cache/sorcha` cache plus "Seed MPC observatory codes" step (from
+  `solsys_code/tests/data/ObsCodes.json.gz`) in every job that imports `solsys_code.ephem_utils` (including
+  `build-documentation.yml`, whose scout notebook imports it via `fomo.urls`), plus a `timeout-minutes` on its
+  `Build docs` step. Answer `custom_install: custom`, never `retrofit` (which strips the ruff config).
 - **Verify the checked-out branch before any branch-implicit git command** (`rebase`, `reset`,
   `merge`, `cherry-pick`, `commit --amend`, etc.) — these operate on whatever `HEAD` currently
   points to, not the branch name mentioned in a prior command. `git push origin <branch>` in
