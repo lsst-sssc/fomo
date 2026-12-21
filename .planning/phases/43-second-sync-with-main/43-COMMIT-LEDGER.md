@@ -30,6 +30,7 @@ snapshot_commit: pending
 | 3 | 4ec37e8c1dfbc72e9f282d97fa456ef03ef0f1a0 | tool-only | 43 | pre-commit run ruff --all-files | django-test,ruff-format: the pin test is red until 43-05; ruff-format output is the next tool-only commit | Ran 2708 tests in 19.006s; FAILED (failures=1): only test_body_diff_matches_pinned_snapshot |
 | 4 | fd56f2b62e75c91627da02ed91426d033a1fdf52 | tool-only | 2 | pre-commit run ruff-format --all-files | django-test: the pin test is red until 43-05 | Ran 2708 tests in 19.682s; FAILED (failures=1): only test_body_diff_matches_pinned_snapshot |
 | 5 | 84560de7db20c8fdef49261ad7f366bdf7e66856 | hand | 3 | hand re-pin of EventFormHeaderMatchesUpstreamTest to tomtoolkit 3.2.2 | none | Ran 2708 tests in 17.931s ; OK (by-hand CI form); the full django-test hook passed |
+| 6 | d94bebd183e54642998ade8641a63ad03e4993bf | docs | 3 | hand edit of the deployment guide, the runbook's fresh-host section and the crontab example | none | Ran 2708 tests in 19.964s ; OK (by-hand CI form); the full django-test hook passed |
 
 Column meanings:
 
