@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
 status: executing
-stopped_at: Completed 43-06-PLAN.md
-last_updated: "2026-12-21T21:56:16.395Z"
+stopped_at: Completed 43-07-PLAN.md
+last_updated: "2026-12-21T22:04:02.914Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 43 execution started
-state_head: 98b700772743e0d7f4b3ff40601556345b0ad392
+state_head: 34e7c92bf36d5c86b64464fec8f82b8fe0dd165c
 progress:
   total_phases: 10
   completed_phases: 47
   total_plans: 93
-  completed_plans: 90
-  percent: 97
+  completed_plans: 91
+  percent: 98
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 ## Current Position
 
 Phase: 43 (Second sync with main) — EXECUTING
-Plan: 6 of 9 complete (43-06); 43-07 next
+Plan: 7 of 9 complete (43-07); 43-08 next
 Status: Ready to execute
-Last activity: 2026-12-21 — Completed 43-06 (the deployment guide and the runbook's fresh-host section reconciled so each fact is stated once, the crontab example gains main's monthly refresh line, and CLAUDE.md plus the five codebase maps name ruff 0.17.6, Python 3.11 to 3.14, tomtoolkit 3.2.2 and the real `fomo.local_settings` import; S24 and S25 print OK)
+Last activity: 2026-12-21 — Completed 43-07 (the synced tree proved on code head 3bec91ba: Ran 2708 unit and 15 functional tests OK in a brand-new Python 3.11 environment, Ran 2708 unit tests OK on Python 3.14.8, nothing skipped; S16 and S25 print OK; proof_head recorded in the ledger)
 
-Progress: [███████████████████░] 90/93 plans ([█████████░] 97%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 6 executed (43-01, 43-02, 43-03, 43-04, 43-05, 43-06); Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [███████████████████░] 91/93 plans ([█████████░] 98%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 7 executed (43-01, 43-02, 43-03, 43-04, 43-05, 43-06, 43-07); Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -131,6 +131,7 @@ Progress: [███████████████████░] 90/93 p
 | Phase 43 P04 | 3 min | 3 tasks | 45 files |
 | Phase 43 P05 | 12 min | 2 tasks | 3 files |
 | Phase 43 P06 | 12 min | 2 tasks | 10 files |
+| Phase 43 P07 | 10 min | 2 tasks | 1 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -346,8 +347,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-21T21:56:15.743Z
-**Stopped at:** Completed 43-06-PLAN.md
+**Last session:** 2026-12-21T22:04:02.243Z
+**Stopped at:** Completed 43-07-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
