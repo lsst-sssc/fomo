@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
 status: executing
-stopped_at: Completed 43-07-PLAN.md
-last_updated: "2026-12-21T22:04:02.914Z"
+stopped_at: Completed 43-08-PLAN.md
+last_updated: "2026-12-21T23:10:28.533Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 43 execution started
-state_head: 34e7c92bf36d5c86b64464fec8f82b8fe0dd165c
+state_head: c48d3e3609ca2752640b69b59b02f35f8a2d3eaf
 progress:
   total_phases: 10
   completed_phases: 47
   total_plans: 93
-  completed_plans: 91
-  percent: 98
+  completed_plans: 92
+  percent: 99
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 ## Current Position
 
 Phase: 43 (Second sync with main) — EXECUTING
-Plan: 7 of 9 complete (43-07); 43-08 next
+Plan: 8 of 9 complete (43-08); 43-09 next
 Status: Ready to execute
-Last activity: 2026-12-21 — Completed 43-07 (the synced tree proved on code head 3bec91ba: Ran 2708 unit and 15 functional tests OK in a brand-new Python 3.11 environment, Ran 2708 unit tests OK on Python 3.14.8, nothing skipped; S16 and S25 print OK; proof_head recorded in the ledger)
+Last activity: 2026-12-21 — Completed 43-08 (the synced branch hand-run under gunicorn on port 6731 with DEBUG off, collected static files and a database copy: four pages 200, static files served with their types, unknown path a plain 404; the developer looked and answered "Looks right" at 2026-12-21T23:08:27Z; gunicorn stopped, copy deleted, fomo.service, ObsCodes.json, local_settings.py and the real database unchanged)
 
-Progress: [███████████████████░] 91/93 plans ([█████████░] 98%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 7 executed (43-01, 43-02, 43-03, 43-04, 43-05, 43-06, 43-07); Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [███████████████████░] 92/93 plans ([█████████░] 99%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 8 executed (43-01, 43-02, 43-03, 43-04, 43-05, 43-06, 43-07, 43-08); Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Progress: [███████████████████░] 91/93 p
 | Phase 43 P05 | 12 min | 2 tasks | 3 files |
 | Phase 43 P06 | 12 min | 2 tasks | 10 files |
 | Phase 43 P07 | 10 min | 2 tasks | 1 files |
+| Phase 43 P08 | 65 min elapsed | 3 tasks | 0 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -280,6 +281,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 43]: 43-04: no rule added to the ruff ignore lists and no noqa; the three unfixable findings were fixed by hand before the two tool-only commits, each proven pure by an S13 re-run on its parent
 - [Phase 43]: 43-05: pin test re-pinned to tomtoolkit 3.2.2 without loosening it; all five shadowed files byte-identical between 3.1.0 and 3.2.2, no override hides an upstream change (D-10, D-11)
 - [Phase 43]: 43-06: the deployment guide owns the web-process settings (SECRET_KEY, DEBUG, ALLOWED_HOSTS and the 400 warning) and the runbook points at it; one crontab example carries the runner line and the monthly refresh line; CLAUDE.md and the codebase maps name ruff 0.17.6, Python 3.11 to 3.14, tomtoolkit 3.2.2 and the real fomo.local_settings import
+- [Phase 43]: 43-08: the developer looked at the synced branch under gunicorn (port 6731, DEBUG off, a database copy) and answered 'Looks right' at 2026-12-21T23:08:27Z (15:08:27 PST); gunicorn stopped, copy deleted, main's deployment, local_settings.py and the real database unchanged (SYNC-22)
 
 ### Pending Todos
 
@@ -347,8 +349,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-21T22:04:02.243Z
-**Stopped at:** Completed 43-07-PLAN.md
+**Last session:** 2026-12-21T23:10:27.856Z
+**Stopped at:** Completed 43-08-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps

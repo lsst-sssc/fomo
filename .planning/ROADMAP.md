@@ -675,7 +675,7 @@ Plans:
 **Depends on**: Phase 42.1
 **Requirements**: SYNC-09, SYNC-10, SYNC-11, SYNC-12, SYNC-13, SYNC-14, SYNC-15, SYNC-16, SYNC-17, SYNC-18, SYNC-19, SYNC-20, SYNC-21, SYNC-22, SYNC-23, SYNC-24, SYNC-25
 **Context**: `.planning/phases/43-second-sync-with-main/43-CONTEXT.md` (decisions D-01 to D-30, 2026-12-20). `main` was `e232274e` at discuss time; the phase merges `main`'s head at merge time and every requirement that compares the branch with `main` names that merged hash. The ruff rewrite goes in tool-only commits so Phase 44 can re-run reports as deltas.
-**Plans**: 7/9 plans executed (one per wave, strictly sequential: D-02 turns worktree parallelism off so the merge lands on the real branch, and the pre-commit hooks force the commit order; every plan but 43-06 can stop for the developer)
+**Plans**: 8/9 plans executed (one per wave, strictly sequential: D-02 turns worktree parallelism off so the merge lands on the real branch, and the pre-commit hooks force the commit order; every plan but 43-06 can stop for the developer)
 
 Plans:
 **Wave 1**
@@ -700,7 +700,7 @@ Plans:
 - [x] 43-07-PLAN.md — Proofs on the final code head: full unit and functional suites in the fresh Python 3.11 environment, the unit suite on Python 3.14
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 43-08-PLAN.md — The branch run once by hand under gunicorn on a spare port with `DEBUG=False`, collected static files and a copy of the database, for the developer to look at (developer checkpoint)
+- [x] 43-08-PLAN.md — The branch run once by hand under gunicorn on a spare port with `DEBUG=False`, collected static files and a copy of the database, for the developer to look at (developer checkpoint)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 43-09-PLAN.md — Re-snapshot `issue37-code-only` in a separate worktree, the PR #43 body's v2.5 section, developer approval, two plain pushes, the PR's six checks green, `43-check.sh all` (developer checkpoint)
@@ -775,7 +775,7 @@ Plans:
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 7/7 | Complete    | 2026-12-19 |
 | 42.1. Re-verification Fixes (INSERTED) | v2.5 | 10/10 | Complete    | 2026-12-19 |
-| 43. Second sync with main | v2.5 | 7/9 | In Progress | - |
+| 43. Second sync with main | v2.5 | 8/9 | In Progress | - |
 | 44. Re-verify after the second sync | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
