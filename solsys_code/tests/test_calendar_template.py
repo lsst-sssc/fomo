@@ -2156,9 +2156,9 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
     """
 
     # The upstream release event_form.html and its snapshot are diffed against (the snapshot file is named for it).
-    PINNED_TOMTOOLKIT = '3.1.0'
+    PINNED_TOMTOOLKIT = '3.2.2'
     TEMPLATE = Path(__file__).resolve().parents[2] / 'src/templates/tom_calendar/partials/event_form.html'
-    SNAPSHOT = Path(__file__).resolve().parent / 'data' / 'event_form_vs_tomtoolkit_3_1_0.diff'
+    SNAPSHOT = Path(__file__).resolve().parent / 'data' / 'event_form_vs_tomtoolkit_3_2_2.diff'
     # Per header item: literals that must occur in a differing region and in that item's own header text.
     ANCHORS = {
         1: ('attribution_display_extras',),
@@ -2308,7 +2308,8 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
         self.assertEqual(self.current_diff(), pinned)
 
         header = self._header()
-        edited = header.replace('tomtoolkit 3.1.0', 'tomtoolkit 3.1.0 (an edited header)', 1)
+        pinned_name = f'tomtoolkit {self.PINNED_TOMTOOLKIT}'
+        edited = header.replace(pinned_name, f'{pinned_name} (an edited header)', 1)
         self.assertNotEqual(edited, header)
         with mock.patch.object(type(self), '_header', return_value=edited):
             edited_diff = self.current_diff()
@@ -2317,7 +2318,7 @@ class EventFormHeaderMatchesUpstreamTest(SimpleTestCase):
         self.assertEqual(edited_diff.split('\n', 1)[1], pinned.split('\n', 1)[1])
 
     def test_a_different_installed_tomtoolkit_fails_naming_upstream_not_fomo(self):
-        """39-REVIEW WR-03: the snapshot pins tomtoolkit 3.1.0, so another installed version fails first with a
+        """39-REVIEW WR-03: the snapshot pins PINNED_TOMTOOLKIT, so another installed version fails first with a
         message that blames the upstream upgrade, not FOMO's body."""
         with mock.patch('importlib.metadata.version', return_value='3.1.1'):
             with self.assertRaises(AssertionError) as caught:
