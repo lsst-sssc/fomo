@@ -677,8 +677,11 @@ What the stream does with each alert:
   ``Rubin/Fink: <filter name>``.  See ``target_origin_tracking``.
 * **Photometry.**  The detection is stored once as a photometry point, in AB
   magnitudes and UTC, with the flux, signal-to-noise, extendedness, trail
-  length and observing geometry kept alongside.  A detection with no positive
-  flux is not stored.
+  length and observing geometry kept alongside, under the source name
+  ``Fink/LSST``.  The name is not plain ``Fink`` because TOM's "Check for new
+  data" button sends a target to the data service named after its
+  photometry's source, and tom_fink's ZTF data service is called ``Fink``.  A
+  detection with no positive flux is not stored.
 * **Earth MOID.**  Stored on the target as the ``earth_moid`` extra, from the
   alert or failing that from JPL.  JPL is asked before the database
   transaction opens, so a slow answer does not hold the write lock.

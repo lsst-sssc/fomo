@@ -24,7 +24,8 @@ class ScoutTargetListView(TargetListView):
     """The stock TOM target list with a 'Scout' quick filter and an 'Origin' column.
 
     Origin comes from the ``TargetIngestion`` row that created the target where there is one, e.g. 'Rubin/Fink'
-    for a target made from a Rubin alert that Fink relayed. Only the alert filters write those rows so far, so
+    for a target made from a Rubin alert that Fink relayed. The column sorts on that origin and also shows any later
+    ones; see ``ScoutTargetTable.render_origin``. Only the alert filters write those rows so far, so
     otherwise it is inferred: 'Scout' for targets with a ``ScoutDetail`` (ingested via the Scout data service),
     'MPC' for other non-sidereal targets (``fetch_jplsbdb_objects`` or manual entry of an MPC object), and
     blank for sidereal targets, whose provenance is not tracked.
@@ -34,7 +35,7 @@ class ScoutTargetListView(TargetListView):
     table_class = ScoutTargetTable
 
     def get_queryset(self, *args, **kwargs):
-        """Annotate ``origin`` so the table column renders and sorts without per-row queries."""
+        """Annotate ``origin`` and prefetch the origin rows, so the column renders and sorts without per-row queries."""
         qs = super().get_queryset(*args, **kwargs)
         # The label is TargetIngestion.origin, built in SQL; change the two together
         creating_ingestion = TargetIngestion.objects.filter(target=OuterRef('pk'), created_target=True).annotate(
@@ -44,7 +45,7 @@ class ScoutTargetListView(TargetListView):
                 output_field=CharField(),
             )
         )
-        return qs.annotate(
+        return qs.prefetch_related('ingestions').annotate(
             origin=Coalesce(
                 Subquery(creating_ingestion.values('label')[:1]),
                 Case(

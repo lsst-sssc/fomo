@@ -32,7 +32,9 @@ from solsys_code.models import AlertFilter, TargetIngestion
 
 logger = logging.getLogger(__name__)
 
-SOURCE_NAME = 'Fink'
+# Not 'Fink': TOM's "Check for new data" sends a target to the data service named after its photometry's source,
+# and tom_fink's ZTF data service is named 'Fink'
+SOURCE_NAME = 'Fink/LSST'
 TELESCOPE = 'Rubin'
 INSTRUMENT = 'LSSTCam'
 MOID_EXTRA = 'earth_moid'

@@ -13,6 +13,7 @@ from unittest import mock
 import fastavro
 from django.contrib import admin
 from django.core.exceptions import ImproperlyConfigured
+from django.core.management import call_command
 from django.db import OperationalError, connection
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -146,7 +147,7 @@ class IngestAlertTest(IngestTestCase):
         self.assertAlmostEqual(datum.brightness, 20.098, places=3)
         self.assertAlmostEqual(datum.brightness_error, 0.0287, places=4)
         self.assertEqual((datum.unit, datum.bandpass), ('AB mag', 'i'))
-        self.assertEqual((datum.source_name, datum.telescope, datum.instrument), ('Fink', 'Rubin', 'LSSTCam'))
+        self.assertEqual((datum.source_name, datum.telescope, datum.instrument), ('Fink/LSST', 'Rubin', 'LSSTCam'))
         self.assertEqual(datum.source_location, '171347953033674810')
         # 61390.32944500701 TAI is 37 s ahead of UTC
         self.assertEqual(
@@ -165,6 +166,15 @@ class IngestAlertTest(IngestTestCase):
         self.ingest(another_detection(alert, 171347953033674811, 1.0))
         self.assertEqual(PhotometryReducedDatum.objects.count(), 2)
         self.assertEqual(Target.objects.count(), 1)
+
+    def test_check_for_new_data_leaves_rubin_photometry_alone(self):
+        """TOM's button sends a target to the data service named after its photometry's source.
+
+        Under the name 'Fink' the target went to tom_fink's ZTF data service, which raised for want of a ZTF name.
+        """
+        target = self.ingest(make_alert(**NEO_ORBIT))
+        self.assertEqual(call_command('updatereduceddata', target_id=target.pk), 'Update completed successfully')
+        self.assertEqual(PhotometryReducedDatum.objects.filter(target=target).count(), 1)
 
     def test_detection_without_positive_flux_has_no_photometry(self):
         for flux in (-120.0, 0.0, None, float('nan')):
@@ -358,13 +368,23 @@ class TargetIngestionTest(IngestTestCase):
         self.assertTrue(admin.site.is_registered(TargetIngestion))
 
     def test_origin_column_in_the_target_list(self):
-        """The origin that created the target is shown; a target FOMO already held keeps its inferred one."""
+        """The origin that created the target sorts the column; a target FOMO already held keeps its inferred one."""
         self.ingest(make_alert(designation='2026 XA1', **NEO_ORBIT))
         self.watch(Target.objects.create(name='189919', type=Target.NON_SIDEREAL))
         self.ingest(BASELINE)
         response = self.client.get(reverse('scout_target_list'))
         origins = {t.name: t.origin for t in response.context['object_list']}
         self.assertEqual(origins, {'2026 XA1': 'Rubin/Fink', '189919': 'MPC'})
+
+    def test_origin_column_shows_every_origin_in_turn(self):
+        """A target FOMO held before Rubin saw it shows both, the one that created it first."""
+        self.ingest(make_alert(designation='2026 XA1', **NEO_ORBIT))
+        self.watch(Target.objects.create(name='189919', type=Target.NON_SIDEREAL))
+        self.ingest(BASELINE)
+        response = self.client.get(reverse('scout_target_list'))
+        table = response.context['table']
+        shown = {row.record.name: row.get_cell('origin') for row in table.rows}
+        self.assertEqual(shown, {'2026 XA1': 'Rubin/Fink', '189919': 'MPC, Rubin/Fink'})
 
 
 class FakeMessage:

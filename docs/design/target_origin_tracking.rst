@@ -130,7 +130,11 @@ Status
 Only the Rubin alert filters write ``TargetIngestion`` rows so far.  The Origin
 column in the target list shows the creating row's label where there is one,
 and otherwise falls back to the inference it used before: ``Scout`` for a
-target with Scout details and ``MPC`` for any other non-sidereal target.
+target with Scout details and ``MPC`` for any other non-sidereal target.  It
+then adds the label of each later row, in order, so a target FOMO held before
+Rubin saw it shows ``MPC, Rubin/Fink``.  The column sorts on the first label.
+The ``MPC`` fallback also covers targets created from JPL, since the JPL route
+writes no row yet.
 Writing rows from the Scout and JPL routes, and for targets added by hand, and
 backfilling existing targets, remain to be done; the touch points are listed
 under `Implementation Plan`_.
