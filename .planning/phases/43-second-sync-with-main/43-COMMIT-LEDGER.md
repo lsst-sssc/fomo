@@ -12,7 +12,7 @@ pre_merge_head: a4ed05dd9ea34a3a404bfb6e532ac4ab3a122ca3
 merge_commit: c940d2d0a5ab4da7a6e009dc571530011690766e
 conflicted: CLAUDE.md pyproject.toml solsys_code/views.py src/fomo/settings.py
 proof_head: 3bec91ba00954ba8eab13d2ef1748b94d105eaa4
-snapshot_commit: pending
+snapshot_commit: 93ba408436bc82c90ade3470f3928be0f6759e5b
 
 ## Rules the re-verification phase relies on
 
@@ -32,6 +32,7 @@ snapshot_commit: pending
 | 5 | 84560de7db20c8fdef49261ad7f366bdf7e66856 | hand | 3 | hand re-pin of EventFormHeaderMatchesUpstreamTest to tomtoolkit 3.2.2 | none | Ran 2708 tests in 17.931s ; OK (by-hand CI form); the full django-test hook passed |
 | 6 | d94bebd183e54642998ade8641a63ad03e4993bf | docs | 3 | hand edit of the deployment guide, the runbook's fresh-host section and the crontab example | none | Ran 2708 tests in 19.964s ; OK (by-hand CI form); the full django-test hook passed |
 | 7 | 3bec91ba00954ba8eab13d2ef1748b94d105eaa4 | docs | 1 | hand edit of CLAUDE.md wording (with the .planning/codebase maps) | none | Ran 2708 tests in 20.481s ; OK (by-hand CI form); the full django-test hook passed |
+| 8 | 93ba408436bc82c90ade3470f3928be0f6759e5b | snapshot | 135 | read-tree of issue37-telescope-runs-calendar minus .planning/ after git merge -s ours e232274e9e93f259f78622093af337ffeaca15de | django-test: the tree equals proof_head's, which passed every suite in 43-07 | n/a: CI on PR #43 after the push (43-09 Task 3) |
 
 Column meanings:
 
