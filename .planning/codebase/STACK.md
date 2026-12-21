@@ -5,7 +5,7 @@
 ## Languages
 
 **Primary:**
-- Python 3.10+ - Core application, TOM Toolkit backend, Django framework, and all business logic (`solsys_code/`, `src/fomo/`)
+- Python 3.11+ - Core application, TOM Toolkit backend, Django framework, and all business logic (`solsys_code/`, `src/fomo/`)
 
 **Secondary:**
 - HTML/CSS/JavaScript - Django templates, Bootstrap 5 frontend components, HTMX interactions (`src/templates/`, `static/`)
@@ -13,7 +13,7 @@
 ## Runtime
 
 **Environment:**
-- Python 3.10, 3.11, 3.12 (tested via GitHub Actions workflows)
+- Python 3.11–3.14 (CI runs 3.11, 3.12 and 3.14 via GitHub Actions workflows)
 
 **Package Manager:**
 - pip (configured via `pyproject.toml`)
@@ -72,7 +72,7 @@
 - playwright - Headless browser functional tests (solsys_code/tests/test_bootstrap5_rendering.py)
 
 **Development & Quality:**
-- ruff 0.16.9 (pinned by the ruff-pre-commit rev in .pre-commit-config.yaml; dev extra ruff>=0.16) - Linting and code formatting
+- ruff 0.17.6 (pinned by the ruff-pre-commit rev in .pre-commit-config.yaml; dev extra ruff>=0.17.6) - Linting and code formatting
 - pre-commit - Git hooks for code quality checks
 - Sphinx 2.1+ - HTML documentation generation (`docs/conf.py`)
 - setuptools 62+ - Package building
@@ -83,7 +83,9 @@
 ## Key Dependencies
 
 **Critical (Project-Specific):**
-- tomtoolkit >=3.1.0 - TOM Toolkit framework for facility management and observation scheduling
+- tomtoolkit >=3.2.2 (not 3.2.1: its migrations default existing users to SIDEREAL) - TOM Toolkit framework for facility management and observation scheduling
+- whitenoise >=6.12.0 - Serves collected static files when DEBUG=False (no separate web server needed)
+- gunicorn >=27.0.1 - Production WSGI server, in the `deploy` extra (see `docs/deploy/gunicorn_systemd.rst`)
 - sorcha - Solar System object simulation, ephemeris calculation with barycentric n-body integration
 - sbpy >=0.6.0 - Solar System object properties (transitive, required for sorcha + astropy compat)
 - numpy >1.24 - Numerical arrays and matrix operations
@@ -120,14 +122,14 @@
 
 **Environment:**
 - Settings via Django `settings.py` (`src/fomo/settings.py`)
-- Secret key and DEBUG via settings (dev defaults in repo, production via `local_settings.py` import)
+- Secret key and DEBUG via settings (dev defaults in repo, production via the `fomo.local_settings` import)
 - Environment variables for secrets (LCO_API_KEY, GEMINI_API_KEY, Fink credentials)
-- Local settings override: `src/fomo/local_settings.py` (imported at end of settings, not checked in)
+- Local settings override: `src/fomo/local_settings.py` (star-imported at the end of settings as `fomo.local_settings`; not checked in; a missing file is tolerated, an `ImportError` inside it is raised)
 
 **Build:**
-- Ruff config in `pyproject.toml`: line length 120, single quotes, target Python 3.10+
+- Ruff config in `pyproject.toml`: line length 120, single quotes, target Python 3.11+
 - Sphinx config in `docs/conf.py`: ReadTheDocs build configured in `.readthedocs.yml`
-- Pre-commit config in `.pre-commit-config.yaml`: ruff and ruff-format v0.16.9, pre-executed notebook check, django-test (Django runner with coverage)
+- Pre-commit config in `.pre-commit-config.yaml`: ruff and ruff-format v0.17.6, pre-executed notebook check, django-test (Django runner with coverage)
 
 **Database:**
 - SQLite3 (development default at `src/fomo_db.sqlite3`)
@@ -137,14 +139,14 @@
 ## Platform Requirements
 
 **Development:**
-- Python 3.10+ with pip or conda
+- Python 3.11+ with pip or conda
 - Git (for setuptools_scm version from tags)
 - SQLite3 support (built-in to Python)
 - ~1.6 GB disk space for cached SPICE kernels (`~/.cache/sorcha/`)
 - Network access for JPL, MPC, Fink APIs (first-run setup)
 
 **Production:**
-- Python 3.10, 3.11, or 3.12
+- Python 3.11, 3.12 or 3.14 (3.11–3.14 supported)
 - PostgreSQL 12+ (recommended over SQLite)
 - Static file serving setup (`STATIC_ROOT`, `STATIC_URL`)
 - WSGI application server (gunicorn, uwsgi) at `src.fomo.wsgi.application`

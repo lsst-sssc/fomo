@@ -275,9 +275,9 @@ The Django secret key is hardcoded in version control, and `DEBUG=True` is set u
 
 **Impact:**
 - FOMO is not suitable for production deployment as-is
-- Requires manual configuration via environment variables or `local_settings.py` override
+- Requires manual configuration via environment variables or a `src/fomo/local_settings.py` override
 
-**Current mitigation:** `src/fomo/settings.py` imports `local_settings` at the end (if present), allowing dev and production to diverge. CLAUDE.md documents the pattern. The codebase is explicitly development-focused.
+**Current mitigation:** `src/fomo/settings.py` imports `fomo.local_settings` (that is, `src/fomo/local_settings.py`) at the end (if present; an `ImportError` raised inside the file is not swallowed), allowing dev and production to diverge. CLAUDE.md documents the pattern. The codebase is explicitly development-focused.
 
 ---
 

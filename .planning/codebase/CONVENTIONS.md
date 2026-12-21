@@ -31,10 +31,10 @@
 ## Code Style
 
 **Formatting:**
-- Line length: 120 characters (enforced by `ruff` v0.16.9)
+- Line length: 120 characters (enforced by `ruff` v0.17.6)
 - Quote style: Single quotes (e.g., `'ephem_form.html'`, `'NON_SIDEREAL'`)
-- Target Python version: 3.10+
-- Ruff version: 0.16.9 (pinned by the ruff-pre-commit rev in `.pre-commit-config.yaml`)
+- Target Python version: 3.11+
+- Ruff version: 0.17.6 (pinned by the ruff-pre-commit rev in `.pre-commit-config.yaml`)
 
 **Tool Configuration:**
 - Tool: `ruff` for linting and formatting
@@ -52,7 +52,7 @@
 ## Type Hints
 
 **Style:**
-- Modern Python 3.10+ syntax required: `tuple[float, float]`, `dict[str, Any]`, `Optional[dict[str, Any]]`
+- Modern Python 3.11+ syntax required: `tuple[float, float]`, `dict[str, Any]`, `Optional[dict[str, Any]]`
 - No legacy `Tuple[...]`, `Dict[...]`, `Union[...]` syntax
 - Return type annotations on all public functions: `def form_valid(self, form: EphemerisForm) -> HttpResponse:`
 - Parameter type annotations where helpful: `def query(self, obscode: str, dbg: bool = False)`

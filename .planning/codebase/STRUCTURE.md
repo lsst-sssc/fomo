@@ -16,7 +16,7 @@
 │   ├── settings.local.json    # User overrides
 │   └── skills/                # (Optional) project skills directory
 ├── .github/                   # GitHub Actions CI/CD
-│   └── workflows/             # Test matrices (Python 3.10-3.12)
+│   └── workflows/             # Test matrices (Python 3.11-3.14)
 ├── docs/                      # Sphinx documentation + design docs
 │   ├── index.rst              # Sphinx table of contents
 │   ├── design/                # Design documents & architecture sketches
@@ -280,7 +280,7 @@
 - **Variables:** `snake_case` (e.g., `run_pk`, `site_code`, `event_start`)
 - **Constants:** `UPPER_CASE` (e.g., `SITE_TELESCOPE_MAP`, `NO_CAMPAIGN_LABEL`, `RUN_URL_NAMESPACE`)
 - **Private/Internal:** Leading underscore (e.g., `_translate_constraints()`, `_FAILURE_PREFIX_BY_STATUS`)
-- **Type Hints:** Modern Python 3.10+ style (e.g., `tuple[float, float]`, `dict[str, Any]`, `Optional[str]` or `str | None`)
+- **Type Hints:** Modern Python 3.11+ style (e.g., `tuple[float, float]`, `dict[str, Any]`, `Optional[str]` or `str | None`)
 
 ## Where to Add New Code
 

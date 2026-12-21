@@ -223,13 +223,13 @@
 **CI Pipeline:**
 - GitHub Actions
   - Workflow File: `.github/workflows/` (smoke-test.yml visible in git log)
-  - Tests: Pytest runs on Python 3.10, 3.11, 3.12
+  - Tests: the Django test runner (`python manage.py test`) under coverage on Python 3.11, 3.12 and 3.14
   - Coverage: Reported to Codecov
   - Status Badge: Visible in README.md
 
 **Documentation:**
 - ReadTheDocs
-  - Config: `.readthedocs.yml` (Python 3.10, Sphinx)
+  - Config: `.readthedocs.yml` (Python 3.11, Sphinx)
   - Build: Sphinx generates HTML from `docs/conf.py`
   - Excluded: Jupyter notebooks in `docs/notebooks/` excluded from pre-commit but executed in CI
 
@@ -321,8 +321,8 @@
   - Email config if using SMTP: `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`
 
 **Secrets Location:**
-- Configuration: `src/fomo/local_settings.py` (not checked in, imported at end of settings.py)
-- Pattern: `from fomo.local_settings import *` with fallback to skip if missing
+- Configuration: `src/fomo/local_settings.py` (not checked in, star-imported at the end of settings.py as `fomo.local_settings`)
+- Pattern: `from fomo.local_settings import *` (an absolute import); a missing file is skipped, an `ImportError` raised inside it is not swallowed
 - Folding: Secret values assigned as flat names in `local_settings.py`, then merged into dict settings (e.g., `LCO_API_KEY` → `FACILITIES['LCO']['api_key']`)
 
 ---
