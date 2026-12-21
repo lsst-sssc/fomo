@@ -1,12 +1,16 @@
 # FOMO unattended operation -- crontab fragment (Phase 36, SCHED-08, D-01/D-04/D-18).
 #
 # Copy this fragment into the FOMO service account's crontab (`crontab -e`) and replace
-# the two placeholder paths below with the real absolute paths on this host:
+# the placeholder paths below with the real absolute paths on this host:
 #   /path/to/venv/bin/python      -- the virtualenv's python interpreter
 #   /path/to/checkout/manage.py   -- this checkout's manage.py
+#   /path/to/checkout/            -- this checkout, in the monthly refresh line at the end
 # Also confirm `flock` really is at /usr/bin/flock on this host (`command -v flock`) --
-# substitute the real path if not (WR-05/WR-27, 36-REVIEW.md) -- and that FOMO_LOCK_DIR
-# and FOMO_LOG_FILE are still their defaults (/var/lock/fomo, /var/log/fomo/unattended.log);
+# substitute the real path if not (WR-05/WR-27, 36-REVIEW.md). The lock path in the line
+# below is the shipped default, /var/lock/fomo, which lives on a tmpfs and is cleared at
+# every reboot; a host that followed runbook step 1 uses its durable FOMO_LOCK_DIR instead
+# and must put that path into the line (or, better, install the line `check_unattended`
+# prints). Check FOMO_LOG_FILE is still its default (/var/log/fomo/unattended.log) too;
 # `python manage.py check_unattended` resolves all of these for you and prints the
 # ready-to-install line, which is the preferred route (WR-27, 36-REVIEW.md) -- this file
 # is the fallback for a host where that command cannot be run at all.
@@ -29,7 +33,7 @@
 #                          or, simpler, set once in this host's local_settings.py so every
 #                          process picks up the same value.
 # The LCO/SOAR API key and the mail (EMAIL_HOST_*) credentials belong in
-# `fomo/local_settings.py` on this host, never in this file and never in the process
+# `src/fomo/local_settings.py` on this host, never in this file and never in the process
 # argument vector, where a local `ps aux` would expose them (threat T-36-02).
 #
 # The schedule: every 15 minutes (D-04), guarded by a non-blocking flock so a slow tick
@@ -68,8 +72,14 @@
 
 # Before installing this line on a fresh host, create the two directories the schedule
 # above assumes exist and are writable by the cron user:
-#   /var/lock/fomo
-#   /var/log/fomo
+#   /var/log/fomo                -- the log directory
+#   the durable lock-and-state directory of runbook step 1 (not /var/lock/fomo, which is
+#   cleared at every reboot)
 # See the "Setting it up on a fresh host" subsection of the "How do I run everything
 # unattended?" runbook section (docs/runbooks/telescope_runs_calendar.rst) for the full
 # setup walkthrough, and deploy/logrotate/fomo.example for rotating the log file.
+
+# The monthly refresh of sorcha's cached MPC observatory codes (see "Refreshing the MPC
+# observatory codes" in docs/deploy/gunicorn_systemd.rst). Replace /path/to/checkout/
+# exactly as in the runner line above.
+23 5 1 * * /path/to/checkout/deploy/refresh_obscodes.sh >> /var/log/fomo/refresh_obscodes.log 2>&1

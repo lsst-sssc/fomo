@@ -2285,6 +2285,9 @@ every tick.
 Setting it up on a fresh host
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+These steps set up the unattended runner. Installing FOMO on the host, the web
+service and the web server's own settings are in :doc:`/deploy/gunicorn_systemd`.
+
 1. The runner needs a lock-and-state directory that survives a reboot: the
    shipped ``/var/lock/fomo`` is on a tmpfs, so it vanishes at every reboot
    and every tick then fails. Create a durable one as the cron account
@@ -2317,15 +2320,9 @@ Setting it up on a fresh host
    (Gemini and ESO have their own credentials; this key does not reach
    them.)
 
-   This host must also override three development defaults in the same
-   file, or it will serve the site with a signing key that is public in
-   this repository: ``SECRET_KEY`` (generate a fresh one --
-   ``python -c "from django.core.management.utils import
-   get_random_secret_key; print(get_random_secret_key())"``),
-   ``DEBUG = False``, and ``ALLOWED_HOSTS`` set to this host's real
-   name(s) -- ``DEBUG = False`` with the committed single-entry
-   ``ALLOWED_HOSTS`` makes every request return 400, so the two must
-   change together.
+   The host's web-server overrides (``SECRET_KEY``, ``DEBUG = False`` and
+   ``ALLOWED_HOSTS``) go in the same file and are described once, in
+   step 2 of the Installation section of :doc:`/deploy/gunicorn_systemd`.
 3. Create the heartbeat check. This is a dead-man's switch on a
    third-party service: it catches a tick that never ran at all or hung
    partway through -- the one failure class FOMO's own error handling
@@ -2376,7 +2373,9 @@ Setting it up on a fresh host
    process -- cron and web -- picks up the same value. A deployment that
    exports it for cron only gets a green preflight and unusable
    ``http://localhost:8000/...`` links in every emailed notice the web
-   process builds.
+   process builds. On a gunicorn + systemd host the web server's
+   environment is ``~/.config/fomo/fomo.env`` (see the Configuration
+   section of :doc:`/deploy/gunicorn_systemd`).
 6. Run the preflight check **as the account that will actually run
    unattended** (the cron user), not as root:
 
