@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
 status: executing
-stopped_at: Completed 43-05-PLAN.md
-last_updated: "2026-12-21T21:46:22.087Z"
+stopped_at: Completed 43-06-PLAN.md
+last_updated: "2026-12-21T21:56:16.395Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 43 execution started
-state_head: e81d8c87c8087d029029c928f3e473d16cec6364
+state_head: 98b700772743e0d7f4b3ff40601556345b0ad392
 progress:
   total_phases: 10
   completed_phases: 47
   total_plans: 93
-  completed_plans: 89
-  percent: 96
+  completed_plans: 90
+  percent: 97
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 ## Current Position
 
 Phase: 43 (Second sync with main) — EXECUTING
-Plan: 5 of 9 complete (43-05); 43-06 next
+Plan: 6 of 9 complete (43-06); 43-07 next
 Status: Ready to execute
-Last activity: 2026-12-21 — Completed 43-05 (the event-form pin test re-pinned to tomtoolkit 3.2.2 over a byte-identical upstream file, snapshot renamed and regenerated; the `django-test` hook is green again; the D-11 note records that none of the five shadowed files hides an upstream change)
+Last activity: 2026-12-21 — Completed 43-06 (the deployment guide and the runbook's fresh-host section reconciled so each fact is stated once, the crontab example gains main's monthly refresh line, and CLAUDE.md plus the five codebase maps name ruff 0.17.6, Python 3.11 to 3.14, tomtoolkit 3.2.2 and the real `fomo.local_settings` import; S24 and S25 print OK)
 
-Progress: [███████████████████░] 89/93 plans ([█████████░] 96%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 5 executed (43-01, 43-02, 43-03, 43-04, 43-05); Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [███████████████████░] 90/93 plans ([█████████░] 97%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, 6 executed (43-01, 43-02, 43-03, 43-04, 43-05, 43-06); Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -130,6 +130,7 @@ Progress: [███████████████████░] 89/93 p
 | Phase 43 P03 | 9 min | 3 tasks | 0 files |
 | Phase 43 P04 | 3 min | 3 tasks | 45 files |
 | Phase 43 P05 | 12 min | 2 tasks | 3 files |
+| Phase 43 P06 | 12 min | 2 tasks | 10 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -277,6 +278,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 43]: 43-03: developer approved the pause window at 2026-12-21T21:24:35Z (answer: Approve: run it now); cron line paused 2026-12-21T13:25:36-08:00, restored 13:26:07-08:00 (31 s, 0 ticks missed); real database migrated to tomtoolkit 3.2.2 with every user NON_SIDEREAL
 - [Phase 43]: 43-04: no rule added to the ruff ignore lists and no noqa; the three unfixable findings were fixed by hand before the two tool-only commits, each proven pure by an S13 re-run on its parent
 - [Phase 43]: 43-05: pin test re-pinned to tomtoolkit 3.2.2 without loosening it; all five shadowed files byte-identical between 3.1.0 and 3.2.2, no override hides an upstream change (D-10, D-11)
+- [Phase 43]: 43-06: the deployment guide owns the web-process settings (SECRET_KEY, DEBUG, ALLOWED_HOSTS and the 400 warning) and the runbook points at it; one crontab example carries the runner line and the monthly refresh line; CLAUDE.md and the codebase maps name ruff 0.17.6, Python 3.11 to 3.14, tomtoolkit 3.2.2 and the real fomo.local_settings import
 
 ### Pending Todos
 
@@ -288,7 +290,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 ### Blockers/Concerns
 
 - [Phase 39+]: PR #58 (`production-deploy` → `main`) switches `main`'s `settings.py` to `from .local_settings import *`. At the next sync with `main`, keep the branch's absolute `from fomo.local_settings import *` — its `ImportError` guard tolerates only that module name, and the relative form crashes every checkout without the file under `manage.py` (38-REVIEW WR-02).
-- [Phase 38 follow-ups]: 38-07's docs commits reached PR #43 in the 39.1-04 snapshot (8cb2d2f); still open: `CLAUDE.md:106` names `local_settings.py` without a path (PR #58 rewrites that line on `main`); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01 (phase.complete warning).
+- [Phase 38 follow-ups]: 38-07's docs commits reached PR #43 in the 39.1-04 snapshot (8cb2d2f); still open: REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01 (phase.complete warning).
 - [Phase 41.1]: the review ledger (41.1-REVIEW-DISPOSITION.md) leaves six info findings open — IN-05, IN-06, IN-10, IN-12 (earlier rounds) and IN-13, IN-14 (round 5: one unqualified runbook sentence and a docstring clause about alike-spelt camera models; three sole-candidate test premises never asserted). Documentation and test hygiene, no code defect; pick them up at the next touch of the attribution files.
 - [Phase 42]: part-observed ([o]) nights still count as gaps in the gap analysis (campaign_gap._CLAIMING_DISPLAY_STATES is OBSERVED and SCHEDULED; 41.1 Open Question 3); GAPB-01 on Didymos July 2026 will list records 48, 51 and 54 as gaps -- recorded as Phase 37 gap G2 at both re-runs (Phase 42 and Phase 42.1), not fixed this milestone.
 
@@ -344,12 +346,12 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-21T21:46:21.419Z
-**Stopped at:** Completed 43-05-PLAN.md
+**Last session:** 2026-12-21T21:56:15.743Z
+**Stopped at:** Completed 43-06-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
 
 - Next command: `/gsd-execute-phase 43` (after `/clear`); Phase 43 was planned 2026-12-21 (9 sequential plans; developer checkpoints at the merge approval, the cron-pause window and real migrate, the gunicorn hand-run, and the snapshot and pushes). Its context was gathered 2026-12-20 (43-CONTEXT.md) and Phase 44 (Re-verify after the second sync) was added the same day and still needs `/gsd-discuss-phase 44`. Two side items from that discussion: a todo on healthcheck alerts for LCO reads that recover on re-check (`.planning/todos/pending/2026-12-21-a-slow-lco-read-that-recovers-on-re-check-still-fails-the-tick.md`), and Phase 34's human item 1, which the developer watched on request 4483480 on 2026-12-21 and judged equivalent (evidence in `34-HUMAN-ITEM-1-EVIDENCE-4483480.md` beside the archived Phase 34 report; the report itself is updated by Phase 44). Do not run `/gsd-complete-milestone v2.5` yet: at the Phase 38 UAT (2026-12-20) the developer chose to bring the branch up to today's `main` (e232274e, 51 commits past the a910c17 merge) before v2.5 closes, because no later milestone is planned. Inputs to that phase: main's new floors (`requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, `ruff>=0.17.6` with ruff-pre-commit rev v0.17.6, `factory_boy >=3.3.3`, setuptools>=84.2.1), the `deploy` extra, the CI changes (job timeouts, the Python 3.11/3.12/3.14 matrix, the ObsCodes seed step), PR #58's settings.py, and the tomtoolkit-floor reliance item; expect the merge to make some verification reports stale again. The eight v2.5 phases so far are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
-- Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
+- Carried from Phase 38: REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
