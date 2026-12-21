@@ -5,17 +5,17 @@ milestone_name: Main Sync & Consolidation
 current_phase: 43
 current_phase_name: Second sync with main
 status: executing
-stopped_at: Completed 43-01-PLAN.md
-last_updated: "2026-12-21T14:02:02.031Z"
+stopped_at: Completed 43-02-PLAN.md
+last_updated: "2026-12-21T19:20:55.862Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 43 execution started
-state_head: 45fa2075da448ee68c2791c9c098cdaa6a80fbf6
+state_head: 09a1ab76c0481b046de7bc1e5c1c7e72d876b4cf
 progress:
   total_phases: 10
   completed_phases: 47
   total_plans: 93
-  completed_plans: 85
-  percent: 91
+  completed_plans: 86
+  percent: 92
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 ## Current Position
 
 Phase: 43 (Second sync with main) — EXECUTING
-Plan: 1 of 9 complete (43-01); 43-02 next
+Plan: 2 of 9 complete (43-02); 43-03 next
 Status: Ready to execute
-Last activity: 2026-12-21 — Completed 43-01 (commit ledger and git-evidence checks)
+Last activity: 2026-12-21 — Completed 43-02 (merge of origin/main e232274e as c940d2d0, developer-approved)
 
-Progress: [██████████████████░░] 85/93 plans ([█████████░] 91%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, none executed; Phase 44 (re-verify after the second sync) is added and not yet discussed
+Progress: [██████████████████░░] 86/93 plans ([█████████░] 92%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) is planned, 9 plans, none executed; Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -126,6 +126,7 @@ Progress: [██████████████████░░] 85/93 p
 | Phase 42.1 P10 | 33 min | 3 tasks | 4 files |
 | Phase 42 P07 | 25 min | 2 tasks | 5 files |
 | Phase 43 P01 | 15 min | 2 tasks | 2 files |
+| Phase 43 P02 | 5h 16min elapsed (checkpoint wait included) | 3 tasks | 38 files |
 
 *v2.4 per-plan timings are in the v2.4 phase summaries under `.planning/milestones/v2.4-phases/`.*
 
@@ -269,6 +270,7 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - [Phase 42]: Phase 42 closed 2026-12-19: verification passed 12/12; UAT 1/1 — the developer confirmed the three judgment-only prohibition groups J1 to J3 (no executor-side verifier dispatch; no live-database read, management command, crontab change, heartbeat or MPC call; no hand edit of a verifier-written report field); security 0 threats open; the last v2.5 phase, so the milestone is ready for /gsd-complete-milestone
 - [Phase 38]: Phase 38 re-verified at HEAD 2026-12-20 after its report went stale: 71/76 must-haves (3 superseded), no gaps; UAT 5/5 answered (4 pass, 1 issue already closed by 38-07); report status set to passed. Test 5 decision: the truths that compare the branch with `main` are read against main at the merge (a910c17), where every one holds. `main` has since moved to e232274e (51 commits, PR #79); with no milestone planned after v2.5, the developer chose to do a second sync with `main` now, as a new v2.5 phase, before the milestone closes
 - [Phase 43]: 43-01: conflicted may be 'none'; S25 puts a snapshot row last; S13 re-run half proven on ff8dd3c2 (reproduces)
+- [Phase 43]: 43-02: developer approved the staged merge resolution and the package list for 43-03 at 2026-12-21T19:18:40Z; merge commit c940d2d0 (parents a4ed05dd, e232274e) made with SKIP=django-test,ruff,ruff-format; S09, S11, S15, S25 OK; not pushed
 
 ### Pending Todos
 
@@ -336,8 +338,8 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-21T14:02:01.547Z
-**Stopped at:** Completed 43-01-PLAN.md
+**Last session:** 2026-12-21T19:20:55.214Z
+**Stopped at:** Completed 43-02-PLAN.md
 **Resume file:** None
 
 ## Operator Next Steps
