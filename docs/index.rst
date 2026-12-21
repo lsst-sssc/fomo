@@ -23,5 +23,6 @@ FOMO, which stands for Follow-up Observations of Moving Objects is a Target and 
    Deployment <deploy/deploy>
    Scout candidates and Rubin ToO filtering <scout_rubin_too>
    Design <design/design>
+   Runbooks <runbooks/telescope_runs_calendar>
    API Reference <autoapi/index>
    Notebooks <notebooks>

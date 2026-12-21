@@ -1,0 +1,363 @@
+{% extends 'tom_common/base.html' %}
+{% load render_table from django_tables2 %}
+{% block title %}Attribution{% endblock %}
+
+{% block additional_css %}
+<style>
+  /* D-13 (d), 41.1-UI-SPEC Surface 4: 44px touch targets on this page only. Every selector sits
+     inside the .attribution-page wrapper the content block opens, so the site-wide .btn-sm and
+     every other page are untouched. Reaches Confirm, Dismiss, Confirm selected, Apply filter, the
+     Undo buttons, the reason input, the band select, every pager link and the checkbox target. */
+  .attribution-page .btn-sm { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+  .attribution-page .form-control-sm,
+  .attribution-page .form-select-sm { min-height: 44px; }
+  .attribution-page .page-link { display: flex; align-items: center; min-height: 44px; }
+  .attribution-page .attribution-check-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="attribution-page">
+<h4 class="fw-bold mb-4">Attribution</h4>
+
+{% comment %}
+D-13 (c): the band select applies only from the Apply filter button (or Enter), never on change, so
+arrowing through the options with the keyboard changes nothing. The form carries only band, so
+applying a filter starts a fresh view (both worklists and both tables back to page 1, 40-UI-SPEC F5).
+{% endcomment %}
+<form method="get" class="d-flex align-items-center gap-2 mb-4">
+  <label class="small fw-bold" for="band-filter">Filter by confidence:</label>
+  <select name="band" id="band-filter" class="form-select form-select-sm w-auto">
+    <option value="" {% if not band %}selected{% endif %}>All</option>
+    <option value="high" {% if band == 'high' %}selected{% endif %}>High</option>
+    <option value="medium" {% if band == 'medium' %}selected{% endif %}>Medium</option>
+    <option value="low" {% if band == 'low' %}selected{% endif %}>Low</option>
+  </select>
+  <button type="submit" class="btn btn-sm btn-outline-secondary">Apply filter</button>
+</form>
+
+{% if is_drained %}
+{% comment %}
+D-15: "Done" is both worklists empty plus a stated remaining count -- rendered ONCE here,
+not per section, so it never competes with either worklist's own "No X awaiting attribution"
+empty state below (both of which will also be showing, since is_drained implies both are
+empty). unattributable_count renders as "None" at zero rather than "0 orphans" so the
+sentence reads cleanly at true completion.
+{% endcomment %}
+<div class="text-center text-muted p-4 bg-light mb-4">
+  <h5 class="fw-bold mb-2">Attribution complete</h5>
+  <p class="mb-0">
+    Every calendar event and observation record with a candidate run has been confirmed or
+    dismissed.
+    {% if unattributable_count %}
+      {{ unattributable_count }} orphan{{ unattributable_count|pluralize }} still have no matching
+      run and won't appear here — see the note above.
+    {% else %}
+      None still have no matching run.
+    {% endif %}
+    The reconcile sweep in Phase 29 is safe to run.
+  </p>
+</div>
+{% endif %}
+
+<h5 class="fw-bold mb-3">Calendar events awaiting attribution</h5>
+<p class="small text-muted">
+  Only events and records with at least one candidate run are listed here — an orphan with no
+  candidate never appears.
+</p>
+
+{% if event_groups %}
+<table class="table table-sm">
+  {% for group in event_groups %}
+  <tbody>
+    <tr class="bg-light">
+      <td colspan="7" class="small fw-bold">
+        {{ group.identity_label }} ({{ group.window_label }})
+        {% if group.candidates|length < group.total_candidate_count %}
+        <span class="text-muted fw-normal">
+          — showing top {{ group.candidates|length }} of {{ group.total_candidate_count }} candidates
+        </span>
+        {% endif %}
+      </td>
+    </tr>
+    {% for candidate in group.candidates %}
+    <tr class="{% if candidate.band == 'high' %}border-0 border-start border-4 border-success{% elif not forloop.first %}border-top{% endif %}" data-candidate-run="{{ candidate.run.pk }}">
+      <td>
+        {% if candidate.run.pk == group.sole_high_candidate_pk %}
+        {% comment %}
+        D-09 checkbox gate: server-enforced, not template-enforced. This checkbox is a
+        DISPLAY MIRROR of AttributionDecisionView._confirm_selected()'s own re-derivation
+        (high band, sole High-band candidate for this orphan from 28-03, no definite
+        site mismatch on the Telescope fact, WR-02 Phase 41.1, and instrument similarity
+        above the family-only 0.5, WR-07 Phase 41.1) -- the server
+        independently re-checks all four conditions on submit via
+        campaign_attribution.is_offered_candidate()/_is_sole_high_candidate() and never
+        trusts that a checkbox was only rendered for an eligible row.
+
+        D-13 (a), (b) (Phase 41.1): the High badge sits beside the checkbox, so the band is
+        named in text and not only by the green bar; the label gives the checkbox a 44px target
+        and carries no text, so the aria-label (instrument and run pk, never the campaign name,
+        which would cost a query per row) is the checkbox's name. Autoescaped; never add safe.
+        {% endcomment %}
+        <div class="d-flex align-items-center gap-2">
+          <label class="attribution-check-target">
+            <input type="checkbox" class="form-check-input" form="bulk-confirm-events"
+                   name="candidate_ids" value="event:{{ group.orphan.pk }}:{{ candidate.run.pk }}"
+                   aria-label="Select for bulk confirm: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
+          </label>
+          <span class="badge text-bg-success">High</span>
+        </div>
+        {% elif candidate.band == 'high' %}
+        <span class="badge text-bg-success">High</span>
+        {% elif candidate.band == 'medium' %}
+        <span class="badge text-bg-warning">Medium</span>
+        {% else %}
+        <span class="badge text-bg-secondary">Low</span>
+        {% endif %}
+      </td>
+      <td><span class="small fw-bold">Telescope:</span> {{ candidate.telescope_evidence }}</td>
+      <td><span class="small fw-bold">Date overlap:</span> {{ candidate.date_evidence }}</td>
+      <td><span class="small fw-bold">Campaign:</span> {{ candidate.campaign_evidence }}</td>
+      <td><span class="small fw-bold">Instrument similarity:</span> {{ candidate.instrument_evidence }}</td>
+      <td><span class="badge text-bg-light border">{{ candidate.score }}</span></td>
+      <td>
+        {% comment %}
+        CR-01 (28-VERIFICATION.md / 28-REVIEW.md): the free-text `reason` input below carries
+        the HTML5 `required` attribute -- but it is meaningful ONLY for Dismiss (UI-SPEC's
+        Copywriting Contract requires it there, and `_dismiss()` re-checks it server-side
+        anyway). HTML5 constraint validation runs for ANY submitter in a form unless that
+        submitter opts out, so without the per-submitter validation-opt-out attribute on the
+        Confirm button, a real browser blocks Confirm until the operator types something into
+        "Why doesn't this candidate match?" -- even though `_do_confirm_event`/
+        `_do_confirm_record` never read `reason` at all. `required` must stay on the input
+        (deleting it would remove the mandated Dismiss gate while fixing an unrelated button);
+        the opt-out attribute on the Confirm button is the minimal correct fix. This class of
+        defect is invisible to `self.client.post()`, which bypasses browser-side constraint
+        validation entirely -- that is why `solsys_code/tests/test_attribution_template.py`
+        exists as a separate, structure-only test module rather than living alongside the
+        client-POST tests here.
+        {% endcomment %}
+        <form method="post" action="{% url 'campaigns:attribution_decide' %}" class="d-flex align-items-center"
+              style="gap: 0.5rem;">
+          {% csrf_token %}
+          <input type="hidden" name="kind" value="event">
+          <input type="hidden" name="orphan_pk" value="{{ group.orphan.pk }}">
+          <input type="hidden" name="run_pk" value="{{ candidate.run.pk }}">
+          {% include 'campaigns/partials/attribution_return_state.html' %}
+          <button type="submit" name="action" value="confirm" class="btn btn-sm btn-success" formnovalidate>Confirm</button>
+          <input type="text" name="reason" class="form-control form-control-sm" required
+                 placeholder="Why doesn't this candidate match? (required)"
+                 aria-label="Reason for dismissing: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
+          <button type="submit" name="action" value="dismiss" class="btn btn-sm btn-danger">Dismiss</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+
+{% comment %}
+D-09/UI-SPEC Multi-Select Form Shape: this bulk form deliberately sits BELOW the table, not
+wrapped around it -- the per-candidate Confirm/Dismiss controls above are themselves <form>
+elements inside table cells, and nesting a second <form> around the whole table would be
+invalid HTML. The HTML5 form= attribute is what lets each High-band checkbox (rendered
+inside a <td> above, never wrapped in its own <form>) submit into this one page-spanning
+form without nesting.
+{% endcomment %}
+<form method="post" action="{% url 'campaigns:attribution_decide' %}" id="bulk-confirm-events" class="mt-2 mb-4">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="confirm_selected">
+  {% include 'campaigns/partials/attribution_return_state.html' %}
+  <button type="submit" class="btn btn-primary btn-sm">Confirm selected</button>
+</form>
+
+{% comment %}
+D-15 / 40 round-1 IN-03 (41.1-UI-SPEC Surface 5): this worklist's pager, only when it has more than
+one page. Its links come from AttributionQueueView's _worklist_pager(): the validated return state
+with this worklist's page swapped in, URL-encoded, no fragment -- so paging keeps the band, the other
+worklist's page and both tables' state. Previous / Page n of m / Next, never numbered links, so its
+width is bounded at any page count. Autoescape stays on (the hrefs' & become &amp;).
+{% endcomment %}
+{% if event_pager %}
+<nav aria-label="Calendar events pages" class="mb-4">
+  <ul class="pagination justify-content-center">
+    {% if event_pager.prev_href %}
+    <li class="page-item"><a class="page-link" href="{{ event_pager.prev_href }}">Previous</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ event_pager.number }} of {{ event_pager.num_pages }}</span></li>
+    {% if event_pager.next_href %}
+    <li class="page-item"><a class="page-link" href="{{ event_pager.next_href }}">Next</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Next</span></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="text-center text-muted p-4 bg-light mb-4">
+  <h5 class="fw-bold mb-2">No calendar events awaiting attribution</h5>
+  <p class="mb-0">Every calendar event with a candidate run has been confirmed or dismissed.</p>
+</div>
+{% endif %}
+
+<h5 class="fw-bold mb-3 mt-4">Observation records awaiting attribution</h5>
+<p class="small text-muted">
+  Only events and records with at least one candidate run are listed here — an orphan with no
+  candidate never appears.
+</p>
+
+{% if record_groups %}
+<table class="table table-sm">
+  {% for group in record_groups %}
+  <tbody>
+    <tr class="bg-light">
+      <td colspan="7" class="small fw-bold">
+        {{ group.identity_label }} ({{ group.window_label }})
+        {% if group.candidates|length < group.total_candidate_count %}
+        <span class="text-muted fw-normal">
+          — showing top {{ group.candidates|length }} of {{ group.total_candidate_count }} candidates
+        </span>
+        {% endif %}
+      </td>
+    </tr>
+    {% for candidate in group.candidates %}
+    <tr class="{% if candidate.band == 'high' %}border-0 border-start border-4 border-success{% elif not forloop.first %}border-top{% endif %}" data-candidate-run="{{ candidate.run.pk }}">
+      <td>
+        {% if candidate.run.pk == group.sole_high_candidate_pk %}
+        {% comment %}
+        D-09 checkbox gate: same server-enforced discipline as the events table above --
+        see that table's identical comment for the full rationale.
+        {% endcomment %}
+        <div class="d-flex align-items-center gap-2">
+          <label class="attribution-check-target">
+            <input type="checkbox" class="form-check-input" form="bulk-confirm-records"
+                   name="candidate_ids" value="record:{{ group.orphan.pk }}:{{ candidate.run.pk }}"
+                   aria-label="Select for bulk confirm: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
+          </label>
+          <span class="badge text-bg-success">High</span>
+        </div>
+        {% elif candidate.band == 'high' %}
+        <span class="badge text-bg-success">High</span>
+        {% elif candidate.band == 'medium' %}
+        <span class="badge text-bg-warning">Medium</span>
+        {% else %}
+        <span class="badge text-bg-secondary">Low</span>
+        {% endif %}
+      </td>
+      <td><span class="small fw-bold">Telescope:</span> {{ candidate.telescope_evidence }}</td>
+      <td><span class="small fw-bold">Date overlap:</span> {{ candidate.date_evidence }}</td>
+      <td><span class="small fw-bold">Campaign:</span> {{ candidate.campaign_evidence }}</td>
+      <td><span class="small fw-bold">Instrument similarity:</span> {{ candidate.instrument_evidence }}</td>
+      <td><span class="badge text-bg-light border">{{ candidate.score }}</span></td>
+      <td>
+        {% comment %}
+        CR-01: the validation-opt-out attribute on the Confirm button below is deliberate and
+        load-bearing -- see the events table's identical comment above for the full rationale.
+        {% endcomment %}
+        <form method="post" action="{% url 'campaigns:attribution_decide' %}" class="d-flex align-items-center"
+              style="gap: 0.5rem;">
+          {% csrf_token %}
+          <input type="hidden" name="kind" value="record">
+          <input type="hidden" name="orphan_pk" value="{{ group.orphan.pk }}">
+          <input type="hidden" name="run_pk" value="{{ candidate.run.pk }}">
+          {% include 'campaigns/partials/attribution_return_state.html' %}
+          <button type="submit" name="action" value="confirm" class="btn btn-sm btn-success" formnovalidate>Confirm</button>
+          <input type="text" name="reason" class="form-control form-control-sm" required
+                 placeholder="Why doesn't this candidate match? (required)"
+                 aria-label="Reason for dismissing: {{ candidate.run.telescope_instrument }} (run {{ candidate.run.pk }}) for {{ group.identity_label }}">
+          <button type="submit" name="action" value="dismiss" class="btn btn-sm btn-danger">Dismiss</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+
+{% comment %}
+See the events table's identical comment above for why this bulk form sits below its table
+rather than wrapping it.
+{% endcomment %}
+<form method="post" action="{% url 'campaigns:attribution_decide' %}" id="bulk-confirm-records" class="mt-2 mb-4">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="confirm_selected">
+  {% include 'campaigns/partials/attribution_return_state.html' %}
+  <button type="submit" class="btn btn-primary btn-sm">Confirm selected</button>
+</form>
+
+{% comment %}
+See the events worklist's pager comment above.
+{% endcomment %}
+{% if record_pager %}
+<nav aria-label="Observation records pages" class="mb-4">
+  <ul class="pagination justify-content-center">
+    {% if record_pager.prev_href %}
+    <li class="page-item"><a class="page-link" href="{{ record_pager.prev_href }}">Previous</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+    {% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ record_pager.number }} of {{ record_pager.num_pages }}</span></li>
+    {% if record_pager.next_href %}
+    <li class="page-item"><a class="page-link" href="{{ record_pager.next_href }}">Next</a></li>
+    {% else %}
+    <li class="page-item disabled"><span class="page-link">Next</span></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="text-center text-muted p-4 bg-light mb-4">
+  <h5 class="fw-bold mb-2">No observation records awaiting attribution</h5>
+  <p class="mb-0">Every observation record with a candidate run has been confirmed or dismissed.</p>
+</div>
+{% endif %}
+
+{% comment %}
+UAT G-37.1-1: the two section headings below use Bootstrap 5 collapse attributes
+(data-bs-toggle / data-bs-target) because tom_common/base.html loads Bootstrap 5, whose
+collapse plugin ignores the Bootstrap 4 data-toggle / data-target spelling.
+
+Confirmed renders open on load: it is the only table where a system link ("Confirmed by" =
+"System (exact match)") and its Undo button are visible (37.1 D-05/D-06), and since 37.1 an
+empty queue is the normal state, so it is the table staff come to this page for. Staff can
+still fold it away with its heading.
+
+Dismissed renders folded away on a plain load (the Phase 28 collapsed section), but opens
+while its own table is being paged or sorted -- a page or sort link inside it reloads the page,
+which would otherwise fold it shut again -- and after any action posted from it (an Undo always
+posts its page, 40-04 D-24, so the redirect carries it back). One context boolean,
+dismissed_section_open, decides all three places below; the view sets it from the validated
+return state, never from raw request.GET, and no query-string value is echoed into the page.
+
+Both section divs carry scroll-margin-top: 5rem (the base template's own top offset) so a
+redirect ending in a section fragment is not scrolled under the fixed navbar.
+{% endcomment %}
+<h5 class="fw-bold mb-3 mt-4">
+  <button class="btn btn-link p-0 fw-bold{% if not dismissed_section_open %} collapsed{% endif %}"
+          type="button" data-bs-toggle="collapse" data-bs-target="#attribution-dismissed-section"
+          aria-expanded="{% if dismissed_section_open %}true{% else %}false{% endif %}"
+          aria-controls="attribution-dismissed-section">
+    Dismissed
+  </button>
+</h5>
+<div id="attribution-dismissed-section" class="collapse{% if dismissed_section_open %} show{% endif %}" style="scroll-margin-top: 5rem;">
+  {% render_table dismissed_table %}
+</div>
+
+<h5 class="fw-bold mb-3 mt-4">
+  <button class="btn btn-link p-0 fw-bold" type="button" data-bs-toggle="collapse"
+          data-bs-target="#attribution-confirmed-section" aria-expanded="true"
+          aria-controls="attribution-confirmed-section">
+    Confirmed
+  </button>
+</h5>
+<div id="attribution-confirmed-section" class="collapse show" style="scroll-margin-top: 5rem;">
+  {% render_table confirmed_table %}
+</div>
+</div>
+{% endblock %}

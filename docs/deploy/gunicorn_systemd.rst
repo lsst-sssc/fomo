@@ -67,8 +67,10 @@ Installation
       ALLOWED_HOSTS = ['your-host.example.org']
 
    ``ALLOWED_HOSTS`` must contain the hostname that users type into their
-   browser. You should also replace the ``SECRET_KEY`` (see
-   :ref:`secret-key-rotation`).
+   browser. ``DEBUG = False`` together with the committed single-entry
+   ``ALLOWED_HOSTS`` makes every request return 400, so set the two together.
+   You should also replace the ``SECRET_KEY`` (see :ref:`secret-key-rotation`,
+   which also gives the command that generates a fresh one).
 
 3. Generate and enable the service, passing the address to listen on (it
    defaults to ``$(hostname -f):6729``):
@@ -150,6 +152,26 @@ Run it monthly from cron:
 .. code-block:: text
 
    23 5 1 * * /path/to/fomo/deploy/refresh_obscodes.sh >> /var/log/fomo/refresh_obscodes.log 2>&1
+
+The same line, with ``/path/to/checkout/`` as its path placeholder, is in
+``deploy/cron/fomo.crontab.example``, the one crontab example for this host,
+next to the line for the unattended runner (see the next subsection).
+
+Running the calendar's unattended tasks from cron
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The telescope runs calendar has its own unattended runner,
+``python manage.py run_unattended``. It runs every 15 minutes from the crontab
+of the cron account, under ``flock``, separately from the web service, and it
+reads the same ``src/fomo/local_settings.py``. Set it up with the steps in
+"Setting it up on a fresh host" under :ref:`unattended-operation`: its
+lock-and-state directory, the ``/var/log/fomo`` log directory, the heartbeat
+check and the mail settings are described there, not here.
+
+``python manage.py check_unattended`` prints the exact line to install for this
+host. ``deploy/cron/fomo.crontab.example`` holds that line's template and the
+monthly refresh line above. After "Deploying a code update" a tick picks up the
+new code at its next run; there is nothing to restart for it.
 
 Configuration
 -------------
