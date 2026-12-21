@@ -15,7 +15,7 @@
 - ✅ **v2.2 One Canonical Run Record** — Phases 26, 27, 27.1, 28-30 (shipped 2026-09-01) — see [milestones/v2.2-ROADMAP.md](milestones/v2.2-ROADMAP.md)
 - ⊘ **v2.3 Automatic Run Sync & Outcome Propagation** — Phases 31-32 (superseded 2026-09-03, not shipped) — see [milestones/v2.3-ROADMAP.md](milestones/v2.3-ROADMAP.md)
 - ✅ **v2.4 Observation-First Calendar** — Phases 33-37, 37.1 (shipped 2026-10-06) — see [milestones/v2.4-ROADMAP.md](milestones/v2.4-ROADMAP.md)
-- 🚧 **v2.5 Main Sync & Consolidation** — Phases 38-42 (in progress, started 2026-10-06)
+- 🚧 **v2.5 Main Sync & Consolidation** — Phases 38-44 (in progress, started 2026-10-06)
 
 ## Phases
 
@@ -139,7 +139,7 @@ Superseded after five spikes showed that routing observation-precision narrowing
 
 </details>
 
-### 🚧 v2.5 Main Sync & Consolidation (Phases 38-42) — IN PROGRESS
+### 🚧 v2.5 Main Sync & Consolidation (Phases 38-44) — IN PROGRESS
 
 **Milestone Goal:** Bring the long-running `issue37-telescope-runs-calendar` branch back in step with `main` — same dependency floors, same tooling, same CI runner — and clear the debt v2.4 carried forward (or give it a written decision), so the next feature milestone starts from a current, clean base.
 
@@ -151,17 +151,21 @@ Superseded after five spikes showed that routing observation-precision narrowing
 - [x] **Phase 41.1: Triage Fixes (INSERTED)** - The fix-now items from Phase 41's triage (FIX-01..FIX-15; scope and reasons in .planning/v2.5-TRIAGE.md) are fixed, tested and documented with their paired notebooks and runbook sections, in one phase with plans grouped by module, and each review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage (a scope list in the 41.1 section) is fixed or closed with a reason in its ledger or the 40-UI-SPEC.md F6 row (completed 2026-10-15)
 - [x] **Phase 42: Re-verify the v2.4 Phases** - The five stale v2.4 verification reports are re-run against the final HEAD and refreshed in their archived directories, and the v2.4 milestone record states the real per-phase outcome instead of an override (completed 2026-12-19)
 - [x] **Phase 42.1: Re-verification Fixes (INSERTED)** - The four gaps Phase 42's re-runs of the Phase 36 and Phase 37 reports found (FIX-16..FIX-19) are fixed, tested and documented -- a finite timeout on every portal request the unattended path makes, step 1 of the runbook's fresh-host section cut to about 10 lines, the coverage-gap analysis resolving LCO observations by site and aperture class instead of the one-entry E10 table, and a visible dashed border on a filled unused night plus a legend entry for the status ring -- and every v2.4 report whose covered files the fixes touch is re-run and non-stale (completed 2026-12-19)
+- [ ] **Phase 43: Second sync with main** - Merge `origin/main` a second time and adopt exactly what `main` now requires (Python 3.11 floor, tomtoolkit 3.2.2, WhiteNoise and the `deploy` extra, ruff 0.17.6, the Python 3.11 / 3.12 / 3.14 CI matrix), get the full suite green, move the developer database to tomtoolkit 3.2.2, reconcile `main`'s deployment guide with the runbook, and re-snapshot draft PR #43 so `main`'s CI runs on the branch's code
+- [ ] **Phase 44: Re-verify after the second sync** - Every verification report the second sync makes stale, the v2.5 reports and the five archived v2.4 reports, is re-run as a delta against the frozen post-sync head, so v2.5 closes without an override
 
 **An inserted phase follows Phase 41.** TRIAGE-02 turned each todo marked *fix now* into its own REQ-ID (FIX-01..FIX-15) in Phase 41.1, inserted after Phase 41 with `/gsd-phase --insert` on 2026-10-12; it is discussed, planned and verified like any other phase and lands before Phase 42. Its FIX requirements come from Phase 41's triage note (`.planning/v2.5-TRIAGE.md`). At the Phase 41 UAT (2026-10-13) the developer also routed into it every review finding and Phase 40 UI item that Phases 39, 39.1 and 40 had sent to Phase 41's triage: the 23 review findings (gap G-41-2) and the four accessibility items in 40-UI-SPEC.md F6 and 40-UI-REVIEW.md (gap G-41-5). They are a scope list in the 41.1 section with one success criterion and no REQ-IDs.
+
+**Two phases were added on 2026-12-20.** At the Phase 38 UAT the developer chose to bring the branch up to `main` again before v2.5 closes (`main` had moved 51 commits past the Phase 38 merge and no later milestone is planned), so Phase 43 was added with `/gsd-phase`. Its discussion (`.planning/phases/43-second-sync-with-main/43-CONTEXT.md`) decided that the reports the sync makes stale are re-run in a separate phase, so Phase 44 was added the same day. The two constraints below that named Phase 38's floors and Phase 42 as the last phase were reworded then.
 
 **Locked constraints** (decided at milestone start — phase planning executes these, it does not re-open them):
 
 - **The `main` sync comes first.** Merging `origin/main` changes the same files the cleanup phases touch (`pyproject.toml`, `.pre-commit-config.yaml`, `CLAUDE.md`, CI, and the `tom_calendar` views and templates FOMO overrides), so no cleanup lands on the pre-merge tree.
 - **Merge, never rebase** (developer preference). `origin/main` arrives as one merge commit and the branch's own history is not rewritten. Run `git branch --show-current` before any branch-implicit git command (CLAUDE.md).
-- **Match `main`'s floors, nothing more.** `tomtoolkit>=3.1.0`, `tom_jpl>=0.3.0`, ruff 0.16.9. Django 5.2.18, astropy, sorcha and the other scientific dependencies wait for DEP-01 in a later milestone.
+- **Match `main`'s floors, nothing more.** Phase 38 matched `main` at `a910c17`: `tomtoolkit>=3.1.0`, `tom_jpl>=0.3.0`, ruff 0.16.9. Phase 43 matches `main` at its own merge (`e232274e` at discuss time): `requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, the `deploy` extra with gunicorn, `factory_boy >=3.3.3`, ruff 0.17.6, setuptools 84.2.1 and setuptools_scm 10.3.4. Django, astropy, sorcha and the other scientific dependencies wait for DEP-01 in a later milestone.
 - **Fix, don't skip.** A test broken by tomtoolkit 3.1.0 or by a `main` change is fixed in FOMO code; nothing is newly skipped or tagged out to make the suite pass.
 - **The calendar write fix comes before the other review warnings** (developer's ordering), which is why Phase 39 precedes Phase 40.
-- **Re-verification is the last phase**, so the refreshed v2.4 reports describe the tree this milestone actually ends with.
+- **Re-verification is the last phase**, so the refreshed reports describe the tree this milestone actually ends with. Phase 42 was the last phase until the second sync was added; Phase 44 is now, and it re-runs every report Phase 43 makes stale (the v2.5 reports and the five archived v2.4 reports). Nothing that changes a file those reports cover lands after Phase 44's freeze.
 - **PR #43 stays a draft.** Merging it to `main` is out of scope.
 - **Paired docs are part of the deliverable** (CLAUDE.md): a plan that changes the behavior of a module in CLAUDE.md's notebook map re-executes its paired notebook in that same plan, and a change to documented behavior updates `docs/runbooks/telescope_runs_calendar.rst`.
 
@@ -665,9 +669,36 @@ Plans:
 **Wave 10** *(blocked on Wave 9 completion; developer checkpoint)*
 - [x] 42.1-10-PLAN.md — Phase 37.1 re-run, delta (tracer: the packet): G1 carried; then the closing check, `42-check.sh V7` prints `OK V7` with every closed gap gone (SC 3)
 
+### Phase 43: Second sync with main
+
+**Goal**: The branch carries everything `main` has at the second merge — its Python 3.11 floor, tomtoolkit 3.2.2, WhiteNoise and the `deploy` extra, ruff 0.17.6 and the Python 3.11 / 3.12 / 3.14 CI matrix — the full suite passes on that tree, the developer database runs on tomtoolkit 3.2.2's schema, `main`'s deployment guide and the runbook read as one procedure, and draft PR #43 shows the synced branch with `main`'s CI green on it.
+**Depends on**: Phase 42.1
+**Requirements**: TBD (minted at planning as SYNC-09 onward)
+**Context**: `.planning/phases/43-second-sync-with-main/43-CONTEXT.md` (decisions D-01 to D-30, 2026-12-20). `main` was `e232274e` at discuss time; the phase merges `main`'s head at merge time and every requirement that compares the branch with `main` names that merged hash. The ruff rewrite goes in tool-only commits so Phase 44 can re-run reports as deltas.
+**Plans**: 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 43 to break down)
+
+### Phase 44: Re-verify after the second sync
+
+**Goal**: Every verification report the second sync made stale — the v2.5 reports and the five archived v2.4 reports (34, 35, 36, 37, 37.1) — has been re-run against the frozen post-sync head and says honestly what still holds, so v2.5 closes without an override.
+**Depends on**: Phase 43
+**Requirements**: TBD
+**Scope note**:
+
+- Decided in Phase 43's discussion (43-CONTEXT.md D-27, D-29) and to be confirmed by this phase's own `/gsd-discuss-phase 44`: the re-runs are deltas under Phase 42.1's D-23 rule, resting on Phase 43's tool-only commits, and reuse Phase 42's packets, verifier brief and `42-check.sh`.
+- Before the tree is frozen, one check of `origin/main` against the hash Phase 43 merged reports what has landed since and waits for the developer's choice to top up or go on.
+- Phase 34's open human item (SCHED-06, the live `[Q]` -> `[S]` -> `[O]` watch) is closed from `.planning/milestones/v2.4-phases/34-the-observation-projector-trigger/34-HUMAN-ITEM-1-EVIDENCE-4483480.md`: on 2026-12-21 the developer watched request 4483480 and decided it is equivalent to the record the item names.
+
+**Plans**: 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 44 to break down)
+
 ## Progress
 
-**Execution Order:** 38 → 39 → 39.1 (inserted) → 40 → 41 → 41.1 (inserted) → 42 → 42.1 (inserted)
+**Execution Order:** 38 → 39 → 39.1 (inserted) → 40 → 41 → 41.1 (inserted) → 42 → 42.1 (inserted) → 43 → 44
 
 | Phase             | Milestone | Plans Complete | Status      | Completed  |
 | ----------------- | --------- | -------------- | ----------- | ---------- |
@@ -719,13 +750,15 @@ Plans:
 | 41.1. Triage Fixes (INSERTED) | v2.5 | 25/25 | Complete    | 2026-10-15 |
 | 42. Re-verify the v2.4 Phases | v2.5 | 7/7 | Complete    | 2026-12-19 |
 | 42.1. Re-verification Fixes (INSERTED) | v2.5 | 10/10 | Complete    | 2026-12-19 |
+| 43. Second sync with main | v2.5 | 0/TBD | Not started | - |
+| 44. Re-verify after the second sync | v2.5 | 0/TBD | Not started | - |
 
 Full phase detail for all shipped milestones lives in their respective `milestones/*-ROADMAP.md` archive files linked above.
 
 ## Current Milestone
 
-🚧 **v2.5 Main Sync & Consolidation** — Phases 38-42.1, started 2026-10-06.
+🚧 **v2.5 Main Sync & Consolidation** — Phases 38-44, started 2026-10-06.
 
-Coverage: 46/46 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42; FIX-16..FIX-19 → 42.1 (inserted 2026-12-17)), no orphans, no duplicates. Phase 41.1 also carries 23 review findings and 4 Phase 40 UI items as a scope list (Phase 41 UAT, gaps G-41-2 and G-41-5), outside the REQ-ID count. Next: `/gsd-discuss-phase 38`.
+Coverage: 46/46 v1 requirements mapped (SYNC-01..08 → 38; ACCESS-01..02 and WARN-01 → 39; SPEED-01..04 → 39.1 (inserted 2026-10-09); WARN-02..07 → 40; TRIAGE-01..03 → 41; FIX-01..FIX-15 → 41.1 (inserted 2026-10-12); REVERIFY-01..03 → 42; FIX-16..FIX-19 → 42.1 (inserted 2026-12-17)), no orphans, no duplicates. Phase 41.1 also carries 23 review findings and 4 Phase 40 UI items as a scope list (Phase 41 UAT, gaps G-41-2 and G-41-5), outside the REQ-ID count. Phases 43 and 44 (added 2026-12-20) have no REQ-IDs yet; they are minted when each is planned. Next: `/gsd-plan-phase 43`.
 
 ## Backlog

@@ -242,12 +242,17 @@
       "number": "42.1",
       "name": "Re-verification Fixes (INSERTED)",
       "status": "complete"
+    },
+    {
+      "number": "43",
+      "name": "Second sync with main",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 43)",
+    "reason": "Phase 9 of 10 — needs a plan"
   },
-  "updated_at": "2026-12-20T06:51:40.833Z"
+  "updated_at": "2026-12-21T06:18:54.089Z"
 }

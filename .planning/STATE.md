@@ -2,15 +2,16 @@
 gsd_state_version: "1.0"
 milestone: v2.5
 milestone_name: Main Sync & Consolidation
-current_phase: 42
-status: completed
-stopped_at: Phase 38 UAT complete, verification passed — next is a second sync with main as a new v2.5 phase
-last_updated: "2026-12-20T16:16:20.000Z"
+current_phase: 43
+current_phase_name: Second sync with main
+status: planning
+stopped_at: Phase 43 context gathered
+last_updated: "2026-12-21T06:18:54.633Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 38 UAT complete, verification passed
-state_head: c96f7b8497d31a0ac3fb1c208737528b8d709614
+last_activity_desc: Phase 43 context gathered; Phase 44 (Re-verify after the second sync) added
+state_head: d5b48f074bf8a3cd7ffc37aba1e52088deadc6ae
 progress:
-  total_phases: 8
+  total_phases: 10
   completed_phases: 47
   total_plans: 84
   completed_plans: 84
@@ -24,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-19 — Phase 42 complete)
 
 **Core value:** The `issue37-telescope-runs-calendar` branch is back in step with `main` — same dependency floors, same tooling, same CI runner — and the debt v2.4 carried forward is either fixed or has a written decision, so the next feature milestone starts from a current, clean base.
-**Current focus:** v2.5 — add and run a second sync with `main` before the milestone closes (developer decision at the Phase 38 UAT, 2026-12-20); the eight phases so far are complete
+**Current focus:** v2.5 — plan and run Phase 43, a second sync with `main`, then Phase 44, which re-runs the verification reports that sync makes stale (developer decisions at the Phase 38 UAT and the Phase 43 discussion, 2026-12-20); the eight earlier phases are complete
 
 ## Current Position
 
-Phase: 42
+Phase: 43 (Second sync with main) — NOT STARTED
 Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-20 — Phase 38 UAT complete (5/5), verification passed
+Status: Ready to plan
+Last activity: 2026-12-20 — Phase 43 context gathered (43-CONTEXT.md, D-01 to D-30); Phase 44 added
 
-Progress: [████████████████████] 84/84 plans (100%) — all eight v2.5 phases so far complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); the milestone stays open for a second sync with `main`, to be added as a new phase (Phase 38 UAT test 5, 2026-12-20)
+Progress: [████████████████████] 84/84 plans ([██████████] 100%) — the eight earlier v2.5 phases are complete (38, 39, 39.1, 40, 41, 41.1, 42 and 42.1); Phase 43 (second sync with `main`) has its context and is not yet planned; Phase 44 (re-verify after the second sync) is added and not yet discussed
 
 ## Performance Metrics
 
@@ -295,6 +296,8 @@ Full decision log: `.planning/PROJECT.md` (Key Decisions). Roadmap decisions for
 - Phase 41.1 also takes the Phase 40 UI items 2026-10-13 (Phase 41 UAT, gap G-41-5): the four accessibility items 40-UI-SPEC.md F6 and 40-UI-REVIEW.md had sent to Phase 41 (colour-only band cue, unlabelled candidate checkbox, band select that submits on change, `btn-sm` below 44px on the attribution page) join its ROADMAP scope list as their own group, with no new REQ-IDs; the template fix is Phase 41.1's
 - Phase 42.1 inserted after Phase 42: Re-verification Fixes (URGENT)
 - Phase 42.1 scope widened 2026-12-17 (Phase 42 re-run of Phase 37): FIX-18 (LCO site and aperture resolution in the coverage-gap analysis) and FIX-19 (visible dashed border on a filled unused night and a legend entry for the status ring) join FIX-16 and FIX-17; Phase 37 gap G2 (part-observed nights claim no night) is recorded, not fixed
+- Phase 43 added: Second sync with main
+- Phase 44 added: Re-verify after the second sync
 
 ## Deferred Items
 
@@ -331,12 +334,12 @@ and 4 debug sessions the audit flagged were found to be complete and closed in f
 
 ## Session
 
-**Last session:** 2026-12-20T16:16:20.000Z
-**Stopped at:** Phase 38 UAT complete, verification passed — next: add the second sync with `main` as a new v2.5 phase
-**Resume file:** None
+**Last session:** 2026-12-21T06:18:53.535Z
+**Stopped at:** Phase 43 context gathered
+**Resume file:** .planning/phases/43-second-sync-with-main/43-CONTEXT.md
 
 ## Operator Next Steps
 
-- Next command: `/gsd-phase Second sync with main` (after `/clear`), then `/gsd-discuss-phase` on the phase it adds. Do not run `/gsd-complete-milestone v2.5` yet: at the Phase 38 UAT (2026-12-20) the developer chose to bring the branch up to today's `main` (e232274e, 51 commits past the a910c17 merge) before v2.5 closes, because no later milestone is planned. Inputs to that phase: main's new floors (`requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, `ruff>=0.17.6` with ruff-pre-commit rev v0.17.6, `factory_boy >=3.3.3`, setuptools>=84.2.1), the `deploy` extra, the CI changes (job timeouts, the Python 3.11/3.12/3.14 matrix, the ObsCodes seed step), PR #58's settings.py, and the tomtoolkit-floor reliance item; expect the merge to make some verification reports stale again. The eight v2.5 phases so far are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
+- Next command: `/gsd-plan-phase 43` (after `/clear`); Phase 43's context was gathered 2026-12-20 (43-CONTEXT.md) and Phase 44 (Re-verify after the second sync) was added the same day and still needs `/gsd-discuss-phase 44`. Two side items from that discussion: a todo on healthcheck alerts for LCO reads that recover on re-check (`.planning/todos/pending/2026-12-21-a-slow-lco-read-that-recovers-on-re-check-still-fails-the-tick.md`), and Phase 34's human item 1, which the developer watched on request 4483480 on 2026-12-21 and judged equivalent (evidence in `34-HUMAN-ITEM-1-EVIDENCE-4483480.md` beside the archived Phase 34 report; the report itself is updated by Phase 44). Do not run `/gsd-complete-milestone v2.5` yet: at the Phase 38 UAT (2026-12-20) the developer chose to bring the branch up to today's `main` (e232274e, 51 commits past the a910c17 merge) before v2.5 closes, because no later milestone is planned. Inputs to that phase: main's new floors (`requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, `ruff>=0.17.6` with ruff-pre-commit rev v0.17.6, `factory_boy >=3.3.3`, setuptools>=84.2.1), the `deploy` extra, the CI changes (job timeouts, the Python 3.11/3.12/3.14 matrix, the ObsCodes seed step), PR #58's settings.py, and the tomtoolkit-floor reliance item; expect the merge to make some verification reports stale again. The eight v2.5 phases so far are complete and verified; Phase 42 closed 2026-12-19 with UAT 1/1. Phase 34's human item 1 (the live [Q] to [S] to [O] watch on record 4463881, whose [O] step can be read after 2026-12-24) is still open and is recorded in the v2.4 entry of MILESTONES.md. Code commits run the full django-test hook in about 80 s; `SKIP=django-test` is only for .planning-only commits or a deliberately red work-in-progress commit
 - Phase 41.1 closed every routed review finding and Phase 40 UI item except six open info findings in 41.1-REVIEW-DISPOSITION.md (IN-05, IN-06, IN-10, IN-12, IN-13, IN-14 — doc and test hygiene); FIX-11 is parked inside 41.1 by the 41.1-01 verdict (portal API carries no configuration_statuses)
 - Carried from Phase 38: `CLAUDE.md:106` path; keep `fomo.local_settings` import at the next main sync (PR #58); REQUIREMENTS.md traceability table lacks PROP-01, SITE-10, DEP-01
