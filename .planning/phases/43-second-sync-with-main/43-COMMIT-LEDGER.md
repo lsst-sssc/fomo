@@ -28,6 +28,7 @@ snapshot_commit: pending
 | 1 | c940d2d0a5ab4da7a6e009dc571530011690766e | merge | 36 | git merge --no-ff --no-commit e232274e9e93f259f78622093af337ffeaca15de (conflicts in 4 files resolved per D-04) | django-test,ruff,ruff-format: D-03 keeps the rewrite and the suite out of the merge; whitenoise is not installed until 43-03 | n/a: the working environment cannot run the suite until 43-03 installs whitenoise |
 | 2 | bcf8c31d914dc37301149aeb8aa2244255dcf11f | hand | 2 | hand fix of F821 x2 in test_utils.py and SIM102 in test_pre_executed_notebooks.py | django-test: the tomtoolkit pin test is red until 43-05 | Ran 2708 tests in 18.140s; FAILED (failures=1): only test_body_diff_matches_pinned_snapshot |
 | 3 | 4ec37e8c1dfbc72e9f282d97fa456ef03ef0f1a0 | tool-only | 43 | pre-commit run ruff --all-files | django-test,ruff-format: the pin test is red until 43-05; ruff-format output is the next tool-only commit | Ran 2708 tests in 19.006s; FAILED (failures=1): only test_body_diff_matches_pinned_snapshot |
+| 4 | fd56f2b62e75c91627da02ed91426d033a1fdf52 | tool-only | 2 | pre-commit run ruff-format --all-files | django-test: the pin test is red until 43-05 | Ran 2708 tests in 19.682s; FAILED (failures=1): only test_body_diff_matches_pinned_snapshot |
 
 Column meanings:
 
