@@ -213,6 +213,61 @@ as a todo on 2026-12-21; closing Phase 34's open human item in its archived repo
 
 </decisions>
 
+<post_research>
+## Post-research notes (added by /gsd-plan-phase, 2026-12-20)
+
+`43-RESEARCH.md` rehearsed the merge in a scratch clone. Nothing here changes a decision above. It
+corrects facts the decisions quote, and records how the plan-phase orchestrator settled the research's
+open questions under those decisions. The developer sees each of these again at the D-02 or D-18
+checkpoint, before anything is committed to the real branch or pushed.
+
+### Facts corrected by measurement
+- **numpy (D-10, "The developer machine").** tomtoolkit 3.2.2 requires `numpy>1.24,<2.2`, so a fresh
+  environment resolves numpy 2.1.3 on Python 3.11, 3.12 and 3.14, not 2.4. D-10's "by numpy 2.4" case
+  does not arise in this phase.
+- **Migrations (D-15, D-16, "The developer machine").** tomtoolkit 3.2.2 adds `tom_common` 0007 to 0013
+  (0013 is the fix for TOMToolkit/tom_base#1753) and `tom_dataproducts` 0021, not `tom_common` 0007 to
+  0012.
+- **Override path (D-11).** The event form override is
+  `src/templates/tom_calendar/partials/event_form.html`.
+- **Ruff counts ("State of the two branches").** On the merged tree the pinned hook makes 871 `UP017`
+  rewrites in 43 Python files (10 of them not tests), followed by a 2-file format pass that is follow-on,
+  not a style change. The hooks do not rewrite any notebook. Three findings need a hand fix.
+- **CI (D-09).** The CI unit-test step has `--parallel` and `coverage combine` and has never had
+  `coverage erase`; only the `django-test` hook has it. "Kept" in D-09 means what the branch has.
+  CLAUDE.md's sentence that says the CI step has `coverage erase` is corrected in the wording commit.
+- **Commits ahead (D-21).** 400, not 398.
+- **Suite failures on the merged tree.** Two, both fixed in FOMO code (D-10): `timezone.utc` left in
+  `solsys_code/solsys_code_observatory/tests/test_utils.py` after `main` dropped the import, and the
+  `event_form.html` pin test still naming tomtoolkit 3.1.0.
+
+### Open questions settled under the decisions
+- **CLAUDE.md's `local_settings.py` line (D-04, D-03).** The line is not inside a conflict hunk; it
+  merges without conflict to `main`'s wording. Under D-03 the merge commit holds only conflict
+  resolutions, so the line is corrected in the later CLAUDE.md wording commit, and the merge checkpoint
+  says so.
+- **Commit order and the `django-test` hook (D-07, D-08).** The hand lint fixes (three findings in two
+  files the rewrite does not touch) are committed before the tool-only commits, so the pinned hook ends
+  clean. The tomtoolkit pin fix edits `test_calendar_template.py`, one of the 43 rewritten files, so it
+  is committed after them. The suite has one known failing test (the 3.1.0 pin) until then, so the
+  hand-fix commit and the two tool-only commits use `SKIP=django-test` (CLAUDE.md keeps that for a
+  deliberately red commit); the suite is run by hand at each and its result line goes in the D-30
+  ledger.
+- **The pause window (D-17).** The merged tree can tick on tomtoolkit 3.1.0 with no whitenoise
+  installed (only the web process fails), so the window does not have to start at the merge commit. It
+  covers the environment upgrade, the backup and the migrate. The pause task prints a dry run of the
+  install before it pauses.
+- **Fresh-environment check (D-12).** `pip show` must report a final tomtoolkit release (3.2.2 or
+  later, never a pre-release).
+- **`.copier-answers.yml`.** Left as `main` has it.
+- **Snapshot merge form (D-18).** `git merge -s ours` of the merged hash into `issue37-code-only`, as
+  Phase 38 did, because a plain merge conflicts in the same four files; then the one snapshot commit.
+- **The installed cron line** lacks the `rc=0` handling the committed example has. Not this phase's
+  (D-17 restores the crontab byte for byte); reported to the developer in the planning summary.
+- **Requirement ids.** SYNC-09 to SYNC-25 were written into `.planning/REQUIREMENTS.md` on 2026-12-20.
+
+</post_research>
+
 <canonical_refs>
 ## Canonical References
 

@@ -18,6 +18,28 @@ Requirements for this milestone. Each maps to a roadmap phase.
 - [x] **SYNC-07**: The full suite (`python manage.py test solsys_code --exclude-tag=ephemeris_segfault`) passes on the merged tree with tomtoolkit 3.1.0; any failure caused by a tomtoolkit 3.0.1→3.1.0 or `main` change is fixed in FOMO code, not by skipping the test.
 - [x] **SYNC-08**: Draft PR #43's description is rewritten to describe what the branch delivers as of v2.4 (observation projector, allocation layer, unattended operation, tallies) and links `docs/runbooks/telescope_runs_calendar.rst`; the PR remains a draft.
 
+#### Second sync — Phase 43, added 2026-12-20
+
+Minted at planning from `.planning/phases/43-second-sync-with-main/43-CONTEXT.md` (D-01 to D-30) and `43-RESEARCH.md`. In SYNC-09 to SYNC-25, *the merged hash* is `main`'s head at the time of the merge, recorded in `.planning/phases/43-second-sync-with-main/43-COMMIT-LEDGER.md` (`e232274e` at planning time), and *the pre-merge head* is the branch head the merge started from, recorded in the same ledger. A move of `main` after the merge is neither a gap nor an owed sync (D-05). Counts given "at planning time" come from the research's scratch rehearsal and are re-measured when the task runs.
+
+- [ ] **SYNC-09**: `main`'s head at merge time (the merged hash) is merged into `issue37-telescope-runs-calendar` with `git merge` (not rebase) as one merge commit whose parents are the pre-merge head and the merged hash; `git merge-base --is-ancestor <merged hash> HEAD` exits 0; the merge commit holds `main`'s changes plus the resolutions of the files that conflicted at that hash and nothing else (no ruff rewrite, no hand lint fix, no wording edit outside a conflict hunk); the developer approved the resolved diff of each conflicting file before the commit. (D-01, D-02, D-03, D-05)
+- [ ] **SYNC-10**: The conflicts are resolved keeping both sides. For the four predicted at `e232274e`: `pyproject.toml` has every floor `main` has at the merged hash and the `deploy` extra, plus `timezonefinder>=6.0`, `tblib`, `graphifyy`, the branch's wider `[tool.ruff] exclude` list and the `[tool.coverage.run]` `concurrency` / `parallel` keys; `src/fomo/settings.py` has `main`'s WhiteNoise middleware lines and `WHITENOISE_ROOT` and the branch's absolute `from fomo.local_settings import *` with its `exc.name` guard, the test-only cache and hasher block still above that import; `solsys_code/views.py` has `main`'s `UTC` import and the branch's own changes; `CLAUDE.md` carries `main`'s CI-hardening sentence and the 3.11 to 3.14 wording inside the branch's list of deliberate divergences. `solsys_code.tests.test_settings_api_key_fold` and `solsys_code.tests.test_settings_test_overrides` pass. (D-04)
+- [ ] **SYNC-11**: `pyproject.toml` differs from `main`'s at the merged hash only by the branch-only additions (`timezonefinder>=6.0`, `tblib`, `graphifyy`, the wider ruff `exclude` list, the coverage keys): `git diff <merged hash>:pyproject.toml HEAD:pyproject.toml` shows nothing else, so `requires-python >=3.11`, `tomtoolkit>=3.2.2`, `whitenoise>=6.12.0`, the `deploy` extra with `gunicorn>=27.0.1`, `factory_boy >=3.3.3,<3.4`, `ruff>=0.17.6`, `setuptools>=84.2.1`, `setuptools_scm>=10.3.4` and `target-version = "py311"` are all present and no other floor is raised. (D-06)
+- [ ] **SYNC-12**: ruff is 0.17.6 everywhere it is referenced: both `ruff-pre-commit` hooks at `rev: v0.17.6`, the dev extra, and the lint/format commands and D-07 note in `CLAUDE.md`; `pre-commit run ruff --all-files` and `pre-commit run ruff-format --all-files` exit 0 and change no file; no rule was added to the `[tool.ruff.lint]` `ignore` or `per-file-ignores` lists to silence a finding (both lists are the same as in the merge commit). (D-06, D-08)
+- [ ] **SYNC-13**: Each ruff rewrite is a tool-only commit that holds only the output of its named hook command (`pre-commit run ruff --all-files`, then `pre-commit run ruff-format --all-files`): its changed files are exactly the files that command rewrote (43 and 2 at planning time), running the command again on the commit's parent gives the identical tree, no hand edit is inside either commit, and the commit message names the command. (D-07, D-30)
+- [ ] **SYNC-14**: The ruff findings the hook cannot fix (at planning time: two `F821` in `solsys_code/solsys_code_observatory/tests/test_utils.py` and one `SIM102` in `solsys_code/tests/test_pre_executed_notebooks.py`) are fixed in the code, in hand commits separate from the tool-only commits; none changes behaviour, and one that would is put to the developer first; if any touches a module in CLAUDE.md's notebook map, its paired notebook or runbook page is in the same plan. (D-08)
+- [ ] **SYNC-15**: CI and the hooks follow `main`'s files at the merged hash with the branch's deliberate divergences kept. From `main`: the Python `3.11` / `3.12` / `3.14` matrix, the job and step timeouts, the ObsCodes seed steps, and no `sudo apt-get update` outside the docs build. Kept from the branch: `--exclude-tag ephemeris_segfault` on every test step, `--parallel` with `coverage combine` on the CI unit-test step, `coverage erase` / `coverage combine` and `--exclude-tag migration` on the `django-test` hook, the smoke test left serial, and the `docs/notebooks/pre_executed/` hook path. The merged workflow and hook files were read line by line against this list. (D-09)
+- [ ] **SYNC-16**: In a brand-new Python 3.11 environment that installed the dev extras from the merged tree, `pip show` reports tomtoolkit 3.2.2 or later (a final release, not a pre-release), whitenoise 6.12.0 or later and ruff 0.17.6 or later, and `python manage.py test --exclude-tag functional --exclude-tag ephemeris_segfault --parallel` and `python manage.py test --tag functional` both end `OK`. Every test broken by tomtoolkit 3.1.0 to 3.2.2 or by a `main` change is fixed in FOMO code: between the pre-merge head and HEAD no skip decorator, `skipTest`, `expectedFailure` or new exclusion tag was added under `solsys_code/` other than what `main` brought. (D-10, D-12)
+- [ ] **SYNC-17**: `.planning/phases/43-second-sync-with-main/43-OVERRIDE-COMPARISON.md` compares the three `tom_calendar` overrides (`solsys_code/calendar_urls.py`, `src/templates/tom_calendar/partials/calendar.html`, `src/templates/tom_calendar/partials/event_form.html`), and the two other templates that shadow tomtoolkit's (`tom_common/index.html`, `tom_targets/partials/module_buttons.html`), with tomtoolkit 3.2.2's installed copies and records the result; an upstream change an override hides is fixed in this phase; `EventFormHeaderMatchesUpstreamTest` is pinned to 3.2.2, with its snapshot renamed and regenerated, and passes. (D-11)
+- [ ] **SYNC-18**: The unit suite passes in a throwaway Python 3.14 environment that installed the dev extras from the merged tree, before anything is pushed; a 3.14 failure in FOMO's own code is fixed in code, and one inside `timezonefinder`, `h3`, `cffi`, `flatbuffers`, `tblib` or `graphifyy` was put to the developer at a checkpoint, with nothing pinned or dropped without that. (D-13, D-14)
+- [ ] **SYNC-19**: The developer database is on tomtoolkit 3.2.2's schema. The migration was run first on a scratch copy (through `FOMO_DATABASE_PATH`, in a separate environment) and that trial's result is stated in the plan summary; the real database was backed up (`sqlite3` backup plus `PRAGMA integrity_check` returning `ok`, the backup file ignored by git) before `python manage.py migrate`; `python manage.py migrate --check` exits 0 afterwards; after each migrate every user's stored default target type equals `settings.TARGET_TYPE` (`NON_SIDEREAL`), and the summary lists the rows that had to be changed (none expected) and says whether 3.2.2's fix for TOMToolkit/tom_base#1753 covered this database. (D-15, D-16)
+- [ ] **SYNC-20**: The `run_unattended` cron line was paused for one short window that covered the working environment's upgrade, the backup and the migrate; the crontab afterwards is byte-identical to the copy saved before the pause (`cmp` succeeds and no paused-marker line is left); the task told the developer when the pause started and ended, and the summary records both times. (D-17)
+- [ ] **SYNC-21**: `main`'s deployment guide and the runbook read as one procedure: `docs/deploy/gunicorn_systemd.rst` has a short section on the unattended cron line that links to the runbook; the runbook's "Setting it up on a fresh host" steps keep their tested form and link back for the web-process side; a fact both pages need is stated once and referenced from the other; `deploy/cron/fomo.crontab.example` is the one crontab example, with `main`'s monthly `refresh_obscodes` line and `/var/lock/fomo` wording in step with runbook step 1; `solsys_code.tests.test_runbook_fresh_host` and `solsys_code.tests.test_check_unattended` pass; these edits are commits after the merge commit. (D-22, D-23, D-24)
+- [ ] **SYNC-22**: The branch was run once by hand under gunicorn from this checkout with `deploy/gunicorn.conf.py`, on a port other than 6729, with `DEBUG=False`, collected static files and a copy of the database; the developer looked at the calendar and campaign pages, the target list and the front page with their styles and scripts loading; `src/fomo/local_settings.py` is unchanged afterwards and the developer database was not written by the run; `deploy/install_service.sh` and `deploy/refresh_obscodes.sh` were not run from this checkout (`~/.config/systemd/user/fomo.service` and `~/.cache/sorcha/ObsCodes.json` carry the same modification times before and after the hand-run). (D-25, D-26)
+- [ ] **SYNC-23**: `issue37-code-only` has the merged hash as an ancestor and one new snapshot commit whose tree equals the synced branch's outside `.planning/` (`git diff --quiet <synced branch commit> origin/issue37-code-only -- . ':(exclude).planning'`), pushed with a plain push, never a force-push, after the developer approved; `issue37-telescope-runs-calendar` is pushed with a plain push at the same checkpoint; draft PR #43 is still a draft, all of its checks pass (at planning time: `build (3.11)`, `build (3.12)`, `build (3.14)`, `functional-tests`, `pre-commit-ci` and the docs `build`), and its body has a short v2.5 section, approved by the developer from `43-PR43-BODY.md`, with the sentence about staying a draft until Phases 39-42 land replaced by one that is true. (D-18, D-19, D-21)
+- [ ] **SYNC-24**: `CLAUDE.md`, `.planning/codebase/*.md` and (only if it is being edited anyway) `docs/installation.rst` name ruff 0.17.6, the Python 3.11 floor and the 3.11 to 3.14 CI range; `CLAUDE.md`'s `local_settings.py` line gives the path `src/fomo/local_settings.py` and says truthfully that this branch imports it as `fomo.local_settings`, not by relative import; its sentence on the CI unit-test step no longer claims a `coverage erase` that step does not have. (D-04, D-08)
+- [ ] **SYNC-25**: `.planning/phases/43-second-sync-with-main/43-COMMIT-LEDGER.md` records the merged hash, the pre-merge head, the merge commit, and for every later Phase 43 commit that changes a file outside `.planning/` its hash, its kind (merge, tool-only, hand, docs or snapshot), the command that produced a tool-only commit, the hooks skipped and why, and the suite's result line after it, so the re-verification phase can read which commits are tool-only without re-deriving it. (D-30)
+
 ### Calendar write access (ACCESS)
 
 - [x] **ACCESS-01**: An anonymous `POST` to any write endpoint wired in `solsys_code/calendar_urls.py` — `create-event`, `update-event`, `delete-event`, `create-todo`, `update-todo` — does not create, change or delete a row; the request is redirected to login (or refused), and a test per endpoint asserts the row count and the targeted row are unchanged. Which signed-in users may still write (any, or staff only) is decided in discuss-phase. (Phase 33 review WR-05, never fixed.)
@@ -125,6 +147,23 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SYNC-06 | Phase 38 | Complete |
 | SYNC-07 | Phase 38 | Complete |
 | SYNC-08 | Phase 38 | Complete |
+| SYNC-09 | Phase 43 | Pending |
+| SYNC-10 | Phase 43 | Pending |
+| SYNC-11 | Phase 43 | Pending |
+| SYNC-12 | Phase 43 | Pending |
+| SYNC-13 | Phase 43 | Pending |
+| SYNC-14 | Phase 43 | Pending |
+| SYNC-15 | Phase 43 | Pending |
+| SYNC-16 | Phase 43 | Pending |
+| SYNC-17 | Phase 43 | Pending |
+| SYNC-18 | Phase 43 | Pending |
+| SYNC-19 | Phase 43 | Pending |
+| SYNC-20 | Phase 43 | Pending |
+| SYNC-21 | Phase 43 | Pending |
+| SYNC-22 | Phase 43 | Pending |
+| SYNC-23 | Phase 43 | Pending |
+| SYNC-24 | Phase 43 | Pending |
+| SYNC-25 | Phase 43 | Pending |
 | ACCESS-01 | Phase 39 | Complete |
 | ACCESS-02 | Phase 39 | Complete |
 | WARN-01 | Phase 39 | Complete |
@@ -165,14 +204,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REVERIFY-03 | Phase 42 | Complete |
 
 **Coverage:**
-- v1 requirements: 46 total
-- Mapped to phases: 46 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 41.1: 15, Phase 42: 3, Phase 42.1: 4)
+- v1 requirements: 63 total
+- Mapped to phases: 63 (Phase 38: 8, Phase 39: 3, Phase 39.1: 4, Phase 40: 6, Phase 41: 3, Phase 41.1: 15, Phase 42: 3, Phase 42.1: 4, Phase 43: 17)
 - Unmapped: 0 ✓
 
 TRIAGE-02 is delivered by Phase 41: its triage note (`.planning/v2.5-TRIAGE.md`) produced FIX-01..FIX-15, mapped above to Phase 41.1, inserted after Phase 41 on 2026-10-12.
 
 FIX-16 and FIX-17 come from Phase 42's re-run of the archived Phase 36 report (gaps G1 and G2), and FIX-18 and FIX-19 from its re-run of the archived Phase 37 report (gaps G1 and G3); they are mapped above to Phase 42.1, inserted after Phase 42 on 2026-12-17.
 
+SYNC-09 to SYNC-25 were minted on 2026-12-20 at the planning of Phase 43 (the second sync with `main`, added that day), from `43-CONTEXT.md` and `43-RESEARCH.md`; they are mapped above to Phase 43. Phase 44 (re-verify after the second sync) has no requirement ids yet.
+
 ---
 *Requirements defined: 2026-10-06*
-*Last updated: 2026-12-19 — REVERIFY-01..03 complete (Phase 42 re-verification of the v2.4 reports)*
+*Last updated: 2026-12-20 — SYNC-09..25 added for Phase 43 (second sync with main)*

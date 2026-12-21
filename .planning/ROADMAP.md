@@ -673,7 +673,7 @@ Plans:
 
 **Goal**: The branch carries everything `main` has at the second merge — its Python 3.11 floor, tomtoolkit 3.2.2, WhiteNoise and the `deploy` extra, ruff 0.17.6 and the Python 3.11 / 3.12 / 3.14 CI matrix — the full suite passes on that tree, the developer database runs on tomtoolkit 3.2.2's schema, `main`'s deployment guide and the runbook read as one procedure, and draft PR #43 shows the synced branch with `main`'s CI green on it.
 **Depends on**: Phase 42.1
-**Requirements**: TBD (minted at planning as SYNC-09 onward)
+**Requirements**: SYNC-09, SYNC-10, SYNC-11, SYNC-12, SYNC-13, SYNC-14, SYNC-15, SYNC-16, SYNC-17, SYNC-18, SYNC-19, SYNC-20, SYNC-21, SYNC-22, SYNC-23, SYNC-24, SYNC-25
 **Context**: `.planning/phases/43-second-sync-with-main/43-CONTEXT.md` (decisions D-01 to D-30, 2026-12-20). `main` was `e232274e` at discuss time; the phase merges `main`'s head at merge time and every requirement that compares the branch with `main` names that merged hash. The ruff rewrite goes in tool-only commits so Phase 44 can re-run reports as deltas.
 **Plans**: 0 plans
 
