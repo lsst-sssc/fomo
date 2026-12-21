@@ -18,8 +18,7 @@ ephemeris module -- ``campaign_gap`` only depends on ``telescope_runs.sun_event`
 
 import logging
 import re
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -1443,7 +1442,7 @@ def _dismissed_attribution_rows(limit: int = 50) -> list:
     rows = list(CalendarEventDismissal.objects.select_related('event', 'run__campaign', 'dismissed_by')) + list(
         ObservationRecordDismissal.objects.select_related('observation_record', 'run__campaign', 'dismissed_by')
     )
-    rows.sort(key=lambda r: r.dismissed_at or datetime.min.replace(tzinfo=dt_timezone.utc), reverse=True)
+    rows.sort(key=lambda r: r.dismissed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
     return rows[:limit]
 
 
@@ -1471,7 +1470,7 @@ def _confirmed_attribution_rows(limit: int = 50) -> list:
     rows = list(event_rows) + list(
         CampaignRunObservation.objects.select_related('observation_record', 'run__campaign', 'confirmed_by')
     )
-    rows.sort(key=lambda r: r.confirmed_at or datetime.min.replace(tzinfo=dt_timezone.utc), reverse=True)
+    rows.sort(key=lambda r: r.confirmed_at or datetime.min.replace(tzinfo=UTC), reverse=True)
     return rows[:limit]
 
 

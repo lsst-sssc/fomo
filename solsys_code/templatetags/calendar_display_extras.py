@@ -34,8 +34,7 @@ T-osc-01/T-osc-02 mitigations).
 
 import hashlib
 from collections import defaultdict
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -792,7 +791,7 @@ def _window_start_or_max(record) -> datetime:
         # "Never raises" promise) inside list.sort(), taking down the whole modal response.
         # The observation projector's own event_fields_for() already catches this case via a
         # bare `except Exception`; this mirrors that discipline.
-        return datetime.max.replace(tzinfo=dt_timezone.utc)
+        return datetime.max.replace(tzinfo=UTC)
     return start
 
 

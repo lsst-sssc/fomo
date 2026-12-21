@@ -2,8 +2,7 @@ import csv
 import io
 import pathlib
 import tempfile
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -229,8 +228,8 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_end, date(2025, 7, 4))
         self.assertEqual(raw, '')
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 4, 8, 50, tzinfo=dt_timezone.utc))
-        self.assertEqual(end, datetime(2025, 7, 4, 11, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 4, 8, 50, tzinfo=UTC))
+        self.assertEqual(end, datetime(2025, 7, 4, 11, 50, tzinfo=UTC))
         self.assertFalse(ut_needs_review)
 
     def test_parse_obs_window_semicolon_typo(self):
@@ -241,8 +240,8 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_end, date(2025, 7, 6))
         self.assertEqual(raw, '')
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 6, 17, 45, tzinfo=dt_timezone.utc))
-        self.assertEqual(end, datetime(2025, 7, 6, 18, 55, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 6, 17, 45, tzinfo=UTC))
+        self.assertEqual(end, datetime(2025, 7, 6, 18, 55, tzinfo=UTC))
         self.assertFalse(ut_needs_review)
 
     def test_parse_obs_window_approximate_hour(self):
@@ -253,7 +252,7 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_end, date(2025, 7, 3))
         self.assertEqual(raw, '')
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 3, 1, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 3, 1, 0, tzinfo=UTC))
         self.assertIsNone(end)
         self.assertFalse(ut_needs_review)
 
@@ -266,7 +265,7 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_end, date(2025, 7, 16))
         self.assertEqual(raw, '')
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 16, 19, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 16, 19, 0, tzinfo=UTC))
         self.assertIsNone(end)
         self.assertFalse(ut_needs_review)
 
@@ -279,8 +278,8 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_end, date(2025, 7, 16))
         self.assertEqual(raw, '')
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 16, 20, 50, tzinfo=dt_timezone.utc))
-        self.assertEqual(end, datetime(2025, 7, 16, 23, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 16, 20, 50, tzinfo=UTC))
+        self.assertEqual(end, datetime(2025, 7, 16, 23, 50, tzinfo=UTC))
         self.assertFalse(ut_needs_review)
 
     def test_parse_obs_window_hhmm_range_am_marker_noop(self):
@@ -291,8 +290,8 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_start, date(2025, 7, 16))
         self.assertEqual(window_end, date(2025, 7, 16))
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 16, 8, 50, tzinfo=dt_timezone.utc))
-        self.assertEqual(end, datetime(2025, 7, 16, 11, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 16, 8, 50, tzinfo=UTC))
+        self.assertEqual(end, datetime(2025, 7, 16, 11, 50, tzinfo=UTC))
         self.assertFalse(ut_needs_review)
 
     def test_parse_obs_window_blank_time_falls_back_to_midnight(self):
@@ -301,7 +300,7 @@ class TestCampaignUtils(TestCase):
         self.assertEqual(window_end, date(2025, 7, 6))
         self.assertEqual(raw, '')
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 6, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 6, 0, 0, tzinfo=UTC))
         self.assertIsNone(end)
         self.assertTrue(ut_needs_review)  # CR-02: fallback must be flagged for collision detection
 
@@ -312,7 +311,7 @@ class TestCampaignUtils(TestCase):
         )
         self.assertEqual(window_start, date(2025, 7, 6))
         self.assertFalse(needs_review)
-        self.assertEqual(start, datetime(2025, 7, 6, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(start, datetime(2025, 7, 6, 0, 0, tzinfo=UTC))
         self.assertTrue(ut_needs_review)
 
     def test_parse_obs_window_blank_date_returns_tbd_tuple(self):

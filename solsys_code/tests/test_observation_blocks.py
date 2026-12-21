@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, TestCase
@@ -497,8 +497,8 @@ class TestFomoFacilityStatus(TestCase):
         FomoLCOFacility().update_observation_status('123')
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC))
 
     @patch('solsys_code.observation_blocks.make_request')
     def test_update_observation_status_stores_the_placed_block_over_a_failed_one(self, mock_make_request):
@@ -514,8 +514,8 @@ class TestFomoFacilityStatus(TestCase):
         FomoLCOFacility().update_observation_status('123')
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=UTC))
 
     @patch('solsys_code.observation_blocks.make_request')
     def test_status_with_no_blocks_has_no_times(self, mock_make_request):
@@ -636,15 +636,15 @@ class TestFomoFacilityStatus(TestCase):
             observation_id='123',
             status='PENDING',
             parameters={},
-            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=UTC),
         )
 
     def _assert_record_unchanged(self, record):
         record.refresh_from_db()
         self.assertEqual(record.status, 'PENDING')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
 
     @patch('solsys_code.observation_blocks.make_request')
     def test_update_observation_status_writes_nothing_when_the_block_list_is_not_a_list(self, mock_make_request):

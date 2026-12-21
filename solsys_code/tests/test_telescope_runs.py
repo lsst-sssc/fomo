@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -83,8 +83,8 @@ class TestTelescopeRuns(TestCase):
         return super().setUp()
 
     def _assert_time_close(self, computed: Time, expected_iso: str, max_seconds: float = 120.0) -> None:
-        expected = datetime.fromisoformat(expected_iso).replace(tzinfo=timezone.utc)
-        computed_dt = computed.to_datetime(timezone=timezone.utc)
+        expected = datetime.fromisoformat(expected_iso).replace(tzinfo=UTC)
+        computed_dt = computed.to_datetime(timezone=UTC)
         delta = abs((computed_dt - expected).total_seconds())
         self.assertLessEqual(delta, max_seconds, f'{computed_dt} not within {max_seconds}s of {expected}')
 
@@ -214,8 +214,8 @@ class TestTelescopeRuns(TestCase):
         self._assert_time_close(twilight_start, twi_start_ref)
 
         santiago = ZoneInfo('America/Santiago')
-        twilight_end_local = twilight_end.to_datetime(timezone=timezone.utc).astimezone(santiago)
-        twilight_start_local = twilight_start.to_datetime(timezone=timezone.utc).astimezone(santiago)
+        twilight_end_local = twilight_end.to_datetime(timezone=UTC).astimezone(santiago)
+        twilight_start_local = twilight_start.to_datetime(timezone=UTC).astimezone(santiago)
         self.assertEqual((twilight_end_local.hour, twilight_end_local.minute), (19, 16))
         self.assertEqual((twilight_start_local.hour, twilight_start_local.minute), (6, 8))
 

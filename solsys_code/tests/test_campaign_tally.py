@@ -16,8 +16,7 @@ targets).
 
 import ast
 import inspect
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -153,16 +152,16 @@ class TestBuildTallyCacheKey(TestCase):
     the projector narrows" true rather than aspirational."""
 
     def test_different_stamps_produce_different_keys(self):
-        a = build_tally_cache_key(1, datetime(2026, 1, 1, tzinfo=dt_timezone.utc))
-        b = build_tally_cache_key(1, datetime(2026, 1, 2, tzinfo=dt_timezone.utc))
+        a = build_tally_cache_key(1, datetime(2026, 1, 1, tzinfo=UTC))
+        b = build_tally_cache_key(1, datetime(2026, 1, 2, tzinfo=UTC))
         self.assertNotEqual(a, b)
 
     def test_same_stamp_produces_the_same_key(self):
-        stamp = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
+        stamp = datetime(2026, 1, 1, tzinfo=UTC)
         self.assertEqual(build_tally_cache_key(1, stamp), build_tally_cache_key(1, stamp))
 
     def test_none_stamp_differs_from_a_real_stamp(self):
-        stamp = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
+        stamp = datetime(2026, 1, 1, tzinfo=UTC)
         self.assertNotEqual(build_tally_cache_key(1, None), build_tally_cache_key(1, stamp))
 
     def test_none_stamp_is_stable_across_calls(self):
@@ -236,8 +235,8 @@ class TestNightCountsForRun(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 4, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 4, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         self.assertEqual(
             night_counts_for_run(run),
@@ -250,14 +249,14 @@ class TestNightCountsForRun(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 5, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 5, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 5, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 5, 30, tzinfo=UTC),
         )
         counts = night_counts_for_run(run)
         self.assertEqual(counts['nights_observed'], 1)
@@ -270,14 +269,14 @@ class TestNightCountsForRun(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 12, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 12, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 12, 30, tzinfo=UTC),
         )
         # Assert directly against observing_night() itself, so this test also pins that no
         # local re-derivation of the night rule has crept into night_counts_for_run().
         from solsys_code.telescope_runs import observing_night
 
-        expected_night = observing_night(datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc), self.site_zone)
+        expected_night = observing_night(datetime(2026, 7, 10, 12, 0, tzinfo=UTC), self.site_zone)
         self.assertEqual(expected_night, date(2026, 7, 9))
         counts = night_counts_for_run(run)
         self.assertEqual(counts['nights_observed'], 1)
@@ -287,8 +286,8 @@ class TestNightCountsForRun(CampaignTallyTestBase):
         self._link_record(
             run,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         counts = night_counts_for_run(run)
         self.assertEqual(counts, {'nights_observed': 0, 'nights_scheduled': 1, 'nights_failed': 0})
@@ -299,8 +298,8 @@ class TestNightCountsForRun(CampaignTallyTestBase):
             self._link_record(
                 run,
                 status=status,
-                scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-                scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+                scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+                scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
             )
         counts = night_counts_for_run(run)
         # All three land on the same night -- de-duplicated to one failed night.
@@ -312,8 +311,8 @@ class TestNightCountsForRun(CampaignTallyTestBase):
         self._link_record(
             run,
             status='WINDOW_EXPIRED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
             parameters={'took_data': True},
         )
         self.assertIn(status_vocabulary.DisplayState.PART_OBSERVED, campaign_tally._NIGHT_CLAIMING_STATES)
@@ -333,7 +332,7 @@ class TestNightCountsForRun(CampaignTallyTestBase):
         self._link_record(
             run,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
             scheduled_end=None,
         )
         self.assertEqual(
@@ -363,8 +362,8 @@ class TestNightCountsForRun(CampaignTallyTestBase):
             run,
             facility='NOT_A_CONFIGURED_FACILITY',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self.assertEqual(
             night_counts_for_run(run),
@@ -415,8 +414,8 @@ class TestNightCountsPerRecordSite(CampaignTallyTestBase):
         run = self._class_wide_run()
         # coj 07-10 10:00 UTC is 20:00 Sydney -> night 07-10; ogg 07-10 12:00 UTC is 02:00
         # Honolulu on 07-10 -> night 07-09. UTC keying would call both 07-10.
-        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
-        self._observed(run, datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
+        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 10, 12, 0, tzinfo=UTC), self.OGG_2M)
         self.assertEqual(
             night_counts_for_run(run),
             {'nights_observed': 2, 'nights_scheduled': 0, 'nights_failed': 0},
@@ -425,26 +424,26 @@ class TestNightCountsPerRecordSite(CampaignTallyTestBase):
     def test_two_records_on_one_site_local_night_count_once(self):
         run = self._class_wide_run()
         # 10:00 and 16:00 UTC are 20:00 and 02:00 (next day) Sydney: both night 07-10.
-        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
-        self._observed(run, datetime(2026, 7, 10, 16, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 10, 16, 0, tzinfo=UTC), self.COJ_1M)
         self.assertEqual(night_counts_for_run(run)['nights_observed'], 1)
 
     def test_one_night_date_at_two_sites_counts_once(self):
         run = self._class_wide_run()
         # coj 07-10 10:00 UTC -> night 07-10; ogg 07-11 08:00 UTC is 22:00 Honolulu on
         # 07-10 -> also night 07-10. The key is the date alone, not (site, date).
-        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
-        self._observed(run, datetime(2026, 7, 11, 8, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
+        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 11, 8, 0, tzinfo=UTC), self.OGG_2M)
         self.assertEqual(night_counts_for_run(run)['nights_observed'], 1)
 
     def test_class_wide_run_counts_a_placed_block_as_scheduled_and_an_expired_request_as_failed(self):
         run = self._class_wide_run()
-        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
         self._link_record(
             run,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 20, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 20, 10, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 20, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 20, 10, 30, tzinfo=UTC),
             parameters={},
         )
         self._link_record(
@@ -462,8 +461,8 @@ class TestNightCountsPerRecordSite(CampaignTallyTestBase):
     def test_record_without_observed_site_on_a_site_less_run_uses_the_utc_date(self):
         run = self._class_wide_run()
         # Two UTC calendar dates; a noon anchor would call both the same night.
-        self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=dt_timezone.utc), {})
-        self._observed(run, datetime(2026, 7, 11, 0, 30, tzinfo=dt_timezone.utc), {})
+        self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=UTC), {})
+        self._observed(run, datetime(2026, 7, 11, 0, 30, tzinfo=UTC), {})
         self.assertEqual(night_counts_for_run(run)['nights_observed'], 2)
 
     def test_unmapped_observed_site_falls_back_to_the_runs_site(self):
@@ -472,10 +471,10 @@ class TestNightCountsPerRecordSite(CampaignTallyTestBase):
         run = self._class_wide_run(site=self.site, site_raw='F65')
         # coj 07-10 10:00 UTC uses its own site: Sydney night 07-10 (run-site-first would
         # make it Honolulu night 07-09).
-        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
         # The unmapped record falls back to the run's site: 07-11 08:00 UTC is 22:00
         # Honolulu on 07-10 -> night 07-10 (a UTC fallback would make it 07-11).
-        self._observed(run, datetime(2026, 7, 11, 8, 0, tzinfo=dt_timezone.utc), self.UNMAPPED)
+        self._observed(run, datetime(2026, 7, 11, 8, 0, tzinfo=UTC), self.UNMAPPED)
         self.assertEqual(night_counts_for_run(run)['nights_observed'], 1)
 
     def test_unusable_run_timezone_and_messy_observed_site_fall_back_to_the_utc_date(self):
@@ -490,24 +489,24 @@ class TestNightCountsPerRecordSite(CampaignTallyTestBase):
             observations_type=Observatory.OPTICAL_OBSTYPE,
         )
         run = self._class_wide_run(site=bad_site, site_raw='Z99')
-        self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=dt_timezone.utc), {'observed_site': None})
-        self._observed(run, datetime(2026, 7, 11, 0, 30, tzinfo=dt_timezone.utc), {'observed_site': 42})
+        self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=UTC), {'observed_site': None})
+        self._observed(run, datetime(2026, 7, 11, 0, 30, tzinfo=UTC), {'observed_site': 42})
         self.assertEqual(night_counts_for_run(run)['nights_observed'], 2)
 
     def test_single_site_run_result_is_unchanged_when_records_were_observed_there(self):
         run = self._make_run()
         # Honolulu nights: 07-10 12:00 UTC -> 07-09; 07-10 06:00 UTC -> 07-09; 07-11 12:00 -> 07-10.
-        self._observed(run, datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
-        self._observed(run, datetime(2026, 7, 10, 6, 0, tzinfo=dt_timezone.utc), {})
-        self._observed(run, datetime(2026, 7, 11, 12, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
+        self._observed(run, datetime(2026, 7, 10, 12, 0, tzinfo=UTC), self.OGG_2M)
+        self._observed(run, datetime(2026, 7, 10, 6, 0, tzinfo=UTC), {})
+        self._observed(run, datetime(2026, 7, 11, 12, 0, tzinfo=UTC), self.OGG_2M)
         self.assertEqual(night_counts_for_run(run)['nights_observed'], 2)
 
     def test_night_counts_issue_one_query_for_the_whole_run(self):
         run = self._class_wide_run()
-        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
-        self._observed(run, datetime(2026, 7, 11, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
-        self._observed(run, datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
-        self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=dt_timezone.utc), self.LSC_1M)
+        self._observed(run, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 11, 10, 0, tzinfo=UTC), self.COJ_1M)
+        self._observed(run, datetime(2026, 7, 10, 12, 0, tzinfo=UTC), self.OGG_2M)
+        self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=UTC), self.LSC_1M)
         with self.assertNumQueries(1):
             night_counts_for_run(run)
 
@@ -515,18 +514,18 @@ class TestNightCountsPerRecordSite(CampaignTallyTestBase):
         for site_parameters in (self.CPT_1M, self.LSC_1M, self.TFN_1M):
             with self.subTest(site=site_parameters['observed_site']):
                 run = self._class_wide_run()
-                self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=dt_timezone.utc), site_parameters)
+                self._observed(run, datetime(2026, 7, 10, 23, 30, tzinfo=UTC), site_parameters)
                 # 30 minutes from 23:50 UTC: the exposure itself crosses 00:00 UTC.
-                self._observed(run, datetime(2026, 7, 10, 23, 50, tzinfo=dt_timezone.utc), site_parameters)
-                self._observed(run, datetime(2026, 7, 11, 1, 30, tzinfo=dt_timezone.utc), site_parameters)
+                self._observed(run, datetime(2026, 7, 10, 23, 50, tzinfo=UTC), site_parameters)
+                self._observed(run, datetime(2026, 7, 11, 1, 30, tzinfo=UTC), site_parameters)
                 self.assertEqual(night_counts_for_run(run)['nights_observed'], 1)
 
     def test_rollup_of_class_wide_runs_is_the_sum_of_their_tallies(self):
         run_a = self._class_wide_run(campaign=self.campaign, telescope_instrument='LCO 1m0 / Sinistro A')
         run_b = self._class_wide_run(campaign=self.campaign, telescope_instrument='LCO 1m0 / Sinistro B')
-        self._observed(run_a, datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc), self.COJ_1M)
-        self._observed(run_b, datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
-        self._observed(run_b, datetime(2026, 7, 11, 12, 0, tzinfo=dt_timezone.utc), self.OGG_2M)
+        self._observed(run_a, datetime(2026, 7, 10, 10, 0, tzinfo=UTC), self.COJ_1M)
+        self._observed(run_b, datetime(2026, 7, 10, 12, 0, tzinfo=UTC), self.OGG_2M)
+        self._observed(run_b, datetime(2026, 7, 11, 12, 0, tzinfo=UTC), self.OGG_2M)
 
         rollup = campaign_rollup(self.campaign)
         self.assertEqual(rollup['nights_observed'], 3)
@@ -619,8 +618,8 @@ class TestGetOrComputeTallyFreshness(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
 
         second = get_or_compute_tally(run)
@@ -632,8 +631,8 @@ class TestGetOrComputeTallyFreshness(CampaignTallyTestBase):
         record = self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         version = link_counts_for_runs([run.pk])[run.pk]['records_version']
         self.assertEqual(version, record.modified)
@@ -653,8 +652,8 @@ class TestGetOrComputeTallyFreshness(CampaignTallyTestBase):
         newer = self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         first = get_or_compute_tally(run)
         self.assertEqual(first['records'], 1)
@@ -669,8 +668,8 @@ class TestGetOrComputeTallyFreshness(CampaignTallyTestBase):
             facility='LCO',
             observation_id=f'obs-pre-existing-{uuid4().hex[:8]}',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 9, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 9, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 9, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 9, 3, 30, tzinfo=UTC),
             parameters={},
         )
         ObservationRecord.objects.filter(pk=older.pk).update(modified=newer.modified - timedelta(days=1))
@@ -709,14 +708,14 @@ class TestGetOrComputeTallyFreshness(CampaignTallyTestBase):
         older = self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         newer = self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=UTC),
         )
         ObservationRecord.objects.filter(pk=older.pk).update(modified=newer.modified - timedelta(days=1))
 
@@ -939,8 +938,8 @@ class TestCampaignRollup(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         rollup = campaign_rollup(self.campaign)
         self.assertEqual(rollup['runs'], 0)
@@ -990,14 +989,14 @@ class TestCampaignRollup(CampaignTallyTestBase):
         self._link_record(
             run1,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self._link_record(
             run2,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=UTC),
         )
         rollup = campaign_rollup(self.campaign)
         self.assertEqual(rollup['runs'], 2)
@@ -1554,8 +1553,8 @@ class TestCampaignRecordsVersion(CampaignTallyTestBase):
         record = self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self.assertEqual(campaign_records_version(self.campaign), record.modified)
 
@@ -1564,8 +1563,8 @@ class TestCampaignRecordsVersion(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self.assertIsNone(campaign_records_version(self.campaign))
 
@@ -1594,8 +1593,8 @@ class TestTallyNeverWritesRunStatus(CampaignTallyTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         before = CampaignRun.objects.get(pk=run.pk).run_status
         self._exercise_every_entry_point(run)

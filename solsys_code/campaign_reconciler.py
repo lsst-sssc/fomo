@@ -49,9 +49,8 @@ gain the same event attribution a per-night run's do (F5, quick task 261001-smo)
 
 import logging
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from datetime import time as dt_time
-from datetime import timezone as dt_timezone
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -405,8 +404,8 @@ def _write_container_event(run: CampaignRun, *, dry_run: bool) -> ReconcileResul
         'proposal': run.proposal_code,
         'telescope': telescope,
         'instrument': instrument,
-        'start_time': datetime.combine(run.window_start, dt_time(0, 0), tzinfo=dt_timezone.utc),
-        'end_time': datetime.combine(run.window_end, dt_time(23, 59), tzinfo=dt_timezone.utc),
+        'start_time': datetime.combine(run.window_start, dt_time(0, 0), tzinfo=UTC),
+        'end_time': datetime.combine(run.window_end, dt_time(23, 59), tzinfo=UTC),
     }
     existing = CalendarEvent.objects.filter(url=url).first()
     if not _may_write(existing, run):

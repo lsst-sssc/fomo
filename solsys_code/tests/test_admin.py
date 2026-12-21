@@ -21,8 +21,7 @@ admin test client rather than by eyeballing the ModelAdmin class definitions:
 """
 
 import re
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 from django.contrib import admin as django_admin
@@ -134,13 +133,13 @@ class CalendarEventMetaStandaloneAdminPkFreezeTests(TestCase):
         )
         cls.original_event = CalendarEvent.objects.create(
             title='Original standalone event',
-            start_time=datetime(2025, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 9, 2, 6, 0, tzinfo=UTC),
         )
         cls.other_event = CalendarEvent.objects.create(
             title='Hijack target standalone event',
-            start_time=datetime(2025, 9, 3, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 9, 4, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 9, 3, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 9, 4, 6, 0, tzinfo=UTC),
         )
         cls.meta = CalendarEventMeta.objects.create(event=cls.original_event, is_verified=True)
 
@@ -224,8 +223,8 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         )
         cls.event = CalendarEvent.objects.create(
             title='CR-02 standalone audit event',
-            start_time=datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 6, 0, tzinfo=UTC),
         )
         cls.meta = CalendarEventMeta.objects.create(event=cls.event, run=None, is_verified=True)
 
@@ -307,7 +306,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         self.assertGreaterEqual(self.meta.confirmed_at, before)
 
     def test_unrelated_edit_does_not_restamp(self) -> None:
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
 
         response = self.client.post(
@@ -329,7 +328,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         by hand, so this test needs no edit if a fourth key is ever added to that set --
         iterating the exported set is what makes it a drift guard rather than a duplicate of
         the constant's own field list."""
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
         event_snapshot = {
             'title': self.event.title,
@@ -378,7 +377,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
         function-local import resolves at call time, so the patched key is visible to
         ``save_model()`` without any import juggling.
         """
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
 
         with patch.dict('solsys_code.campaign_utils.UNLINK_CLEARED_FIELDS', {'_wr02_sentinel': None}):
@@ -396,7 +395,7 @@ class CalendarEventMetaStandaloneAdminAuditStampTests(TestCase):
             self.assertIsNone(obj.confirmed_at)
 
     def test_repointing_the_run_restamps_to_the_acting_user(self) -> None:
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         self._link_to_run_a_with_other_staffer(original_confirmed_at)
 
         response = self.client.post(
@@ -534,8 +533,8 @@ class CampaignRunAdminInlinesTests(TestCase):
         keeping the corrected docstring and runbook bullet true rather than assumed."""
         event = CalendarEvent.objects.create(
             title='WR-06 inline attribution-field probe',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=self.campaign_run, is_verified=True)
 
@@ -601,7 +600,7 @@ class CampaignRunAdminInlinesTests(TestCase):
     def test_save_formset_does_not_restamp_on_edit(self) -> None:
         """D-07: editing an existing CampaignRunObservation row through the admin must not
         overwrite its original confirmed_by/confirmed_at."""
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         link = CampaignRunObservation.objects.create(
             run=self.campaign_run,
             observation_record=self.record_1,
@@ -746,8 +745,8 @@ class CampaignRunAdminInlinesTests(TestCase):
         """
         event = CalendarEvent.objects.create(
             title='Inline test event',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         request = self._staff_request(self.staff_user)
         inline = CalendarEventMetaInline(CampaignRun, django_admin.site)
@@ -777,10 +776,10 @@ class CampaignRunAdminInlinesTests(TestCase):
         mirrors the CampaignRunObservation edit-does-not-restamp contract above."""
         event = CalendarEvent.objects.create(
             title='Already-owned inline event',
-            start_time=datetime(2025, 7, 6, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 7, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 6, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 7, 6, 0, tzinfo=UTC),
         )
-        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=dt_timezone.utc)
+        original_confirmed_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         meta = CalendarEventMeta.objects.create(
             event=event,
             run=self.campaign_run,
@@ -823,13 +822,13 @@ class CampaignRunAdminInlinesTests(TestCase):
         the blank "Add another" row keeps a usable widget."""
         original_event = CalendarEvent.objects.create(
             title='Original inline event',
-            start_time=datetime(2025, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 8, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 8, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 8, 2, 6, 0, tzinfo=UTC),
         )
         other_event = CalendarEvent.objects.create(
             title='Hijack target event',
-            start_time=datetime(2025, 8, 3, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 8, 4, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 8, 3, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 8, 4, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=original_event, run=self.campaign_run, is_verified=True)
 
@@ -907,8 +906,8 @@ class CalendarEventMetaLabelLegibilityTests(TestCase):
         for title, start_date in fixture_rows:
             event = CalendarEvent.objects.create(
                 title=title,
-                start_time=datetime(start_date.year, start_date.month, start_date.day, 22, 0, tzinfo=dt_timezone.utc),
-                end_time=datetime(start_date.year, start_date.month, start_date.day, 23, 0, tzinfo=dt_timezone.utc),
+                start_time=datetime(start_date.year, start_date.month, start_date.day, 22, 0, tzinfo=UTC),
+                end_time=datetime(start_date.year, start_date.month, start_date.day, 23, 0, tzinfo=UTC),
             )
             CalendarEventMeta.objects.create(event=event, is_verified=True)
 
@@ -1357,8 +1356,8 @@ class CalendarEventMetaObservationLinksReadOnlyTests(TestCase):
         cls.group = ObservationGroup.objects.create(name='obs-links-readonly-group')
         cls.event = CalendarEvent.objects.create(
             title='PROJ-04 read-only exposure event',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         cls.meta = CalendarEventMeta.objects.create(
             event=cls.event, is_verified=True, observation_record=None, observation_group=None

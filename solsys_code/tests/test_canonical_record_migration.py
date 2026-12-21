@@ -10,8 +10,7 @@ relying entirely on the unrepeatable manual proof already run once against a scr
 of the dev DB (26-DECISION.md Criterion 4, Task 2 of this plan).
 """
 
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -39,18 +38,18 @@ class TestCompanionRecordRenamePreservesHistory(TransactionTestCase):
 
         event_a = CalendarEvent.objects.create(
             title='Event A',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
         event_b = CalendarEvent.objects.create(
             title='Event B',
-            start_time=datetime(2026, 7, 8, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 9, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 8, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 9, 6, 0, tzinfo=UTC),
         )
         event_c = CalendarEvent.objects.create(
             title='Event C',
-            start_time=datetime(2026, 7, 9, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 6, 0, tzinfo=UTC),
         )
 
         # Seed a mix of is_verified=True/False across two events, so a silent table drop

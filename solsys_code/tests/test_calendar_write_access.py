@@ -18,8 +18,7 @@ Each expected login Location is built with the same call the code under test mak
 
 import inspect
 import re
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth.models import User
@@ -51,8 +50,8 @@ def make_event() -> CalendarEvent:
     return CalendarEvent.objects.create(
         title='Keep me',
         description='keep this description',
-        start_time=datetime(2026, 7, 4, 20, 0, tzinfo=dt_timezone.utc),
-        end_time=datetime(2026, 7, 4, 21, 0, tzinfo=dt_timezone.utc),
+        start_time=datetime(2026, 7, 4, 20, 0, tzinfo=UTC),
+        end_time=datetime(2026, 7, 4, 21, 0, tzinfo=UTC),
         url='https://example.org/keep',
         user='keeper',
         proposal='KEEP-001',

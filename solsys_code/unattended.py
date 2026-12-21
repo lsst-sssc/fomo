@@ -28,8 +28,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, tzinfo
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -696,7 +695,7 @@ def load_state() -> dict:
         logger.warning('unattended state file has an unparseable notified_at -- ignoring the whole record')
         return {'failing_steps': [], 'notified_at': None}
     if notified_at is not None and notified_at.tzinfo is None:
-        notified_at = notified_at.replace(tzinfo=dt_timezone.utc)
+        notified_at = notified_at.replace(tzinfo=UTC)
 
     return {
         'failing_steps': sorted(failing_steps),
@@ -719,7 +718,7 @@ def _reap_stale_temp_files(directory: Path, filename: str) -> None:
     write that follows.
     """
     threshold_seconds = _CRON_TICK_INTERVAL.total_seconds()
-    now = datetime.now(dt_timezone.utc).timestamp()
+    now = datetime.now(UTC).timestamp()
     with suppress(OSError):
         for candidate in directory.glob(f'.{filename}.*.tmp'):
             with suppress(OSError):
@@ -871,7 +870,7 @@ def _host_timezone() -> tzinfo:
         with _HOST_LOCALTIME_PATH.open('rb') as fh:
             return ZoneInfo.from_file(fh)
     except Exception:  # noqa: BLE001 -- see docstring: this must never raise
-        return dt_timezone.utc
+        return UTC
 
 
 def _local_timestamp(moment: datetime) -> str:
@@ -903,7 +902,7 @@ def _banner_timestamp(moment: datetime) -> str:
     Returns:
         str: e.g. ``'2026-09-27T00:45:06+00:00 (local 2026-09-26T17:45:06-07:00)'``.
     """
-    utc = moment.astimezone(dt_timezone.utc).isoformat(timespec='seconds')
+    utc = moment.astimezone(UTC).isoformat(timespec='seconds')
     return f'{utc} (local {_local_timestamp(moment)})'
 
 
@@ -1010,7 +1009,7 @@ def run_tick(dry_run: bool = False, only_step: str | None = None) -> TickResult:
     if only_step is not None and only_step not in dict(STEPS):
         raise ValueError(f'Unknown step {only_step!r} -- must be one of {[name for name, _ in STEPS]!r}')
 
-    now = datetime.now(dt_timezone.utc)
+    now = datetime.now(UTC)
     quiet = dry_run or only_step is not None
 
     try:
@@ -1038,7 +1037,7 @@ def run_tick(dry_run: bool = False, only_step: str | None = None) -> TickResult:
             # END banner always carries the identical timestamp as its own START line
             # (so no tick's duration is ever readable from the log), and a long tick's
             # reminder timing drifts by the tick's own duration.
-            end_time = datetime.now(dt_timezone.utc)
+            end_time = datetime.now(UTC)
 
             if not quiet:
                 failing_steps = sorted(result.name for result in results if result.failed)

@@ -7,8 +7,7 @@ ALLOC-03 (the observation handoff) and the D-09/D-10 dispatch seam in
 """
 
 import inspect
-from datetime import date, datetime, time, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -192,10 +191,10 @@ class TestEndToEndAllocationNight(AllocationProjectorTestBase):
             self.assertIsNone(event.target_list)
             expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
             self.assertEqual(
-                event.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+                event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
             )
             self.assertEqual(
-                event.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+                event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
             )
 
     def test_cancelled_run_status_prefixes_title_and_flip_back_refreshes_in_place(self):
@@ -308,7 +307,7 @@ class TestObservationHandoff(AllocationProjectorTestBase):
 
     def test_linked_placed_record_retires_its_night(self):
         run = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 11))
-        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=1)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
         site_zone = ZoneInfo(self.chilean_site.timezone)
@@ -324,7 +323,7 @@ class TestObservationHandoff(AllocationProjectorTestBase):
 
     def test_unlinking_restores_the_retired_night_with_a_fresh_event(self):
         run = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 11))
-        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=1)
         _record, link = self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
         reconcile_run(run)
@@ -357,7 +356,7 @@ class TestObservationHandoff(AllocationProjectorTestBase):
 
     def test_terminal_negative_record_keeps_its_night_retired(self):
         run = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 11))
-        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=1)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end, status='WINDOW_EXPIRED')
 
@@ -383,8 +382,8 @@ class TestObservationHandoff(AllocationProjectorTestBase):
         night = date(2026, 7, 9)
         run = self._make_run(window_start=night, window_end=night)
         legacy_url = f'RUN:{run.pk}:{night.isoformat()}'
-        legacy_start = datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc)
-        legacy_end = datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc)
+        legacy_start = datetime(2026, 7, 9, 23, 0, tzinfo=UTC)
+        legacy_end = datetime(2026, 7, 10, 10, 0, tzinfo=UTC)
         legacy_event = CalendarEvent.objects.create(
             title='NTT EFOSC2',
             url=legacy_url,
@@ -423,14 +422,14 @@ class TestRetirePathLegacyEventGuard(AllocationProjectorTestBase):
             url=legacy_url,
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         staff_user = User.objects.create(username='retire-staffer')
         CalendarEventMeta.objects.create(
             event=legacy_event, run=run, confirmed_by=staff_user, confirmed_at=timezone.now()
         )
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         result = reconcile_run(run)
@@ -462,11 +461,11 @@ class TestRetirePathLegacyEventGuard(AllocationProjectorTestBase):
             url=legacy_url,
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=other_run)
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         result = reconcile_run(run)
@@ -491,11 +490,11 @@ class TestRetirePathLegacyEventGuard(AllocationProjectorTestBase):
             url=legacy_url,
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         self.assertFalse(CalendarEventMeta.objects.filter(event=legacy_event).exists())
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         result = reconcile_run(run)
@@ -517,11 +516,11 @@ class TestRetirePathLegacyEventGuard(AllocationProjectorTestBase):
             url=legacy_url,
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=None)
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         result = reconcile_run(run)
@@ -566,7 +565,7 @@ class TestRetirePathAllocationEventGuard(AllocationProjectorTestBase):
         staff_user = User.objects.create(username='cr05-confirmed-staffer')
         CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff_user, confirmed_at=timezone.now())
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         with self.assertLogs('solsys_code.allocation_projector', level='WARNING') as log_ctx:
             self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
@@ -588,7 +587,7 @@ class TestRetirePathAllocationEventGuard(AllocationProjectorTestBase):
         run = self._make_run(window_start=night, window_end=night)
         reconcile_run(run)
         event_pk = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}').pk
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         self.assertFalse(CalendarEvent.objects.filter(pk=event_pk).exists())
@@ -608,7 +607,7 @@ class TestRetirePathAllocationEventGuard(AllocationProjectorTestBase):
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         CalendarEventMeta.objects.filter(event=event).update(is_verified=False)
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
@@ -633,11 +632,11 @@ class TestRetirePathAllocationEventGuard(AllocationProjectorTestBase):
             url=f'RUN:{run.pk}:{night.isoformat()}',
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
@@ -655,15 +654,15 @@ class TestRetirePathAllocationEventGuard(AllocationProjectorTestBase):
             url=f'RUN:{run.pk}:{night.isoformat()}',
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         staff_user = User.objects.create(username='cr05-mirror-staffer')
         CalendarEventMeta.objects.create(
             event=legacy_event, run=run, confirmed_by=staff_user, confirmed_at=timezone.now()
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         self.assertFalse(CalendarEvent.objects.filter(pk=event_pk).exists())
@@ -679,7 +678,7 @@ class TestRetirePathAllocationEventGuard(AllocationProjectorTestBase):
         staff_user = User.objects.create(username='cr05-dry-run-staffer')
         CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff_user, confirmed_at=timezone.now())
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
         self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
 
@@ -717,7 +716,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
             confirmed_by=staff_user, confirmed_at=timezone.now()
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         run.run_status = CampaignRun.RunStatus.CANCELLED
@@ -757,7 +756,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
         run.run_status = CampaignRun.RunStatus.CANCELLED
         run.save(update_fields=['run_status'])
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         with self.assertLogs('solsys_code.allocation_projector', level='WARNING') as log_ctx:
             self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
@@ -780,7 +779,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
             confirmed_by=staff_user, confirmed_at=timezone.now()
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         run.run_status = CampaignRun.RunStatus.CANCELLED
@@ -802,7 +801,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
             confirmed_by=staff_user, confirmed_at=timezone.now()
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         run.run_status = CampaignRun.RunStatus.CANCELLED
@@ -834,7 +833,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
             confirmed_by=staff_user, confirmed_at=timezone.now()
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         run.run_status = CampaignRun.RunStatus.CANCELLED
@@ -866,7 +865,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
             confirmed_by=staff_user, confirmed_at=timezone.now()
         )
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         run.run_status = CampaignRun.RunStatus.CANCELLED
@@ -889,7 +888,7 @@ class TestDeclinedRetirementStillUpdatesLabels(AllocationProjectorTestBase):
         run.run_status = CampaignRun.RunStatus.CANCELLED
         run.save(update_fields=['run_status'])
 
-        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 23, 30, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=1))
 
         self.assertFalse(CalendarEvent.objects.filter(pk=event_pk).exists())
@@ -920,8 +919,8 @@ class TestTakeoverBlockedCountedOnce(AllocationProjectorTestBase):
             url=legacy_url,
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=other_run)
 
@@ -1039,7 +1038,7 @@ class TestAttributionBridge(AllocationProjectorTestBase):
 
     def test_d08_round_trip_link_and_unlink_attribution(self):
         run = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 9))
-        scheduled_start = datetime(2026, 7, 9, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 20, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=1)
         record, link = self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
         record_event = self._make_record_event(record, scheduled_start, scheduled_end)
@@ -1069,7 +1068,7 @@ class TestAttributionBridge(AllocationProjectorTestBase):
     def test_foreign_attribution_is_refused_and_counted(self):
         run = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 9))
         other_run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 1))
-        scheduled_start = datetime(2026, 7, 9, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 20, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=1)
         record, _link = self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
         record_event = self._make_record_event(record, scheduled_start, scheduled_end)
@@ -1086,7 +1085,7 @@ class TestAttributionBridge(AllocationProjectorTestBase):
 
     def test_confirmed_attribution_survives_automated_unlink(self):
         run = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 9))
-        scheduled_start = datetime(2026, 7, 9, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 9, 20, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=1)
         record, link = self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
         record_event = self._make_record_event(record, scheduled_start, scheduled_end)
@@ -1129,7 +1128,7 @@ class TestContainerAttributionBridge(AllocationProjectorTestBase):
 
     def _linked_record_event(self, run: CampaignRun) -> tuple[ObservationRecord, CampaignRunObservation, CalendarEvent]:
         """Link a record to `run`, then give it its own observation event (unattributed)."""
-        start = datetime(2026, 7, 10, 2, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 7, 10, 2, 0, tzinfo=UTC)
         end = start + timedelta(hours=1)
         record, link = self._link_record(run, scheduled_start=start, scheduled_end=end)
         event = self._make_record_event(record, start, end)
@@ -1261,7 +1260,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
             window_start=date(2026, 8, 1),
             window_end=date(2026, 8, 3),
         )
-        scheduled_start = datetime(2026, 8, 2, 1, 0, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 1, 0, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1276,7 +1275,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
             window_start=date(2026, 8, 1),
             window_end=date(2026, 8, 3),
         )
-        scheduled_start = datetime(2026, 8, 2, 2, 0, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 2, 0, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1291,7 +1290,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
             window_start=date(2026, 8, 1),
             window_end=date(2026, 8, 3),
         )
-        scheduled_start = datetime(2026, 8, 2, 1, 59, 59, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 1, 59, 59, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1307,7 +1306,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
             window_start=date(2026, 8, 1),
             window_end=date(2026, 8, 3),
         )
-        scheduled_start = datetime(2026, 8, 1, 16, 0, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 16, 0, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1318,7 +1317,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
         """2026-08-02T01:00Z - 4h = 2026-08-01 21:00 local -- before local midnight, so
         the 2026-08-01 observing night, even though the naive UTC date is 2026-08-02."""
         run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 3))
-        scheduled_start = datetime(2026, 8, 2, 1, 0, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 1, 0, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1328,7 +1327,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
     def test_chile_exact_local_noon_belongs_to_the_date_that_just_started(self):
         """2026-08-02T16:00:00Z - 4h = 2026-08-02 12:00:00 local exactly."""
         run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 3))
-        scheduled_start = datetime(2026, 8, 2, 16, 0, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 16, 0, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1338,7 +1337,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
     def test_chile_one_second_before_local_noon_belongs_to_the_previous_date(self):
         """2026-08-02T15:59:59Z - 4h = 2026-08-02 11:59:59 local."""
         run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 3))
-        scheduled_start = datetime(2026, 8, 2, 15, 59, 59, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 15, 59, 59, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1349,7 +1348,7 @@ class TestAllocationNightBoundary(AllocationProjectorTestBase):
         """2026-08-02T04:30:00Z - 4h = 2026-08-02 00:30 local -- after local midnight, so
         belongs to the observing night that started at sunset on Aug 1."""
         run = self._make_run(window_start=date(2026, 8, 1), window_end=date(2026, 8, 3))
-        scheduled_start = datetime(2026, 8, 2, 4, 30, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 4, 30, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         reconcile_run(run)
@@ -1447,8 +1446,8 @@ class TestSubNightWindow(AllocationProjectorTestBase):
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
-        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_set_end_and_null_start_computes_sunset_start_and_next_morning_end(self):
         night = date(2026, 7, 9)
@@ -1458,11 +1457,11 @@ class TestSubNightWindow(AllocationProjectorTestBase):
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         expected_sunset, _expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         next_morning = night + timedelta(days=1)
         self.assertEqual(
             event.end_time,
-            datetime(next_morning.year, next_morning.month, next_morning.day, 6, 26, 0, tzinfo=dt_timezone.utc),
+            datetime(next_morning.year, next_morning.month, next_morning.day, 6, 26, 0, tzinfo=UTC),
         )
 
     def test_set_start_and_null_end_uses_its_own_evening_date_and_computes_sunrise_end(self):
@@ -1474,10 +1473,10 @@ class TestSubNightWindow(AllocationProjectorTestBase):
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertEqual(
             event.start_time,
-            datetime(night.year, night.month, night.day, 23, 30, 0, tzinfo=dt_timezone.utc),
+            datetime(night.year, night.month, night.day, 23, 30, 0, tzinfo=UTC),
         )
         _expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
 
     def test_changing_night_end_utc_remints_only_the_affected_runs_nights(self):
         run_a = self._make_run(window_start=date(2026, 7, 9), window_end=date(2026, 7, 11))
@@ -1560,9 +1559,9 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
-        self.assertEqual(event.start_time, datetime(2026, 8, 1, 9, 30, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 8, 1, 9, 30, 0, tzinfo=UTC))
         _expected_sunset, expected_sunrise = sun_event(self.australian_site, night, kind='sun')
-        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertLess(event.start_time, event.end_time)
 
     def test_sydney_late_utc_hour_end_stays_on_its_own_night_not_pushed_early(self):
@@ -1582,9 +1581,9 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
-        self.assertEqual(event.end_time, datetime(2026, 8, 1, 19, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.end_time, datetime(2026, 8, 1, 19, 0, 0, tzinfo=UTC))
         expected_sunset, _expected_sunrise = sun_event(self.australian_site, night, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertLess(event.start_time, event.end_time)
 
     def test_chile_pre_fix_direction_is_unchanged(self):
@@ -1600,7 +1599,7 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         next_morning = night + timedelta(days=1)
         self.assertEqual(
             event.end_time,
-            datetime(next_morning.year, next_morning.month, next_morning.day, 6, 26, 0, tzinfo=dt_timezone.utc),
+            datetime(next_morning.year, next_morning.month, next_morning.day, 6, 26, 0, tzinfo=UTC),
         )
 
     def test_saao_morning_side_end_resolves_to_the_following_utc_date(self):
@@ -1620,9 +1619,9 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
-        self.assertEqual(event.end_time, datetime(2026, 7, 10, 3, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.end_time, datetime(2026, 7, 10, 3, 0, 0, tzinfo=UTC))
         expected_sunset, _expected_sunrise = sun_event(self.saao_site, night, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertLess(event.start_time, event.end_time)
 
     def test_sydney_inverted_sub_night_fields_raise_instead_of_writing_an_inverted_event(self):
@@ -1730,7 +1729,7 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         self.assertLess(event.start_time, event.end_time)
-        self.assertEqual(event.end_time, datetime(2026, 7, 9, 22, 30, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.end_time, datetime(2026, 7, 9, 22, 30, 0, tzinfo=UTC))
 
     def test_dry_run_of_a_half_null_remint_inverted_window_stays_silent_while_the_real_run_raises(self):
         """Rewritten for 35-16 (this plan). The previous name and assertions here (removed)
@@ -1818,8 +1817,8 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
-        self.assertEqual(event.start_time, datetime(2026, 7, 10, 0, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 7, 10, 2, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 7, 10, 0, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 7, 10, 2, 0, 0, tzinfo=UTC))
 
     def test_ftn_both_ends_resolve_to_the_following_utc_date(self):
         """35-REVIEW.md NF-03: `Pacific/Honolulu` (-10) is band 3 -- the site's whole
@@ -1841,8 +1840,8 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
-        self.assertEqual(event.start_time, datetime(2026, 7, 10, 13, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 7, 10, 15, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 7, 10, 13, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 7, 10, 15, 0, 0, tzinfo=UTC))
 
     def test_ftn_evening_side_end_with_computed_start_resolves_independently(self):
         """FTN, band 3: proves the two ends are still resolved independently -- the
@@ -1870,9 +1869,9 @@ class TestSubNightWindowSiteDirection(AllocationProjectorTestBase):
         reconcile_run(run)
 
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
-        self.assertEqual(event.end_time, datetime(2026, 7, 10, 6, 30, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.end_time, datetime(2026, 7, 10, 6, 30, 0, tzinfo=UTC))
         expected_sunset, _expected_sunrise = sun_event(self.ftn_site, night, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertLess(event.start_time, event.end_time)
 
     def test_ftn_re_mint_agreement_makes_no_further_sun_event_calls(self):
@@ -1938,7 +1937,7 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         event_before = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         pk_before = event_before.pk
         still_set_end = event_before.end_time
-        self.assertEqual(still_set_end, datetime(2026, 7, 10, 5, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(still_set_end, datetime(2026, 7, 10, 5, 0, 0, tzinfo=UTC))
 
         run.night_start_utc = None
         run.save(update_fields=['night_start_utc'])
@@ -1951,7 +1950,7 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, _expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
         self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         )
         self.assertEqual(event_after.end_time, still_set_end)
 
@@ -1981,10 +1980,10 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
         self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         )
         self.assertEqual(
-            event_after.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
         )
 
     def test_probe_shape_b_half_nulls_remaining_set_field_cleared_remints_to_the_real_sun_event(self):
@@ -2012,10 +2011,10 @@ class TestClearedSubNightFieldRemints(AllocationProjectorTestBase):
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
         self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         )
         self.assertEqual(
-            event_after.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
         )
 
     def test_dry_run_of_probe_shape_a_agrees_with_the_real_run_and_writes_nothing(self):
@@ -2118,10 +2117,10 @@ class TestUnrecordedProvenanceNight(AllocationProjectorTestBase):
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
         self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         )
         self.assertEqual(
-            event_after.end_time, expected_sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
         )
 
     def test_dry_run_of_a_genuinely_stale_legacy_night_agrees_with_the_real_run_and_writes_nothing(self):
@@ -2225,7 +2224,7 @@ class TestRemintHumanConfirmationGuard(AllocationProjectorTestBase):
         self.assertNotEqual(event_after.pk, pk_before)
         expected_sunset, _expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
         self.assertEqual(
-            event_after.start_time, expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+            event_after.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         )
 
     def test_staff_state_is_verified_false_declines_the_remint(self):
@@ -2800,10 +2799,10 @@ class TestSetWindowSiteCorrection(AllocationProjectorTestBase):
         corrected_site = Observatory.objects.get(pk=self.chilean_site.pk)
         expected_dark_start, expected_dark_end = sun_event(corrected_site, night, kind='dark')
         expected_dark_start_iso = (
-            expected_dark_start.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0).isoformat()
+            expected_dark_start.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
         )
         expected_dark_end_iso = (
-            expected_dark_end.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0).isoformat()
+            expected_dark_end.to_datetime(timezone=UTC).replace(microsecond=0).isoformat()
         )
         expected_line = f'{_DARK_WINDOW_PREFIX}{expected_dark_start_iso} to {expected_dark_end_iso}'
         self.assertEqual(event_after.description.split('\n', 1)[0], expected_line)
@@ -3177,7 +3176,7 @@ class TestProvenanceTokenFormat(AllocationProjectorTestBase):
         reconcile_run(run)
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         expected_sunset, _expected_sunrise = sun_event(self.chilean_site, night, kind='sun')
-        expected_start = expected_sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        expected_start = expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         displaced_start = expected_start + displacement
         CalendarEvent.objects.filter(pk=event.pk).update(start_time=displaced_start)
         self._clear_provenance(event)
@@ -3438,8 +3437,8 @@ class TestAllocationNightCarriesProposal(AllocationProjectorTestBase):
             url=legacy_url,
             telescope='NTT',
             instrument='EFOSC2',
-            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 9, 23, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
         legacy_pk = legacy_event.pk

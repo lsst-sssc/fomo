@@ -14,8 +14,7 @@ import.
 """
 
 import logging
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -312,7 +311,7 @@ def night_counts_for_run(run: CampaignRun) -> dict[str, int]:
             else:
                 keyed_by_run_site += 1
         else:
-            night = start_time.astimezone(dt_timezone.utc).date()
+            night = start_time.astimezone(UTC).date()
             keyed_by_utc_date += 1
         if state == DisplayState.OBSERVED:
             observed_nights.add(night)

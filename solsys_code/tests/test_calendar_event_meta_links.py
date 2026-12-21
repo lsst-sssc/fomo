@@ -16,8 +16,7 @@ Two classes:
   proof.
 """
 
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
@@ -55,8 +54,8 @@ class CalendarEventMetaObservationLinksFieldTests(TestCase):
     def _make_event(self, title: str) -> CalendarEvent:
         return CalendarEvent.objects.create(
             title=title,
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
 
     def test_both_links_unset_by_default(self) -> None:
@@ -175,16 +174,16 @@ class TestCalendarEventMetaObservationLinksMigration(TransactionTestCase):
 
         event_confirmed = CalendarEvent.objects.create(
             title='PROJ-04 migration event (confirmed)',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         event_unconfirmed = CalendarEvent.objects.create(
             title='PROJ-04 migration event (unconfirmed)',
-            start_time=datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
 
-        confirmed_at = datetime(2026, 9, 1, 12, 0, tzinfo=dt_timezone.utc)
+        confirmed_at = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
         self.confirmed_pk = CalendarEventMeta.objects.create(
             event=event_confirmed,
             run=run,

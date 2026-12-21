@@ -23,8 +23,7 @@ run (`CLASSICAL_FILE`/`LEGACY`) now dispatches to the peer `allocation_projector
 """
 
 import re
-from datetime import date, datetime, time, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, time, timedelta
 from io import StringIO
 from uuid import uuid4
 
@@ -358,7 +357,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
     def test_real_sweep_reports_retired_for_a_run_with_a_linked_placed_record(self):
         night = date(2026, 8, 1)
         run = self._make_run(window_start=night, window_end=night, source=CampaignRun.Source.CLASSICAL_FILE)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
 
@@ -385,8 +384,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
             url=f'RUN:{run.pk}:{night.isoformat()}',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -418,8 +417,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
         legacy_pk = legacy_event.pk
@@ -480,8 +479,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -507,7 +506,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         message must not claim a night was already removed."""
         night = date(2026, 8, 1)
         run = self._make_run(window_start=night, window_end=night, source=CampaignRun.Source.CLASSICAL_FILE)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
 
@@ -524,7 +523,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         must not claim the observation-handoff cause specifically."""
         night = date(2026, 8, 1)
         run = self._make_run(window_start=night, window_end=night, source=CampaignRun.Source.CLASSICAL_FILE)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_end)
 
@@ -544,8 +543,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
             url=f'RUN:{run.pk}:{night.isoformat()}',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -563,8 +562,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -586,15 +585,15 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         staffer = User.objects.create(username='declined-counter-staffer')
         CalendarEventMeta.objects.create(
             event=legacy_event,
             run=run,
             confirmed_by=staffer,
-            confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
         )
 
         out = StringIO()
@@ -631,7 +630,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         event = CalendarEvent.objects.get(url=f'ALLOC:{run.pk}:{night.isoformat()}')
         staffer = User.objects.create(username='remint-declined-command-staffer')
         CalendarEventMeta.objects.filter(event=event).update(
-            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc)
+            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=UTC)
         )
 
         # Clear the stored sub-night start so the projector's computed boundary (the real
@@ -685,7 +684,7 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
             window_end=retire_night,
             source=CampaignRun.Source.CLASSICAL_FILE,
         )
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         self._link_placed_record(
             retire_run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2)
         )
@@ -702,8 +701,8 @@ class TestSummaryCounters(ReconcileCampaignRunsTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{legacy_run.pk}:{legacy_night.isoformat()}',
-            start_time=datetime(2026, 8, 2, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 2, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=legacy_run)
 

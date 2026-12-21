@@ -22,8 +22,7 @@ import os
 import re
 import tempfile
 import time
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -147,8 +146,8 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         )
         self.attributed_event = CalendarEvent.objects.create(
             title='BS5 Modal Attributed Event',
-            start_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 4, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 4, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 4, 20, 0, tzinfo=UTC),
+            end_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 4, 21, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=self.attributed_event, run=self.approved_run)
 
@@ -159,8 +158,8 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         # locator below can match on the full rendered title text without truncation.
         self.unattributed_event = CalendarEvent.objects.create(
             title='UnattrEvent',
-            start_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 12, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 12, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 12, 20, 0, tzinfo=UTC),
+            end_time=datetime(self.CAL_YEAR, self.CAL_MONTH, 12, 21, 0, tzinfo=UTC),
         )
 
     def tearDown(self):
@@ -534,8 +533,8 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         )
         event = CalendarEvent.objects.create(
             title='[QUEUED] 2m0 2M0-SCICAM-MUSCAT (marker)',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
             telescope='COJ-2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=campaign,
@@ -597,8 +596,8 @@ class TestBootstrap5Rendering(StaticLiveServerTestCase):
         for index in range(26):
             event = CalendarEvent.objects.create(
                 title=f'[QUEUED] 2m0 2M0-SCICAM-MUSCAT (44px {index})',
-                start_time=datetime(2026, 7, 7 + index % 14, 22, 0, tzinfo=dt_timezone.utc),
-                end_time=datetime(2026, 7, 8 + index % 14, 6, 0, tzinfo=dt_timezone.utc),
+                start_time=datetime(2026, 7, 7 + index % 14, 22, 0, tzinfo=UTC),
+                end_time=datetime(2026, 7, 8 + index % 14, 6, 0, tzinfo=UTC),
                 telescope='COJ-2m0',
                 instrument='2M0-SCICAM-MUSCAT',
                 target_list=campaign,

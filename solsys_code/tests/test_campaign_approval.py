@@ -18,7 +18,7 @@ Uses ``TargetList.objects.create(...)`` for the campaign container and plain
 CLAUDE.md's non-sidereal-only target-factory convention doesn't even arise here.
 """
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -400,8 +400,8 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         event = CalendarEvent.objects.get(url=allocation_night_url(run, run.window_start))
         self.assertEqual(CalendarEvent.objects.filter(url=run_container_url(run)).count(), 0)
         expected_sunset, expected_sunrise = sun_event(self.ground_site, run.window_start, kind='sun')
-        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=timezone.utc).replace(microsecond=0))
-        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=timezone.utc).replace(microsecond=0))
+        self.assertEqual(event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0))
+        self.assertEqual(event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0))
         self.assertEqual(event.target_list_id, self.campaign.pk)
         # run.telescope_instrument still holds the full combined 'FTN/MuSCAT3' string (and
         # the event title still carries it) -- only the two CalendarEvent fields split.
@@ -420,8 +420,8 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         run.refresh_from_db()
         # A satellite run always gets exactly one bare RUN:{pk} whole-day-span event.
         event = CalendarEvent.objects.get(url=run_container_url(run))
-        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 8, 1, 23, 59, tzinfo=timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 8, 1, 23, 59, tzinfo=UTC))
 
     def test_approve_range_run_creates_one_event_per_night(self):
         """FIX-01/FIX-02/FIX-03, migrated for Phase 35: a ground range-window run projects
@@ -439,7 +439,7 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         first_event = CalendarEvent.objects.get(url=allocation_night_url(run, date(2026, 8, 1)))
         expected_sunset, _ = sun_event(self.ground_site, date(2026, 8, 1), kind='sun')
         self.assertEqual(
-            first_event.start_time, expected_sunset.to_datetime(timezone=timezone.utc).replace(microsecond=0)
+            first_event.start_time, expected_sunset.to_datetime(timezone=UTC).replace(microsecond=0)
         )
         self.assertEqual(first_event.title, allocation_night_title(run))
         self.assertNotIn('(window', first_event.title)
@@ -447,7 +447,7 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         last_event = CalendarEvent.objects.get(url=allocation_night_url(run, date(2026, 8, 15)))
         _, expected_sunrise = sun_event(self.ground_site, date(2026, 8, 15), kind='sun')
         self.assertEqual(
-            last_event.end_time, expected_sunrise.to_datetime(timezone=timezone.utc).replace(microsecond=0)
+            last_event.end_time, expected_sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
         )
 
     def test_approve_range_run_space_site_creates_single_whole_day_span_event(self):
@@ -467,8 +467,8 @@ class TestCalendarProjection(CampaignApprovalTestBase):
         run.refresh_from_db()
         self.assertEqual(owned_events(run).count(), 1)
         event = CalendarEvent.objects.get(url=run_container_url(run))
-        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 8, 15, 23, 59, tzinfo=timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 8, 15, 23, 59, tzinfo=UTC))
         self.assertIn('(window 2026-08-01..2026-08-15)', event.title)
 
     def test_approve_range_run_partial_projection_on_mid_window_sun_event_error(self):
@@ -1186,7 +1186,7 @@ class TestSitesNeedingReview(CampaignApprovalTestBase):
         reads "0 night(s) are already covered..." even when the real reason is `retired`.
         Asserted here as-is (the current, deficient behaviour), not silently corrected."""
         run = self._make_needs_review_run(site_raw='F65')
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         self._link_placed_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start)
 
         response = self.client.post(
@@ -1225,8 +1225,8 @@ class TestSitesNeedingReview(CampaignApprovalTestBase):
         run_keyed_event = CalendarEvent.objects.create(
             title='Stale RUN:-keyed event (simulating an earlier reconcile)',
             url=f'RUN:{run.pk}:{run.window_start.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=run_keyed_event, run=run)
         run_keyed_event_pk = run_keyed_event.pk

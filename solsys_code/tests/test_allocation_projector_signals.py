@@ -4,8 +4,7 @@ them safe to run inside a staff member's own transaction. Fixture style mirrors
 `test_observation_projector_signals.py`.
 """
 
-from datetime import date, datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -76,8 +75,8 @@ class AllocationSignalsTestBase(TestCase):
         assert on that event's own fields/attribution, not just on allocation-night counts."""
         target = NonSiderealTargetFactory.create()
         owner = User.objects.create(username=f'signals-owner-{uuid4().hex[:8]}')
-        window_start = datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc)
-        window_end = datetime(2026, 8, 2, 6, 0, tzinfo=dt_timezone.utc)
+        window_start = datetime(2026, 8, 1, 22, 0, tzinfo=UTC)
+        window_end = datetime(2026, 8, 2, 6, 0, tzinfo=UTC)
         return ObservationRecord.objects.create(
             target=target,
             user=owner,
@@ -97,7 +96,7 @@ class AllocationSignalsTestBase(TestCase):
     def _night_2_block(self) -> tuple[datetime, datetime]:
         """A placed block whose site-local observing night is 2026-08-02 (the middle of the
         fixture run's 3-night window)."""
-        start = datetime(2026, 8, 2, 20, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 8, 2, 20, 0, tzinfo=UTC)
         end = start.replace(hour=21)
         self.assertEqual(observing_night(start, self.site_zone), date(2026, 8, 2))
         return start, end

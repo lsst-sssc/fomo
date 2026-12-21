@@ -1,5 +1,5 @@
 import io
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
@@ -768,7 +768,7 @@ class TestRecheckUnscheduledRetiresAllocationNight(TestCase):
         self.record_b.refresh_from_db()
         self.assertIsNotNone(self.record_a.scheduled_start)
         self.assertIsNotNone(self.record_a.scheduled_end)
-        self.assertEqual(self.record_a.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(self.record_a.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(self.record_a)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
         # The never-scheduled request gets no times and keeps its night (Phase 35 D-05).
@@ -843,8 +843,8 @@ class TestRecheckUnscheduledRetiresAllocationNight(TestCase):
         mock_listing.return_value = self._listing()
         mock_portal.side_effect = self._portal()
         ObservationRecord.objects.filter(pk=self.record_a.pk).update(
-            scheduled_start=datetime(2026, 7, 1, 2, 0, tzinfo=timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 2, 30, tzinfo=timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 2, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 2, 30, tzinfo=UTC),
         )
 
         summary, _, _ = self._run_command('--recheck-unscheduled')

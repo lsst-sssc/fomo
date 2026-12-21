@@ -7,8 +7,7 @@ pointing targets included.
 """
 
 import io
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from unittest.mock import patch
 
@@ -277,7 +276,7 @@ class TestWindowContainment(SystemLinkTestBase):
     def test_block_on_window_end_date_links_and_window_end_plus_one_does_not(self):
         target = self._make_target()
         run = self._make_run(target=target, window_end=date(2026, 10, 4))
-        on_end = datetime(2026, 10, 4, 2, 0, tzinfo=dt_timezone.utc)
+        on_end = datetime(2026, 10, 4, 2, 0, tzinfo=UTC)
         after_end = on_end + timedelta(days=1)
 
         linked = self._make_record(target, scheduled_start=on_end, scheduled_end=on_end + timedelta(hours=1))

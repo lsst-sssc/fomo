@@ -17,8 +17,7 @@ import os
 import re
 import stat
 import tempfile
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from smtplib import SMTPAuthenticationError
@@ -310,7 +309,7 @@ class TestNotification(UnattendedTestBase):
         with patch('solsys_code.unattended.reconcile_run', side_effect=RuntimeError('boom')):
             with self.assertRaises(SystemExit):
                 call_command('run_unattended')
-            old_time = datetime.now(dt_timezone.utc) - timedelta(hours=25)
+            old_time = datetime.now(UTC) - timedelta(hours=25)
             unattended.save_state(['reconcile'], old_time)
             with self.assertRaises(SystemExit):
                 call_command('run_unattended')
@@ -396,7 +395,7 @@ class TestNotification(UnattendedTestBase):
         # indefinitely" (previously unreachable by either the 'failure' branch, since the
         # sets match, or the 'reminder' branch, since notified_at is None).
         previous_state = {'failing_steps': ['reconcile'], 'notified_at': None}
-        decision = unattended.decide_notification(previous_state, ['reconcile'], datetime.now(dt_timezone.utc))
+        decision = unattended.decide_notification(previous_state, ['reconcile'], datetime.now(UTC))
         self.assertEqual(decision, 'failure')
 
 
@@ -518,7 +517,7 @@ class TestLocalTimestamp(UnattendedTestBase):
             importlib.resources.files('tzdata').joinpath('zoneinfo/America/Los_Angeles').read_bytes()
         )
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', zoneinfo_path):
-            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, 123456, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, 123456, tzinfo=UTC))
         self.assertEqual(result, '2026-07-01T05:00:00-07:00')
 
     @skipIf(importlib.util.find_spec('tzdata') is None, 'tzdata package not installed')
@@ -528,20 +527,20 @@ class TestLocalTimestamp(UnattendedTestBase):
             importlib.resources.files('tzdata').joinpath('zoneinfo/America/Los_Angeles').read_bytes()
         )
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', zoneinfo_path):
-            result = unattended._local_timestamp(datetime(2026, 1, 1, 0, 0, 0, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC))
         self.assertEqual(result, '2025-12-31T16:00:00-08:00')
 
     def test_missing_localtime_file_falls_back_to_utc_without_raising(self):
         missing_path = Path(self.tmp_dir.name) / 'does-not-exist'
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', missing_path):
-            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=UTC))
         self.assertEqual(result, '2026-07-01T12:00:00+00:00')
 
     def test_corrupt_localtime_file_falls_back_to_utc_without_raising(self):
         corrupt_path = Path(self.tmp_dir.name) / 'localtime-corrupt'
         corrupt_path.write_bytes(b'not a tzif file')
         with patch.object(unattended, '_HOST_LOCALTIME_PATH', corrupt_path):
-            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=dt_timezone.utc))
+            result = unattended._local_timestamp(datetime(2026, 7, 1, 12, 0, 0, tzinfo=UTC))
         self.assertEqual(result, '2026-07-01T12:00:00+00:00')
 
 
@@ -554,8 +553,8 @@ class TestEndBannerTimestamp(UnattendedTestBase):
 
     def test_end_banner_timestamp_differs_from_start_banner_timestamp(self):
         self._make_campaign_run()
-        start_time = datetime(2026, 1, 1, 0, 0, 0, tzinfo=dt_timezone.utc)
-        end_time = datetime(2026, 1, 1, 0, 15, 0, tzinfo=dt_timezone.utc)
+        start_time = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
+        end_time = datetime(2026, 1, 1, 0, 15, 0, tzinfo=UTC)
 
         class _FakeDateTime(datetime):
             _values = iter([start_time, end_time])
@@ -677,7 +676,7 @@ class TestStateFileAtomicWrite(UnattendedTestBase):
         self.assertEqual(leftover_temp_files, [])
 
     def test_content_round_trips_through_the_atomic_write(self):
-        now = datetime.now(dt_timezone.utc)
+        now = datetime.now(UTC)
         unattended.save_state(['reconcile', 'discovery'], now)
         state = unattended.load_state()
         self.assertEqual(state['failing_steps'], ['discovery', 'reconcile'])
@@ -693,7 +692,7 @@ class TestStateFileAtomicWrite(UnattendedTestBase):
         stale_tmp = state_dir / '.unattended-state.json.stale123.tmp'
         stale_tmp.write_text('{}')
         stale_age = unattended._CRON_TICK_INTERVAL + timedelta(minutes=1)
-        stale_mtime = (datetime.now(dt_timezone.utc) - stale_age).timestamp()
+        stale_mtime = (datetime.now(UTC) - stale_age).timestamp()
         os.utime(stale_tmp, (stale_mtime, stale_mtime))
 
         fresh_tmp = state_dir / '.unattended-state.json.fresh456.tmp'
@@ -998,8 +997,8 @@ class TestStatusRefreshKeepsBlockTimes(UnattendedTestBase):
             observation_id='500',
             status='PENDING',
             parameters={},
-            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=UTC),
         )
         block = {'state': 'ABORTED', 'start': '2026-07-01T01:00:00Z', 'end': '2026-07-01T01:40:00Z'}
         envelope = {'count': 1, 'results': [block]}
@@ -1011,8 +1010,8 @@ class TestStatusRefreshKeepsBlockTimes(UnattendedTestBase):
         self.assertIn('UnexpectedBlockPayloadError', result.summary)
         self.assertIn('LCO: failed 1', result.summary)
         self.assertEqual(record.status, 'PENDING')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=dt_timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
 
 
 class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
@@ -1087,14 +1086,14 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
     def test_a_rescheduled_request_follows_its_placed_block_until_it_completes(self):
         # Tick 1: the only block failed after taking data on 07-12; no pending block, so the record sits there.
         self._tick('PENDING', [self.failed_0712])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.SCHEDULED)
         self.assertNotIn('2026-07-12', self._nights())
 
         # Tick 2: the scheduler places a new block on 07-17, so the record follows it.
         self._tick('PENDING', [self.failed_0712, self.placed])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
+        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 17, 14, 0, tzinfo=UTC))
         self.assertEqual(self.record.status, 'PENDING')
         self.assertEqual(self._display(), DisplayState.SCHEDULED)
         self.assertNotIn('2026-07-17', self._nights())
@@ -1104,7 +1103,7 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         # Tick 3: the placed block completes; one block per record, so 07-12 stays unretired.
         self._tick('COMPLETED', [self.failed_0712, dict(self.placed, state='COMPLETED')])
         self.assertEqual(self.record.status, 'COMPLETED')
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.OBSERVED)
         self.assertNotIn('2026-07-17', self._nights())
         self.assertIn('2026-07-12', self._nights())
@@ -1113,23 +1112,23 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
     def test_a_placed_block_that_fails_after_taking_data_keeps_the_later_night(self):
         self._tick('PENDING', [self.failed_0712, self.placed])
         self._tick('PENDING', [self.failed_0712, self._failed_placed(3600.0)])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertNotIn('2026-07-17', self._nights())
         self.assertIn('2026-07-12', self._nights())
 
         self._tick('WINDOW_EXPIRED', [self.failed_0712, self._failed_placed(3600.0)])
         self.assertEqual(self.record.status, 'WINDOW_EXPIRED')
         self.assertEqual(self._display(), DisplayState.WINDOW_EXPIRED)
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertNotIn('2026-07-17', self._nights())
         self.assertIn('2026-07-12', self._nights())
 
     def test_a_placed_block_that_fails_with_nothing_completed_hands_back_the_earlier_night(self):
         self._tick('PENDING', [self.failed_0712, self.placed])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
 
         self._tick('PENDING', [self.failed_0712, self._failed_placed(0.0)])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
         self.assertNotIn('2026-07-12', self._nights())
         self.assertIn('2026-07-17', self._nights())
 
@@ -1137,14 +1136,14 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         """WR-20, developer decision 2026-10-05 ("Fix the rule"): the tick at which a request finishes is the last
         one that reads its record, so it must store the block that took data, not a pending block that never runs."""
         self._tick('PENDING', [self.failed_0712, self.placed])
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertNotIn('2026-07-17', self._nights())
 
         # The window expires while the portal still lists the placed block as PENDING.
         self._tick('WINDOW_EXPIRED', [self.failed_0712, self.placed])
         self.assertEqual(self.record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
-        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
+        self.assertEqual(self.record.scheduled_end, datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.WINDOW_EXPIRED)
         self.assertNotIn('2026-07-12', self._nights())
         self.assertIn('2026-07-17', self._nights())
@@ -1160,7 +1159,7 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         self.assertFalse(result.failed, result.summary)
         self.assertEqual(portal.call_count, 0)
         self.record.refresh_from_db()
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
         # The settled list gives the block the record already stores.
         self.assertEqual(select_schedule_block(settled, request_finished=True)['start'], self.failed_0712['start'])
 
@@ -1170,7 +1169,7 @@ class TestStatusRefreshFollowsThePlacedBlock(UnattendedTestBase):
         self._tick('PENDING', [self.placed])
         self._tick('WINDOW_EXPIRED', [self.placed])
         self.assertEqual(self.record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(self.record.scheduled_start, datetime(2026, 7, 17, 9, 0, tzinfo=UTC))
         self.assertEqual(self._display(), DisplayState.WINDOW_EXPIRED)
         self.assertNotIn('2026-07-17', self._nights())
         self.assertEqual(allocation_events(self.run).count(), self.alloc_before - 1)
@@ -1261,8 +1260,8 @@ class TestPortalTimeoutSteps(UnattendedTestBase):
         # an existing record holding stored times whose portal state changed (so a lookup is needed); group 2
         # is a new record. Both lookups time out inside the real FomoLCOFacility.get_observation_status().
         WatchedProposal.objects.create(proposal_code='LCO2026A-003')
-        stored_start = datetime(2026, 7, 1, 0, 10, tzinfo=dt_timezone.utc)
-        stored_end = datetime(2026, 7, 1, 0, 20, tzinfo=dt_timezone.utc)
+        stored_start = datetime(2026, 7, 1, 0, 10, tzinfo=UTC)
+        stored_end = datetime(2026, 7, 1, 0, 20, tzinfo=UTC)
         existing = ObservationRecord.objects.create(
             target=self.target,
             facility='LCO',
@@ -2044,8 +2043,8 @@ class TestCredentialHygiene(UnattendedTestBase):
             facility='LCO',
             observation_id='4400001',
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 17, 9, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 17, 14, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 17, 9, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 17, 14, 0, tzinfo=UTC),
             parameters={'proposal': 'LCO2026A-003', 'instrument_type': '2M0-SCICAM-MUSCAT'},
         )
         WatchedProposal.objects.create(proposal_code='LCO2026A-003')

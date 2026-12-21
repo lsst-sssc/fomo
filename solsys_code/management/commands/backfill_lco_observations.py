@@ -11,9 +11,8 @@ standalone contribution back to ``tom_toolkit``.
 
 import io
 import logging
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from datetime import time as dt_time
-from datetime import timezone as dt_timezone
 from typing import Any, TextIO
 from urllib.parse import urlencode, urljoin
 
@@ -147,7 +146,7 @@ def _parse_datetime_value(value: Any) -> datetime | None:
                 return None
         value = parsed
     if timezone.is_naive(value):
-        value = timezone.make_aware(value, dt_timezone.utc)
+        value = timezone.make_aware(value, UTC)
     return value
 
 

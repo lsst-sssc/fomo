@@ -1,6 +1,6 @@
 import copy
 import io
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
@@ -2103,8 +2103,8 @@ class TestSkipLookupForFinishedRecords(TestCase):
 
 _TERMINAL = frozenset({'COMPLETED', 'WINDOW_EXPIRED', 'CANCELED', 'FAILURE_LIMIT_REACHED', 'NOT_ATTEMPTED'})
 _FAILED = _TERMINAL - {'COMPLETED'}
-_START = datetime(2026, 7, 1, 0, 10, tzinfo=timezone.utc)
-_END = datetime(2026, 7, 1, 0, 20, tzinfo=timezone.utc)
+_START = datetime(2026, 7, 1, 0, 10, tzinfo=UTC)
+_END = datetime(2026, 7, 1, 0, 20, tzinfo=UTC)
 
 
 class TestScheduleLookupIsNeeded(SimpleTestCase):
@@ -2549,8 +2549,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
         self.assertEqual(record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
 
     @patch(_LISTING)
@@ -2588,8 +2588,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertEqual(mock_portal.call_count, 2)
         self.assertIn('fallback lookups needed: 1', summary)
 
@@ -2606,8 +2606,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
         sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
 
     @patch(_PORTAL)
     @patch(_LISTING)
@@ -2645,8 +2645,8 @@ class TestDiscoveryUsesFomoBlockRule(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record = ObservationRecord.objects.get(facility='LCO', observation_id='10')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
 
     @patch(_PORTAL)
@@ -2735,8 +2735,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', recheck_unscheduled=True, stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
         self.assertEqual(mock_portal.call_count, 2)
@@ -2762,7 +2762,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
         self.assertNotIn(night_before_url, run_urls())
 
         placed = {'state': 'PENDING', 'start': '2026-07-02T01:00:00Z', 'end': '2026-07-02T01:40:00Z'}
@@ -2770,8 +2770,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 2, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 2, 1, 40, tzinfo=UTC))
         self.assertIn('updated: 1', summary)
         self.assertIn('block lookups failed: 0', summary)
         self.assertNotIn(placed_night_url, run_urls())
@@ -2800,7 +2800,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         mock_portal.side_effect = portal_side_effect({'32': 'PENDING'}, {'32': [dict(_ABORTED_BLOCK), placed]})
         sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=UTC))
         self.assertNotIn(placed_night_url, run_urls())
 
         # Sweep 2: the window expires while the portal still lists the placed block as PENDING.
@@ -2809,8 +2809,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
         record.refresh_from_db()
         self.assertEqual(record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertIn('updated: 1', summary)
         self.assertIn('block lookups failed: 0', summary)
         self.assertNotIn(aborted_night_url, run_urls())
@@ -2828,7 +2828,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         self.assertIn('unchanged: 1', summary)
         self.assertIn('fallback lookups skipped: 1', summary)
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
 
     @patch(_PORTAL)
     @patch(_LISTING)
@@ -2846,7 +2846,7 @@ class TestRecheckUnscheduledSweep(TestCase):
 
         record.refresh_from_db()
         self.assertEqual(record.status, 'WINDOW_EXPIRED')
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
         mock_portal.assert_not_called()
         self.assertFalse(
@@ -2865,7 +2865,7 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 2, 1, 0, tzinfo=UTC))
         self.assertIn('embedded blocks: 1', summary)
         mock_portal.assert_not_called()
         self.assertFalse(
@@ -2954,8 +2954,8 @@ class TestRecheckUnscheduledSweep(TestCase):
 
         self.assertEqual(mock_portal.call_count, 2)
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertNotIn(SCHEDULE_LOOKUP_FAILED_KEY, record.parameters)
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
@@ -3019,8 +3019,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', recheck_unscheduled=True, stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
         self.assertIn('updated: 1', summary)
@@ -3055,8 +3055,8 @@ class TestRecheckUnscheduledSweep(TestCase):
         summary = sweep_proposal('LCO2026A-003', stdout=io.StringIO(), stderr=io.StringIO())
 
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 19, 8, 57, 45, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 19, 14, 44, 26, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 19, 8, 57, 45, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 19, 14, 44, 26, tzinfo=UTC))
         self.assertIn('fallback lookups needed: 1', summary)
         self.assertIn('updated: 1', summary)
 
@@ -3109,8 +3109,8 @@ class TestFailedLookupKeepsTheStoredSchedule(TestCase):
             observation_id=str(request_id),
             status=state,
             parameters=_build_parameters(group, request),
-            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc),
-            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc),
+            scheduled_start=datetime(2026, 7, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 1, 1, 40, tzinfo=UTC),
         )
         create_system_link(record, self.per_night_run)
         reconcile_run(self.per_night_run)
@@ -3122,8 +3122,8 @@ class TestFailedLookupKeepsTheStoredSchedule(TestCase):
 
     def _assert_still_placed(self, record):
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertFalse(allocation_events(self.per_night_run).filter(url=self._alloc_url(record)).exists())
         self.assertEqual(allocation_events(self.per_night_run).count(), self.alloc_before - 1)
 
@@ -3451,8 +3451,8 @@ class TestFailedLookupOnANewRecord(TestCase):
 
         self.assertEqual(mock_portal.call_count, 2)
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertNotIn(SCHEDULE_LOOKUP_FAILED_KEY, record.parameters)
         night = observing_night(record.scheduled_start, ZoneInfo('America/Santiago'))
         self.assertFalse(
@@ -3504,8 +3504,8 @@ class TestFailedLookupOnANewRecord(TestCase):
 
         mock_portal.assert_not_called()
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=timezone.utc))
-        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 1, 1, 0, tzinfo=UTC))
+        self.assertEqual(record.scheduled_end, datetime(2026, 7, 1, 1, 40, tzinfo=UTC))
         self.assertNotIn(SCHEDULE_LOOKUP_FAILED_KEY, record.parameters)
         self.assertIn('embedded blocks: 1', summary)
 

@@ -9,7 +9,7 @@ FOMO is exclusively a Solar System TOM, so a sidereal fixture would misrepresent
 code handles (CLAUDE.md convention).
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from datetime import timezone as dt_timezone
 
 from django.contrib.auth.models import User
@@ -91,8 +91,8 @@ class TestStageFor(_ObservationProjectorTestBase):
         record = self._make_record(
             'stagefor-placed',
             status='PENDING',
-            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
         )
         facility = op.facility_for(record)
         self.assertEqual(op.stage_for(record, facility), 'placed')
@@ -101,8 +101,8 @@ class TestStageFor(_ObservationProjectorTestBase):
         record = self._make_record(
             'stagefor-observed',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
         )
         facility = op.facility_for(record)
         self.assertEqual(op.stage_for(record, facility), 'observed')
@@ -121,7 +121,7 @@ class TestStageFor(_ObservationProjectorTestBase):
         record = self._make_record(
             'stagefor-inconsistent',
             status='PENDING',
-            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
             scheduled_end=None,
         )
         facility = op.facility_for(record)
@@ -136,8 +136,8 @@ class TestStageFor(_ObservationProjectorTestBase):
         """FIX-14 boundary: CANCELED with both stored times is terminal-negative, with
         neither is cancelled-unplaced, with exactly one is inconsistent (the half-set test
         runs first)."""
-        block_start = datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc)
-        block_end = datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 1, 1, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 1, 1, 19, tzinfo=UTC)
         cases = [
             ('boundary-both', block_start, block_end, 'terminal-negative'),
             ('boundary-neither', None, None, 'cancelled-unplaced'),
@@ -174,8 +174,8 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
                 'token-placed',
                 {
                     'status': 'PENDING',
-                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-                    'scheduled_end': datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+                    'scheduled_end': datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
                 },
             ),
             ('token-completed-no-block', {'status': 'COMPLETED'}),
@@ -203,8 +203,8 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
                 'cell-placed',
                 {
                     'status': 'PENDING',
-                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-                    'scheduled_end': datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+                    'scheduled_end': datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
                 },
                 '[S]',
                 '2m0',
@@ -213,8 +213,8 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
                 'cell-observed',
                 {
                     'status': 'COMPLETED',
-                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-                    'scheduled_end': datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+                    'scheduled_end': datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
                 },
                 '[O]',
                 '2m0',
@@ -228,7 +228,7 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
                 'cell-inconsistent',
                 {
                     'status': 'PENDING',
-                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
+                    'scheduled_start': datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
                     'scheduled_end': None,
                 },
                 '[?]',
@@ -248,8 +248,8 @@ class TestTitleAndToken(_ObservationProjectorTestBase):
 class TestPartObservedTitle(_ObservationProjectorTestBase):
     """FIX-15: ``[o]`` for a window-expired record whose stored ``took_data`` is True, ``[X]`` otherwise."""
 
-    START = datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc)
-    END = datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc)
+    START = datetime(2026, 9, 1, 1, 0, tzinfo=UTC)
+    END = datetime(2026, 9, 1, 1, 19, tzinfo=UTC)
 
     def _title(self, record: ObservationRecord) -> str:
         facility = op.facility_for(record)
@@ -304,13 +304,13 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
         self.assertEqual(stage, 'queued')
-        self.assertEqual(fields['start_time'], datetime(2026, 9, 1, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(fields['start_time'], datetime(2026, 9, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=UTC))
         self.assertTrue(fields['title'].startswith('[Q] '))
 
     def test_placed_spans_block_and_titles_s(self) -> None:
-        block_start = datetime(2026, 9, 5, 10, 0, tzinfo=dt_timezone.utc)
-        block_end = datetime(2026, 9, 5, 10, 19, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 5, 10, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 5, 10, 19, tzinfo=UTC)
         record = self._make_record(
             'fields-placed', status='PENDING', scheduled_start=block_start, scheduled_end=block_end
         )
@@ -322,8 +322,8 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         self.assertTrue(fields['title'].startswith('[S] '))
 
     def test_observed_with_block_titles_o(self) -> None:
-        block_start = datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc)
-        block_end = datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 6, 10, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 6, 10, 19, tzinfo=UTC)
         record = self._make_record(
             'fields-observed', status='COMPLETED', scheduled_start=block_start, scheduled_end=block_end
         )
@@ -344,8 +344,8 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
         self.assertEqual(stage, 'completed-no-block')
-        self.assertEqual(fields['start_time'], datetime(2026, 9, 1, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(fields['start_time'], datetime(2026, 9, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=UTC))
         self.assertTrue(fields['title'].startswith('[O] '))
         self.assertFalse(fields['title'].startswith('[Q] '))
 
@@ -359,15 +359,15 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
         self.assertEqual(stage, 'terminal-negative')
-        self.assertEqual(fields['start_time'], datetime(2026, 9, 1, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(fields['start_time'], datetime(2026, 9, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(fields['end_time'], datetime(2026, 9, 2, 0, 0, tzinfo=UTC))
         self.assertTrue(fields['title'].startswith('[X] '))
 
     def test_canceled_holding_a_block_spans_the_block_and_titles_c(self) -> None:
         """FIX-14: only a CANCELED record that never held a block loses its event; one that
         holds both stored times stays terminal-negative, with its [C] over the stored block."""
-        block_start = datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc)
-        block_end = datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 7, 10, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 7, 10, 19, tzinfo=UTC)
         record = self._make_record(
             'fields-canceled', status='CANCELED', scheduled_start=block_start, scheduled_end=block_end
         )
@@ -393,8 +393,8 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         self.assertTrue(fields['title'].startswith('[F] '))
 
     def test_failure_marker_wins_over_stage_marker_when_block_is_placed(self) -> None:
-        block_start = datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc)
-        block_end = datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 7, 10, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 7, 10, 19, tzinfo=UTC)
         record = self._make_record(
             'fields-failure-with-block',
             status='WINDOW_EXPIRED',
@@ -412,7 +412,7 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         record = self._make_record(
             'fields-inconsistent',
             status='PENDING',
-            scheduled_start=datetime(2026, 9, 8, 1, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 8, 1, 0, tzinfo=UTC),
             scheduled_end=None,
             start='2026-09-08T00:00:00',
             end='2026-09-09T00:00:00',
@@ -420,8 +420,8 @@ class TestEventFieldsFor(_ObservationProjectorTestBase):
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
         self.assertEqual(stage, 'inconsistent')
-        self.assertEqual(fields['start_time'], datetime(2026, 9, 8, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(fields['end_time'], datetime(2026, 9, 9, 0, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(fields['start_time'], datetime(2026, 9, 8, 0, 0, tzinfo=UTC))
+        self.assertEqual(fields['end_time'], datetime(2026, 9, 9, 0, 0, tzinfo=UTC))
         self.assertTrue(fields['title'].startswith('[?] '))
 
 
@@ -447,8 +447,8 @@ class TestProjectRecordWrites(_ObservationProjectorTestBase):
             url=url,
             title='pre-existing',
             description='untouched',
-            start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2020, 1, 1, tzinfo=UTC),
+            end_time=datetime(2020, 1, 2, tzinfo=UTC),
         )
         before = (stale_event.title, stale_event.description, stale_event.start_time, stale_event.end_time)
 
@@ -473,8 +473,8 @@ class TestProjectRecordWrites(_ObservationProjectorTestBase):
             CalendarEvent.objects.create(
                 url=url,
                 title=f'duplicate {i}',
-                start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-                end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+                start_time=datetime(2020, 1, 1, tzinfo=UTC),
+                end_time=datetime(2020, 1, 2, tzinfo=UTC),
             )
 
         action, reason = op.project_record(record)
@@ -616,7 +616,7 @@ class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
     def _confirm(self, event: CalendarEvent, username: str) -> tuple[User, datetime]:
         """Mark the event staff-confirmed (companion row ``confirmed_by``/``confirmed_at`` set)."""
         staff = User.objects.create_user(username=username)
-        confirmed_at = datetime(2026, 10, 1, 12, 0, tzinfo=dt_timezone.utc)
+        confirmed_at = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
         CalendarEventMeta.objects.filter(event=event).update(confirmed_by=staff, confirmed_at=confirmed_at)
         return staff, confirmed_at
 
@@ -728,8 +728,8 @@ class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
     def test_only_the_records_own_url_is_touched(self) -> None:
         """Adjacency: an ALLOC: and a RUN: event and another record's event on the same night
         survive the removal."""
-        night_start = datetime(2026, 9, 1, tzinfo=dt_timezone.utc)
-        night_end = datetime(2026, 9, 2, tzinfo=dt_timezone.utc)
+        night_start = datetime(2026, 9, 1, tzinfo=UTC)
+        night_end = datetime(2026, 9, 2, tzinfo=UTC)
         alloc_event = CalendarEvent.objects.create(
             url='ALLOC:1:2026-09-01', title='[A] 2m0 allocation', start_time=night_start, end_time=night_end
         )
@@ -751,8 +751,8 @@ class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
     def test_confirmed_events_at_other_urls_keep_their_titles(self) -> None:
         """Adjacency (GC-02): the re-mark reaches only the cancelled record's own url -- a confirmed
         ALLOC:, RUN: and another record's event keep their ``[Q]``/``[A]`` titles."""
-        night_start = datetime(2026, 9, 1, tzinfo=dt_timezone.utc)
-        night_end = datetime(2026, 9, 2, tzinfo=dt_timezone.utc)
+        night_start = datetime(2026, 9, 1, tzinfo=UTC)
+        night_end = datetime(2026, 9, 2, tzinfo=UTC)
         others = [
             CalendarEvent.objects.create(url=url, title=title, start_time=night_start, end_time=night_end)
             for url, title in (('ALLOC:1:2026-09-01', '[Q] allocation'), ('RUN:1', '[Q] classical run'))
@@ -799,8 +799,8 @@ class TestCancelledUnplacedRemoval(_ObservationProjectorTestBase):
         other = CalendarEvent.objects.create(
             url=bare_url,
             title='another blank-id event',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
         )
         record.observation_id = ''
 
@@ -849,7 +849,7 @@ class TestMetaLinks(_ObservationProjectorTestBase):
         event = CalendarEvent.objects.get(url=url)
         run = CampaignRun.objects.create(telescope_instrument='2m0')
         meta = CalendarEventMeta.objects.get(event=event)
-        stamp = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
+        stamp = datetime(2026, 1, 1, tzinfo=UTC)
         meta.run = run
         meta.confirmed_by = None
         meta.confirmed_at = stamp
@@ -881,8 +881,8 @@ class TestMetaLinks(_ObservationProjectorTestBase):
             url='ALLOC:9999:2026-09-01',
             title='stale claim holder',
             description='',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=stale_event, observation_record=record)
 
@@ -905,8 +905,8 @@ class TestNamespaceIsolation(_ObservationProjectorTestBase):
             url='ALLOC:1:2026-09-01',
             title='[CANCELLED] classical run',
             description='allocation-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='FTN',
             instrument='muscat',
         )
@@ -914,8 +914,8 @@ class TestNamespaceIsolation(_ObservationProjectorTestBase):
             url='GEM:gemini-obs-1',
             title='Gemini submission echo',
             description='gemini-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='GN',
             instrument='GMOS',
         )
@@ -923,8 +923,8 @@ class TestNamespaceIsolation(_ObservationProjectorTestBase):
             url='',
             title='classical schedule night',
             description='load_telescope_runs-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='FTS',
             instrument='',
         )
@@ -1070,8 +1070,8 @@ class TestObservedToken(_ObservationProjectorTestBase):
         record = self._make_record(
             'observed-token-title',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
         )
         record.parameters['observed_site'] = 'coj'
         record.parameters['observed_telescope'] = '2m0a'
@@ -1098,8 +1098,8 @@ class TestObservedToken(_ObservationProjectorTestBase):
         record = self._make_record(
             'observed-token-fallback',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
         )
         facility = op.facility_for(record)
         fields, stage = op.event_fields_for(record, facility)
@@ -1121,8 +1121,8 @@ class TestObservedToken(_ObservationProjectorTestBase):
         placed = self._make_record(
             'observed-token-placed',
             status='PENDING',
-            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
         )
         placed.parameters['observed_site'] = 'coj'
         placed.parameters['observed_telescope'] = '2m0a'
@@ -1162,8 +1162,8 @@ class TestRequestSiteToken(_ObservationProjectorTestBase):
         record = self._make_record(
             'request-site-observed-wins',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
             extra_params={'request_site': 'lsc', 'observed_site': 'coj', 'observed_telescope': '2m0a'},
         )
         facility = op.facility_for(record)
@@ -1176,8 +1176,8 @@ class TestRequestSiteToken(_ObservationProjectorTestBase):
         """A placed [S] record has no observed site stored, so it shows its restricted site."""
         record = self._make_record(
             'request-site-placed',
-            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
             instrument_type='1M0-SCICAM-SINISTRO',
             extra_params={'request_site': 'cpt'},
         )

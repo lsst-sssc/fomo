@@ -14,8 +14,7 @@ targets).
 """
 
 import inspect
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -480,8 +479,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-OBSERVED',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 2, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 1, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 2, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
@@ -493,8 +492,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-SCHEDULED',
             status='PENDING',
-            scheduled_start=datetime(2026, 8, 3, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 4, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 3, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 4, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
@@ -521,15 +520,15 @@ class TestObservationClaimedDates(TestCase):
             self._make_record(
                 observation_id=f'OBSCLAIM-TERMINAL-{i}',
                 status=status,
-                scheduled_start=datetime(2026, 8, 10 + i, 22, 0, tzinfo=dt_timezone.utc),
-                scheduled_end=datetime(2026, 8, 11 + i, 4, 0, tzinfo=dt_timezone.utc),
+                scheduled_start=datetime(2026, 8, 10 + i, 22, 0, tzinfo=UTC),
+                scheduled_end=datetime(2026, 8, 11 + i, 4, 0, tzinfo=UTC),
                 parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
             )
         # Inconsistent: only scheduled_start set.
         self._make_record(
             observation_id='OBSCLAIM-INCONSISTENT',
             status='PENDING',
-            scheduled_start=datetime(2026, 8, 20, 22, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 20, 22, 0, tzinfo=UTC),
             scheduled_end=None,
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
@@ -541,8 +540,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-OTHERSITE',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 15, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 16, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 15, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 16, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'coj', 'observed_telescope': '2m0a'},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
@@ -557,8 +556,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-UNKNOWNSITE',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 17, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 18, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 17, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 18, 4, 0, tzinfo=UTC),
             parameters={},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
@@ -574,8 +573,8 @@ class TestObservationClaimedDates(TestCase):
             observation_id='OBSCLAIM-BADFACILITY',
             facility='NOT_A_CONFIGURED_FACILITY',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 17, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 18, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 17, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 18, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
@@ -599,8 +598,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-RAISES-SIBLING',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 19, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 20, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 19, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 20, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         observation_claimed, site_unknown = observation_claimed_dates(self.campaign, self.target, self.site)
@@ -612,8 +611,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-UNION',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 1, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 8, 2, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 1, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 8, 2, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         CampaignRun.objects.create(
@@ -644,8 +643,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-ORDER-A',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 2, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 2, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         result = campaign_gap._compute_gap(self.campaign, self.target, self.site, night, night)
@@ -656,8 +655,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-ORDER-B',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 3, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 3, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         CampaignRun.objects.create(
@@ -693,8 +692,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-NORUNS',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 8, 31, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 1, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 8, 31, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 1, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
         claimed, undated, unattributed, pending_narrowing, observation_claimed, site_unknown = claimed_dates(
@@ -737,8 +736,8 @@ class TestObservationClaimedDates(TestCase):
         self._make_record(
             observation_id='OBSCLAIM-OUT-OF-RANGE',
             status='COMPLETED',
-            scheduled_start=datetime(2030, 1, 1, 22, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2030, 1, 2, 4, 0, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2030, 1, 1, 22, 0, tzinfo=UTC),
+            scheduled_end=datetime(2030, 1, 2, 4, 0, tzinfo=UTC),
             parameters={'observed_site': 'ogg', 'observed_telescope': '2m0a'},
         )
 
@@ -806,7 +805,7 @@ class TestObservationSiteResolutionByTelescopeClass(TestCase):
 
     def _make_record(self, observation_id, night, parameters, hour=22):
         """A COMPLETED record with a one-hour block starting at ``hour`` UTC on ``night``."""
-        start = datetime(night.year, night.month, night.day, hour, 0, tzinfo=dt_timezone.utc)
+        start = datetime(night.year, night.month, night.day, hour, 0, tzinfo=UTC)
         return _create_observation_record_without_projection(
             target=self.target,
             facility='LCO',
@@ -1079,7 +1078,7 @@ class TestGapAnalysisViewClassWideCampaign(TestCase):
         cache.clear()
 
     def _record_at_lsc(self, observation_id='GAPVIEW-LSC-1M'):
-        start = datetime(2026, 8, 17, 4, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 8, 17, 4, 0, tzinfo=UTC)
         record = _create_observation_record_without_projection(
             target=self.target,
             facility='LCO',

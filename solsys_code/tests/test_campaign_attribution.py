@@ -6,8 +6,7 @@ if it does not pass.
 """
 
 import difflib
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -300,8 +299,8 @@ class TestCampaignBoundaryGate(TestCase):
 
         cls.event_a = CalendarEvent.objects.create(
             title='Boundary event A',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
             telescope='COJ-2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=cls.campaign_a,
@@ -310,8 +309,8 @@ class TestCampaignBoundaryGate(TestCase):
 
         cls.event_no_campaign = CalendarEvent.objects.create(
             title='Conference (no campaign)',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=cls.event_no_campaign, run=None)
 
@@ -379,8 +378,8 @@ class TestApprovalStatusGate(TestCase):
 
         cls.event = CalendarEvent.objects.create(
             title='Approval status gate orphan event',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
             telescope='COJ-2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=cls.campaign,
@@ -504,8 +503,8 @@ class TestApprovalStatusGate(TestCase):
         )
         event = CalendarEvent.objects.create(
             title='Approval status gate confirmed-link event',
-            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 21, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 21, 6, 0, tzinfo=UTC),
             telescope='COJ-2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=self.campaign,
@@ -559,8 +558,8 @@ class TestCriterion5RealCase(TestCase):
 
         cls.events = []
         for i in range(10):
-            start = datetime(2026, 7, 7 + i, 22, 0, tzinfo=dt_timezone.utc)
-            end = datetime(2026, 7, 8 + i, 6, 0, tzinfo=dt_timezone.utc)
+            start = datetime(2026, 7, 7 + i, 22, 0, tzinfo=UTC)
+            end = datetime(2026, 7, 8 + i, 6, 0, tzinfo=UTC)
             event = CalendarEvent.objects.create(
                 title=f'[QUEUED] 2m0 2M0-SCICAM-MUSCAT (night {i})',
                 start_time=start,
@@ -575,8 +574,8 @@ class TestCriterion5RealCase(TestCase):
         # The one site-resolved-label variant among the real 11 (COJ-2m0) -- still an orphan.
         cls.site_resolved_event = CalendarEvent.objects.create(
             title='2m0 2M0-SCICAM-MUSCAT (site-resolved label)',
-            start_time=datetime(2026, 7, 17, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 18, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 17, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 18, 6, 0, tzinfo=UTC),
             telescope='COJ-2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=cls.campaign,
@@ -654,8 +653,8 @@ class TestDismissalExclusion(TestCase):
 
         cls.event = CalendarEvent.objects.create(
             title='Dismissal test event',
-            start_time=datetime(2026, 7, 10, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 11, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 10, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 11, 6, 0, tzinfo=UTC),
             telescope='2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=cls.campaign,
@@ -721,8 +720,8 @@ class TestOrphanQuerysets(TestCase):
     def test_event_with_no_calendar_event_meta_row_at_all_is_included(self):
         event = CalendarEvent.objects.create(
             title='Classical event, no companion row',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
 
         self.assertIn(event.pk, {e.pk for e in orphan_calendar_events()})
@@ -737,8 +736,8 @@ class TestOrphanQuerysets(TestCase):
         )
         event = CalendarEvent.objects.create(
             title='Already attributed event',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=run)
 
@@ -784,8 +783,8 @@ class TestOrphanQuerysets(TestCase):
         )
         event = CalendarEvent.objects.create(
             title='Observation-backed, unattributed event',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=None, observation_record=record)
 
@@ -794,8 +793,8 @@ class TestOrphanQuerysets(TestCase):
     def test_event_row_with_neither_run_nor_observation_record_is_still_included(self):
         event = CalendarEvent.objects.create(
             title='Hand-entered event with an empty companion row',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=None, observation_record=None)
 
@@ -891,8 +890,8 @@ class TestSoleHighCandidateUnderBandFilter(TestCase):
 
         cls.event = CalendarEvent.objects.create(
             title='[QUEUED] 2m0 2M0-SCICAM-MUSCAT (WR-02 fixture)',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
             telescope='COJ-2m0',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=cls.campaign,
@@ -1124,8 +1123,8 @@ class TestRequestTokenTelescopeEvidence(TestCase):
         run = self._run('LCO 1m0 network')
         event = CalendarEvent.objects.create(
             title='[Q] LCO-1m0 FIX-12 evidence target',
-            start_time=datetime(2026, 9, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 0, 0, tzinfo=UTC),
             telescope='LCO-1m0',
             instrument='1M0-SCICAM-SINISTRO',
             target_list=self.campaign,
@@ -1141,8 +1140,8 @@ class TestRequestTokenTelescopeEvidence(TestCase):
         run = self._run('LSC 1m0', site=self.lsc, telescope_class='1m0')
         event = CalendarEvent.objects.create(
             title='[Q] LSC-1m0 FIX-12 site tier target',
-            start_time=datetime(2026, 9, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 0, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 0, 0, tzinfo=UTC),
             telescope='LSC-1m0',
             instrument='1M0-SCICAM-SINISTRO',
             target_list=self.campaign,
@@ -1862,8 +1861,8 @@ class TestInstrumentFamilyEvidence(TestCase):
     def _event(self, campaign, telescope, instrument):
         event = CalendarEvent.objects.create(
             title=f'Hand-entered {telescope}',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             telescope=telescope,
             instrument=instrument,
             target_list=campaign,
@@ -2107,8 +2106,8 @@ class TestSiteMismatchCheckboxGate(TestCase):
         e10_run = self._run(site=self.coj_site)
         event = CalendarEvent.objects.create(
             title='[QUEUED] 1m0 (WR-02 event)',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             telescope='COJ-1m0',
             instrument=self.INSTRUMENT,
             target_list=self.campaign,
@@ -2197,8 +2196,8 @@ class TestTokenApertureClass(TestCase):
         self.campaign.targets.add(NonSiderealTargetFactory.create())
         event = CalendarEvent.objects.create(
             title='Hand-entered COJ 1m0',
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             telescope='COJ-1m0',
             instrument='',
             target_list=self.campaign,

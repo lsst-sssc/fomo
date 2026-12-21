@@ -13,8 +13,7 @@ GET-render the page directly through ``self.client.get()``, now that it exists.
 import html.parser
 import re
 import urllib.parse
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
@@ -113,8 +112,8 @@ class AttributionViewTestBase(TestCase):
         """One orphan CalendarEvent, High-band against cls.campaign_run by default, plus its
         unowned CalendarEventMeta companion (RESEARCH.md Pitfall 2 shape: the companion row
         exists, run is unset)."""
-        start = datetime(2026, 7, 7 + night_offset, 22, 0, tzinfo=dt_timezone.utc)
-        end = datetime(2026, 7, 8 + night_offset, 6, 0, tzinfo=dt_timezone.utc)
+        start = datetime(2026, 7, 7 + night_offset, 22, 0, tzinfo=UTC)
+        end = datetime(2026, 7, 8 + night_offset, 6, 0, tzinfo=UTC)
         fields = {
             'title': f'[QUEUED] 2m0 2M0-SCICAM-MUSCAT (night {night_offset})',
             'start_time': start,
@@ -622,8 +621,8 @@ class TestBulkConfirmGate(AttributionViewTestBase):
         # (TELESCOPE_MATCH_INDETERMINATE) keeps this pair's total score in the Medium band --
         # see test_campaign_attribution.py's own scoring tests for the same three-signal math.
         event = self._make_event(
-            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=UTC),
             telescope='Unresolved-1m0',
         )
         candidate = next(c for c in candidates_for_event(event) if c.run.pk == self.campaign_run.pk)
@@ -944,8 +943,8 @@ class TestBandFilterAndBanner(AttributionViewTestBase):
         """A candidate that lands Medium: partial date overlap plus an unrecognised telescope
         alias (TELESCOPE_MATCH_INDETERMINATE), matching TestBulkConfirmGate's own fixture shape."""
         return self._make_event(
-            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 20, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 22, 6, 0, tzinfo=UTC),
             telescope='Unresolved-1m0',
         )
 
@@ -1074,8 +1073,8 @@ class TestQueueDrainsToEmpty(AttributionViewTestBase):
         the "still have no matching run" count forever."""
         return CalendarEvent.objects.create(
             title='Conference (no campaign)',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 0, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 0, 0, tzinfo=UTC),
         )
 
     def test_confirming_and_dismissing_every_candidate_drains_the_queue(self):
@@ -1176,7 +1175,7 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
         meta = CalendarEventMeta.objects.get(event=event)
         meta.run = run or self.campaign_run
         meta.confirmed_by = self.staff_user
-        meta.confirmed_at = datetime(2026, 7, 1, 12, 0, tzinfo=dt_timezone.utc)
+        meta.confirmed_at = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
         meta.save()
         return event, meta
 
@@ -1205,8 +1204,8 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
     def test_no_companion_row_returns_zero_and_raises_nothing(self):
         event = CalendarEvent.objects.create(
             title='No companion row at all',
-            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 7, 7, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 8, 6, 0, tzinfo=UTC),
         )
 
         changed = unlink_event_from_run(event, self.campaign_run)
@@ -1225,7 +1224,7 @@ class TestUnlinkEventFromRun(AttributionViewTestBase):
         """T-33-21 / 33-REVIEWS.md Agreed Concern 2: run=None must never build a
         run_id=None filter, which would match every already-unlinked companion row and
         wipe audit stamps that belong to no attribution at all."""
-        stamped_at = datetime(2026, 6, 1, 8, 0, tzinfo=dt_timezone.utc)
+        stamped_at = datetime(2026, 6, 1, 8, 0, tzinfo=UTC)
         event = self._make_event(night_offset=1)
         meta = CalendarEventMeta.objects.get(event=event)
         # run stays unset (the fixture's default), but the audit fields are stale-populated
@@ -1444,7 +1443,7 @@ class TestSystemLinkInConfirmedTable(AttributionViewTestBase):
         reconcile_run(run)
         self.assertEqual(allocation_events(run).count(), 3)
 
-        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 7, 10, 20, 0, tzinfo=UTC)
         record = self._make_record(
             observation_id='SYSLINK-UNDO',
             scheduled_start=scheduled_start,
@@ -2296,8 +2295,8 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
 
     def _mm_event(self):
         return self._make_event(
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             telescope='COJ-1m0',
             instrument=self.INSTRUMENT,
             target_list=self.mm_campaign,
@@ -2465,8 +2464,8 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
     def test_a_different_camera_sole_high_event_gets_no_checkbox_or_bulk_confirm(self):
         lsc_run = self._mm_run(self.lsc_site)
         event = self._make_event(
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             telescope='LSC-1m0',
             instrument='1M0-SCICAM-SOPHIA',
             target_list=self.mm_campaign,
@@ -2520,8 +2519,8 @@ class TestSiteMismatchBulkConfirm(AttributionViewTestBase):
             site=self.observatory,
         )
         event = self._make_event(
-            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             telescope='FTN',
             instrument='2M0-SCICAM-MUSCAT',
             target_list=self.mm_campaign,

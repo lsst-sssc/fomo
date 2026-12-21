@@ -9,8 +9,7 @@ used by all of them.
 """
 
 import re
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urljoin
 
@@ -601,8 +600,8 @@ def coerce_schedule_datetime(value: datetime | str | None) -> datetime | None:
     elif not isinstance(value, datetime):
         raise ValueError(f'Unusable schedule datetime value: {value!r}')
     if value.tzinfo is None:
-        return value.replace(tzinfo=dt_timezone.utc)
-    return value.astimezone(dt_timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def record_time_window(record: ObservationRecord) -> tuple[datetime, datetime]:

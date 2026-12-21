@@ -11,8 +11,7 @@ resolved ground site. See 35-02-SUMMARY.md's classification table for the full p
 kept/migrated/retired audit trail.
 """
 
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -330,8 +329,8 @@ class TestSatelliteContainer(CampaignReconcilerTestBase):
         self.assertEqual(events.count(), 1)
         event = events.get()
         self.assertEqual(event.url, f'RUN:{run.pk}')
-        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(event.end_time, datetime(2026, 8, 5, 23, 59, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 8, 1, 0, 0, tzinfo=UTC))
+        self.assertEqual(event.end_time, datetime(2026, 8, 5, 23, 59, tzinfo=UTC))
 
 
 class TestOwnershipScoping(CampaignReconcilerTestBase):
@@ -351,8 +350,8 @@ class TestOwnershipScoping(CampaignReconcilerTestBase):
         orphan = CalendarEvent.objects.create(
             title='Unrelated conference',
             url='',
-            start_time=datetime(2026, 8, 2, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 2, 12, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 2, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 2, 12, 0, tzinfo=UTC),
         )
         modified_before = orphan.modified
 
@@ -360,8 +359,8 @@ class TestOwnershipScoping(CampaignReconcilerTestBase):
 
         orphan.refresh_from_db()
         self.assertEqual(orphan.title, 'Unrelated conference')
-        self.assertEqual(orphan.start_time, datetime(2026, 8, 2, 10, 0, tzinfo=dt_timezone.utc))
-        self.assertEqual(orphan.end_time, datetime(2026, 8, 2, 12, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(orphan.start_time, datetime(2026, 8, 2, 10, 0, tzinfo=UTC))
+        self.assertEqual(orphan.end_time, datetime(2026, 8, 2, 12, 0, tzinfo=UTC))
         self.assertEqual(orphan.modified, modified_before)
         self.assertFalse(CalendarEventMeta.objects.filter(event=orphan).exists())
 
@@ -384,8 +383,8 @@ class TestOwnershipScoping(CampaignReconcilerTestBase):
         clashing_event = CalendarEvent.objects.create(
             title='Owned by a different run',
             url=f'ALLOC:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=clashing_event, run=other_run)
         modified_before = clashing_event.modified
@@ -408,8 +407,8 @@ class TestOwnershipScoping(CampaignReconcilerTestBase):
         other_event = CalendarEvent.objects.create(
             title='Other run night',
             url=f'RUN:{other_run.pk}:2026-08-01',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
 
         self.assertNotIn(other_event, list(owned_events(run)))
@@ -431,8 +430,8 @@ class TestOwnershipScoping(CampaignReconcilerTestBase):
             event = CalendarEvent.objects.create(
                 title=f'{namespace_run.pk}-{shape}',
                 url=url,
-                start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-                end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+                start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+                end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
             )
             if shape == 'a':
                 pass  # no CalendarEventMeta companion row at all
@@ -562,7 +561,7 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
         self.assertEqual(first.created, 2)
         self.assertEqual(allocation_events(run).count(), 2)
 
-        scheduled_start = datetime(2026, 8, 2, 3, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 3, 0, tzinfo=UTC)
         scheduled_end = scheduled_start + timedelta(hours=2)
         site_zone = ZoneInfo(self.ground_site.timezone)
         retired_night = observing_night(scheduled_start, site_zone)
@@ -596,8 +595,8 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
         clashing_event = CalendarEvent.objects.create(
             title='Owned by a different run',
             url=f'ALLOC:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=clashing_event, run=other_run)
 
@@ -638,7 +637,7 @@ class TestReconcileThenAttributeOrdering(CampaignReconcilerTestBase):
         run, container_event = self._make_reclassified_run_with_stale_container()
         container_pk = container_event.pk
         staffer = User.objects.create(username='attribution-staffer')
-        confirmed_at = datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)
+        confirmed_at = datetime(2026, 8, 2, 9, 0, tzinfo=UTC)
         container_meta = CalendarEventMeta.objects.get(event=container_event)
         self.assertEqual(container_meta.run_id, run.pk)
         container_meta.confirmed_by = staffer
@@ -812,7 +811,7 @@ class TestStaleOwnContainerOutcomes(CampaignReconcilerTestBase):
         run, container_event = self._reclassified_run()
         staffer = User.objects.create(username='fix02-confirmer')
         CalendarEventMeta.objects.filter(event=container_event).update(
-            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)
+            confirmed_by=staffer, confirmed_at=datetime(2026, 8, 2, 9, 0, tzinfo=UTC)
         )
 
         for _sweep in range(3):
@@ -830,7 +829,7 @@ class TestStaleOwnContainerOutcomes(CampaignReconcilerTestBase):
         run, container_event = self._reclassified_run()
         staffer = User.objects.create(username='fix02-stray-confirmer')
         CalendarEventMeta.objects.filter(event=container_event).update(
-            run=None, confirmed_by=staffer, confirmed_at=datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)
+            run=None, confirmed_by=staffer, confirmed_at=datetime(2026, 8, 2, 9, 0, tzinfo=UTC)
         )
 
         result = reconcile_run(run)
@@ -863,7 +862,7 @@ class TestStaleOwnContainerOutcomes(CampaignReconcilerTestBase):
         cases = {
             'own unconfirmed': ({}, (1, 0, 0)),
             'confirmed': (
-                {'confirmed_by': staffer, 'confirmed_at': datetime(2026, 8, 2, 9, 0, tzinfo=dt_timezone.utc)},
+                {'confirmed_by': staffer, 'confirmed_at': datetime(2026, 8, 2, 9, 0, tzinfo=UTC)},
                 (0, 1, 0),
             ),
             'other run': ({'run': other_run}, (0, 0, 1)),
@@ -907,8 +906,8 @@ class TestStaleOwnContainerOutcomes(CampaignReconcilerTestBase):
         other_dated = CalendarEvent.objects.create(
             title='Another run per-night artifact',
             url=f'RUN:{other_night_run.pk}:{self.NIGHT.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=other_dated, run=other_night_run)
         survivors = [other_container.pk, other_alloc_night.pk, other_dated.pk]
@@ -952,8 +951,8 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
             legacy_event = CalendarEvent.objects.create(
                 title='Legacy per-night artifact',
                 url=f'RUN:{run.pk}:{legacy_night.isoformat()}',
-                start_time=datetime.combine(legacy_night, datetime.min.time(), tzinfo=dt_timezone.utc),
-                end_time=datetime.combine(legacy_night, datetime.max.time(), tzinfo=dt_timezone.utc),
+                start_time=datetime.combine(legacy_night, datetime.min.time(), tzinfo=UTC),
+                end_time=datetime.combine(legacy_night, datetime.max.time(), tzinfo=UTC),
             )
             CalendarEventMeta.objects.create(event=legacy_event, run=run)
             events.append(legacy_event)
@@ -1041,15 +1040,15 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         staffer = User.objects.create(username='legacy-delete-staffer')
         CalendarEventMeta.objects.create(
             event=legacy_event,
             run=run,
             confirmed_by=staffer,
-            confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
         )
 
         result = reconcile_run(run)
@@ -1075,8 +1074,8 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
         orphan_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact, no companion row',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         self.assertFalse(CalendarEventMeta.objects.filter(event=orphan_event).exists())
 
@@ -1101,8 +1100,8 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
         orphan_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact, unset-run companion row',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=orphan_event, run=None)
 
@@ -1149,8 +1148,8 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='NTT EFOSC2',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
 
@@ -1173,11 +1172,11 @@ class TestLegacyPerNightFamilyDeletion(CampaignReconcilerTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='NTT EFOSC2',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 19, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=run)
-        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 1, 10, 0, tzinfo=UTC)
         self._link_record(run, scheduled_start=scheduled_start, scheduled_end=scheduled_start + timedelta(hours=2))
 
         preview = reconcile_run(run, dry_run=True)
@@ -1221,8 +1220,8 @@ class TestAttributedEventsSurviveReconcile(CampaignReconcilerTestBase):
             description='Ingested by load_telescope_runs',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 18, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 18, 0, tzinfo=UTC),
         )
         meta = CalendarEventMeta.objects.create(event=event, run=run, is_verified=False)
         before = self._snapshot(event, meta)
@@ -1244,8 +1243,8 @@ class TestAttributedEventsSurviveReconcile(CampaignReconcilerTestBase):
             description='Synced by the retired LCO/SOAR sync command',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 18, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 18, 0, tzinfo=UTC),
         )
         meta = CalendarEventMeta.objects.create(event=event, run=run, is_verified=True)
         before = self._snapshot(event, meta)
@@ -1266,8 +1265,8 @@ class TestAttributedEventsSurviveReconcile(CampaignReconcilerTestBase):
             url='https://observe.lco.global/api/requestgroups/888888/',
             telescope='FTN',
             instrument='MuSCAT3',
-            start_time=datetime(2026, 8, 1, 10, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 18, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 10, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 18, 0, tzinfo=UTC),
         )
         meta = CalendarEventMeta.objects.create(event=event, run=run)
         before = self._snapshot(event, meta)
@@ -1368,8 +1367,8 @@ class TestRecordEventNonInterference(CampaignReconcilerTestBase):
         # Solar System targets (CLAUDE.md).
         target = NonSiderealTargetFactory.create()
         record_owner = User.objects.create(username='record-owner')
-        scheduled_start = datetime(2026, 8, 2, 3, 0, tzinfo=dt_timezone.utc)
-        scheduled_end = datetime(2026, 8, 2, 5, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 3, 0, tzinfo=UTC)
+        scheduled_end = datetime(2026, 8, 2, 5, 0, tzinfo=UTC)
         record = ObservationRecord.objects.create(
             target=target,
             user=record_owner,
@@ -1447,8 +1446,8 @@ class TestContainerRecordEventNonInterference(CampaignReconcilerTestBase):
         # Solar System targets (CLAUDE.md).
         target = NonSiderealTargetFactory.create()
         record_owner = User.objects.create(username='container-record-owner')
-        scheduled_start = datetime(2026, 8, 2, 3, 0, tzinfo=dt_timezone.utc)
-        scheduled_end = datetime(2026, 8, 2, 5, 0, tzinfo=dt_timezone.utc)
+        scheduled_start = datetime(2026, 8, 2, 3, 0, tzinfo=UTC)
+        scheduled_end = datetime(2026, 8, 2, 5, 0, tzinfo=UTC)
         record = ObservationRecord.objects.create(
             target=target,
             user=record_owner,
@@ -1687,8 +1686,8 @@ class TestReclassificationConvergence(CampaignReconcilerTestBase):
         legacy_event = CalendarEvent.objects.create(
             title='Legacy per-night artifact, re-attributed to a different run',
             url=f'RUN:{run.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=legacy_event, run=other_run)
 
@@ -1754,8 +1753,8 @@ class TestCrossRunOwnershipGuards(CampaignReconcilerTestBase):
         event = CalendarEvent.objects.create(
             title='Re-attributed to run B',
             url=f'RUN:{run_a.pk}:2026-08-01',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=run_b)
         event_pk = event.pk
@@ -1781,8 +1780,8 @@ class TestCrossRunOwnershipGuards(CampaignReconcilerTestBase):
         stale_event = CalendarEvent.objects.create(
             title='Stale run-A-namespaced event, re-attributed to run B',
             url=f'RUN:{run_a.pk}:2026-09-15',
-            start_time=datetime(2026, 9, 15, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 15, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 15, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 15, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=stale_event, run=run_b)
 
@@ -1809,16 +1808,16 @@ class TestCrossRunOwnershipGuards(CampaignReconcilerTestBase):
         detached_event = CalendarEvent.objects.create(
             title='Previously-detached stale-family event',
             url=f'RUN:{run.pk}:2026-08-03',
-            start_time=datetime(2026, 8, 3, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 3, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 3, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 3, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=detached_event, run=None)
 
         no_meta_event = CalendarEvent.objects.create(
             title='Namespaced event with no companion row at all',
             url=f'RUN:{run.pk}:2026-08-04',
-            start_time=datetime(2026, 8, 4, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 4, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 4, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 4, 23, 59, tzinfo=UTC),
         )
 
         pks = [container_event.pk, detached_event.pk, no_meta_event.pk]
@@ -1840,8 +1839,8 @@ class TestCrossRunOwnershipGuards(CampaignReconcilerTestBase):
         event = CalendarEvent.objects.create(
             title='Foreign attribution',
             url=f'ALLOC:{run_a.pk}:{night.isoformat()}',
-            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 8, 1, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 8, 1, 23, 59, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(event=event, run=run_b)
 

@@ -6,8 +6,7 @@ D-08/D-09), and visible_proposals (DISPLAY-07, D-02/D-04/D-06).
 """
 
 import re
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -784,25 +783,25 @@ class TestObservationSeriesDecoration(TestCase):
     def _make_event(self, title: str = 'series test event') -> CalendarEvent:
         return CalendarEvent.objects.create(
             title=title,
-            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=UTC),
         )
 
     def test_three_member_group_returns_name_index_size_and_links(self):
         r1 = self._make_record(
             'series-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'series-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         r3 = self._make_record(
             'series-3',
-            datetime(2026, 9, 3, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 4, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 3, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 4, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='3I/ATLAS nightly cadence')
         self._add_to_group(group, r1, r2, r3)
@@ -827,13 +826,13 @@ class TestObservationSeriesDecoration(TestCase):
         case."""
         r1 = self._make_record(
             'unattributed-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r2 = self._make_record(
             'unattributed-2',
-            datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Unattributed portal RequestGroup name')
         self._add_to_group(group, r1, r2)
@@ -856,13 +855,13 @@ class TestObservationSeriesDecoration(TestCase):
         def make_group_event(group_name: str, run: CampaignRun | None) -> CalendarEvent:
             r1 = self._make_record(
                 f'{group_name}-1',
-                datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-                datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+                datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+                datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
             )
             r2 = self._make_record(
                 f'{group_name}-2',
-                datetime(2026, 9, 2, 22, 0, tzinfo=dt_timezone.utc),
-                datetime(2026, 9, 3, 6, 0, tzinfo=dt_timezone.utc),
+                datetime(2026, 9, 2, 22, 0, tzinfo=UTC),
+                datetime(2026, 9, 3, 6, 0, tzinfo=UTC),
             )
             group = ObservationGroup.objects.create(name=group_name)
             self._add_to_group(group, r1, r2)
@@ -893,13 +892,13 @@ class TestObservationSeriesDecoration(TestCase):
         # order -- proves the sort key is window_start, not pk or creation order.
         r_latest = self._make_record(
             'reverse-1',
-            datetime(2026, 9, 3, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 4, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 3, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 4, 6, 0, tzinfo=UTC),
         )
         r_earliest = self._make_record(
             'reverse-2',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Reverse-order group')
         self._add_to_group(group, r_latest, r_earliest)
@@ -913,8 +912,8 @@ class TestObservationSeriesDecoration(TestCase):
     def test_unwindowed_sibling_sorts_last_without_raising(self):
         r_windowed = self._make_record(
             'unwindowed-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r_unwindowed = self._make_unwindowed_record('unwindowed-2')
         group = ObservationGroup.objects.create(name='Half-projectable group')
@@ -933,8 +932,8 @@ class TestObservationSeriesDecoration(TestCase):
         raises TypeError, not ValueError) must sort last, not 500 the modal."""
         r_windowed = self._make_record(
             'malformed-window-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         r_malformed = self._make_malformed_window_record('malformed-window-2')
         group = ObservationGroup.objects.create(name='Malformed-window group')
@@ -955,8 +954,8 @@ class TestObservationSeriesDecoration(TestCase):
     def test_returns_none_for_companion_row_with_no_group(self):
         r1 = self._make_record(
             'nogroup-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         event = self._make_event()
         CalendarEventMeta.objects.create(event=event, observation_record=r1, observation_group=None)
@@ -965,8 +964,8 @@ class TestObservationSeriesDecoration(TestCase):
     def test_returns_none_for_single_member_group(self):
         r1 = self._make_record(
             'solo-1',
-            datetime(2026, 9, 1, 22, 0, tzinfo=dt_timezone.utc),
-            datetime(2026, 9, 2, 6, 0, tzinfo=dt_timezone.utc),
+            datetime(2026, 9, 1, 22, 0, tzinfo=UTC),
+            datetime(2026, 9, 2, 6, 0, tzinfo=UTC),
         )
         group = ObservationGroup.objects.create(name='Solo group')
         self._add_to_group(group, r1)
@@ -988,8 +987,8 @@ class TestObservationSeriesDecoration(TestCase):
             facility='LCO',
             observation_id='byte-1',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 1, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 1, 1, 19, tzinfo=UTC),
             parameters={'proposal': 'TESTPROP', 'instrument_type': '2M0-SCICAM-MUSCAT'},
         )
         r2 = ObservationRecord.objects.create(
@@ -997,8 +996,8 @@ class TestObservationSeriesDecoration(TestCase):
             facility='LCO',
             observation_id='byte-2',
             status='COMPLETED',
-            scheduled_start=datetime(2026, 9, 2, 1, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 2, 1, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 2, 1, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 2, 1, 19, tzinfo=UTC),
             parameters={'proposal': 'TESTPROP', 'instrument_type': '2M0-SCICAM-MUSCAT'},
         )
         group = ObservationGroup.objects.create(name='Byte-identical group')
@@ -1049,8 +1048,8 @@ class TestRunTally(TestCase):
     def _make_event(self, title: str = 'run tally event') -> CalendarEvent:
         return CalendarEvent.objects.create(
             title=title,
-            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, 20, 0, tzinfo=UTC),
+            end_time=datetime(2026, 9, 1, 21, 0, tzinfo=UTC),
         )
 
     def test_non_calendar_event_returns_none_without_raising(self):

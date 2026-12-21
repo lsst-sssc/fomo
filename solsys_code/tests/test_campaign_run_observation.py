@@ -4,8 +4,7 @@ Closes 27-VALIDATION.md Wave 0 Requirements gap 1 (the observation-link model ha
 test module before this plan).
 """
 
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
@@ -120,7 +119,7 @@ class TestCampaignRunObservation(TestCase):
             run=self.run_a,
             observation_record=self.record_1,
             confirmed_by=self.user,
-            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=UTC),
         )
 
         with self.assertRaises(ProtectedError):
@@ -137,15 +136,15 @@ class TestCampaignRunObservation(TestCase):
         """
         event = CalendarEvent.objects.create(
             title='FTN/MuSCAT3 run',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         meta = CalendarEventMeta.objects.create(
             event=event,
             is_verified=True,
             run=self.run_a,
             confirmed_by=self.user,
-            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=UTC),
         )
 
         with self.assertRaises(ProtectedError):
@@ -171,8 +170,8 @@ class TestCampaignRunObservation(TestCase):
         """
         event = CalendarEvent.objects.create(
             title='FTN/MuSCAT3 run',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         meta = CalendarEventMeta.objects.create(event=event, is_verified=True, run=self.run_a)
 
@@ -219,7 +218,7 @@ class TestUserDeleteView(TestCase):
             run=self.campaign_run,
             observation_record=self.record,
             confirmed_by=confirmer,
-            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=UTC),
         )
 
         response = self._post_delete(confirmer)
@@ -238,7 +237,7 @@ class TestUserDeleteView(TestCase):
             run=self.campaign_run,
             observation_record=self.record,
             confirmed_by=confirmer,
-            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=UTC),
         )
 
         response = self.client.delete(reverse('user-delete', kwargs={'pk': confirmer.pk}))
@@ -271,15 +270,15 @@ class TestUserDeleteView(TestCase):
         confirmer = User.objects.create(username='delete-event-confirmer')
         event = CalendarEvent.objects.create(
             title='FTN/MuSCAT3 run',
-            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=dt_timezone.utc),
-            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=dt_timezone.utc),
+            start_time=datetime(2025, 7, 4, 22, 0, tzinfo=UTC),
+            end_time=datetime(2025, 7, 5, 6, 0, tzinfo=UTC),
         )
         CalendarEventMeta.objects.create(
             event=event,
             is_verified=True,
             run=self.campaign_run,
             confirmed_by=confirmer,
-            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=dt_timezone.utc),
+            confirmed_at=datetime(2026, 7, 30, 12, 0, tzinfo=UTC),
         )
 
         response = self._post_delete(confirmer)

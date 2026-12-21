@@ -11,8 +11,7 @@ prior `is_staff` test precedent exists in this codebase per 15-RESEARCH.md Wave 
 """
 
 import re
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 from uuid import uuid4
 
@@ -979,8 +978,8 @@ class TestGapAnalysisSiteUnknownCount(TestCase):
                 facility='LCO',
                 observation_id='SITEUNKNOWN-1',
                 status='COMPLETED',
-                scheduled_start=datetime(2026, 6, 5, 22, 0, tzinfo=dt_timezone.utc),
-                scheduled_end=datetime(2026, 6, 6, 4, 0, tzinfo=dt_timezone.utc),
+                scheduled_start=datetime(2026, 6, 5, 22, 0, tzinfo=UTC),
+                scheduled_end=datetime(2026, 6, 6, 4, 0, tzinfo=UTC),
                 parameters={},
             )
         finally:
@@ -1096,21 +1095,21 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
             run,
             group=group1,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         self._link_record(
             run,
             group=group2,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 11, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 11, 3, 30, tzinfo=UTC),
         )
         self._link_record(
             run,
             status='WINDOW_EXPIRED',
-            scheduled_start=datetime(2026, 7, 12, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 12, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 12, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 12, 3, 30, tzinfo=UTC),
         )
 
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
@@ -1172,8 +1171,8 @@ class TestCampaignRunTableProgressColumn(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         url = reverse('campaigns:table', kwargs={'pk': self.campaign.pk})
 
@@ -1658,8 +1657,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
         self.assertEqual(response.status_code, 200)
@@ -1673,8 +1672,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             pending_run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         response = self.client.get(reverse('campaigns:table', kwargs={'pk': self.campaign.pk}))
         rollup = response.context['rollup']
@@ -1691,8 +1690,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
         response = self.client.get(reverse('campaigns:list'))
         self.assertEqual(response.status_code, 200)
@@ -1720,8 +1719,8 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 3, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 3, 30, tzinfo=UTC),
         )
 
         second_table = self.client.get(table_url)
@@ -1730,9 +1729,9 @@ class TestCampaignRollup(CampaignTallyViewTestBase):
         self.assertContains(second_list, '1 night')
 
     def test_build_rollup_cache_key_moves_with_the_change_stamp(self):
-        a = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=dt_timezone.utc))
-        b = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 2, tzinfo=dt_timezone.utc))
-        c = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=dt_timezone.utc))
+        a = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=UTC))
+        b = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 2, tzinfo=UTC))
+        c = campaign_tally.build_rollup_cache_key(1, datetime(2026, 1, 1, tzinfo=UTC))
         self.assertNotEqual(a, b)
         self.assertEqual(a, c)
 
@@ -1931,22 +1930,22 @@ class TestProgressColumnOnClassWideRun(CampaignTallyViewTestBase):
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 10, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 10, 30, tzinfo=UTC),
             parameters=coj,
         )
         self._link_record(
             run,
             status='COMPLETED',
-            scheduled_start=datetime(2026, 7, 10, 12, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 10, 12, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 10, 12, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 10, 12, 30, tzinfo=UTC),
             parameters=ogg,
         )
         self._link_record(
             run,
             status='PENDING',
-            scheduled_start=datetime(2026, 7, 20, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 20, 10, 30, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 20, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 20, 10, 30, tzinfo=UTC),
             parameters={},
         )
         self._link_record(

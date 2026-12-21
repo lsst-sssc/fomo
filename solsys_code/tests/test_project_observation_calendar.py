@@ -7,8 +7,7 @@ code handles (CLAUDE.md convention). No test performs a real HTTP call.
 """
 
 import re
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
@@ -300,8 +299,8 @@ class TestCancelledUnplaced(_CancelledUnplacedTestBase):
         self.assertIn('site_lookups: not attempted (dry run)', output)
 
     def test_cancelled_record_holding_a_block_keeps_its_c_event_over_the_block(self) -> None:
-        block_start = datetime(2026, 9, 1, 3, 0, tzinfo=dt_timezone.utc)
-        block_end = datetime(2026, 9, 1, 3, 19, tzinfo=dt_timezone.utc)
+        block_start = datetime(2026, 9, 1, 3, 0, tzinfo=UTC)
+        block_end = datetime(2026, 9, 1, 3, 19, tzinfo=UTC)
         record = self._make_record(
             'cancelled-with-block', status='CANCELED', scheduled_start=block_start, scheduled_end=block_end
         )
@@ -382,8 +381,8 @@ class TestCancelledUnplaced(_CancelledUnplacedTestBase):
         alloc_event = CalendarEvent.objects.create(
             url='ALLOC:1:2026-09-01',
             title='[A] 2m0 allocation',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
         )
         self._make_record('cancelled-unplaced-neighbour', status='PENDING')
         self._make_cancelled_unplaced('cancelled-unplaced-adjacent')
@@ -481,8 +480,8 @@ class TestFailureIsolation(_ProjectObservationCalendarTestBase):
             url=url,
             title='pre-existing',
             description='untouched',
-            start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2020, 1, 1, tzinfo=UTC),
+            end_time=datetime(2020, 1, 2, tzinfo=UTC),
         )
         before = (stale_event.title, stale_event.description, stale_event.start_time, stale_event.end_time)
 
@@ -508,8 +507,8 @@ class TestFailureIsolation(_ProjectObservationCalendarTestBase):
             CalendarEvent.objects.create(
                 url=url,
                 title=f'dup {i}',
-                start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-                end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+                start_time=datetime(2020, 1, 1, tzinfo=UTC),
+                end_time=datetime(2020, 1, 2, tzinfo=UTC),
             )
 
         result = op.project_queryset(ObservationRecord.objects.filter(pk=record.pk))
@@ -543,8 +542,8 @@ class TestFailureIsolation(_ProjectObservationCalendarTestBase):
             CalendarEvent.objects.create(
                 url=url,
                 title=f'dup {i}',
-                start_time=datetime(2020, 1, 1, tzinfo=dt_timezone.utc),
-                end_time=datetime(2020, 1, 2, tzinfo=dt_timezone.utc),
+                start_time=datetime(2020, 1, 1, tzinfo=UTC),
+                end_time=datetime(2020, 1, 2, tzinfo=UTC),
             )
 
         dry_result = op.project_queryset(ObservationRecord.objects.filter(pk=record.pk), dry_run=True)
@@ -578,8 +577,8 @@ class TestNamespaceIsolation(_ProjectObservationCalendarTestBase):
             url='ALLOC:1:2026-09-01',
             title='[CANCELLED] classical run',
             description='allocation-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='FTN',
             instrument='muscat',
         )
@@ -587,8 +586,8 @@ class TestNamespaceIsolation(_ProjectObservationCalendarTestBase):
             url='GEM:gemini-obs-1',
             title='Gemini submission echo',
             description='gemini-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='GN',
             instrument='GMOS',
         )
@@ -596,8 +595,8 @@ class TestNamespaceIsolation(_ProjectObservationCalendarTestBase):
             url='',
             title='classical schedule night',
             description='load_telescope_runs-owned',
-            start_time=datetime(2026, 9, 1, tzinfo=dt_timezone.utc),
-            end_time=datetime(2026, 9, 2, tzinfo=dt_timezone.utc),
+            start_time=datetime(2026, 9, 1, tzinfo=UTC),
+            end_time=datetime(2026, 9, 2, tzinfo=UTC),
             telescope='FTS',
             instrument='',
         )
@@ -679,8 +678,8 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
             facility=facility,
             observation_id=observation_id,
             status='COMPLETED',
-            scheduled_start=scheduled_start or datetime(2026, 9, 6, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=scheduled_end or datetime(2026, 9, 6, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=scheduled_start or datetime(2026, 9, 6, 10, 0, tzinfo=UTC),
+            scheduled_end=scheduled_end or datetime(2026, 9, 6, 10, 19, tzinfo=UTC),
             parameters={
                 'proposal': 'TESTPROP',
                 'instrument_type': instrument_type,
@@ -723,13 +722,13 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         block gets the rule's choice for a finished request (coj)."""
         failed = self._make_observed_record(
             'site-on-failed',
-            scheduled_start=datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 7, 12, 15, 0, 31, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC),
+            scheduled_end=datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC),
         )
         pending = self._make_observed_record(
             'site-on-pending',
-            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=UTC),
         )
         neither = self._make_observed_record('site-on-neither')
         response = MagicMock()
@@ -762,7 +761,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
                 self.assertEqual(event.telescope, telescope)
                 self.assertTrue(event.title.startswith(f'[O] {telescope} '))
         event = CalendarEvent.objects.get(url=op.facility_for(pending).get_observation_url('site-on-pending'))
-        self.assertEqual(event.start_time, datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 9, 7, 10, 0, tzinfo=UTC))
         self.assertEqual(default_block['site'], 'ogg')
 
     def test_the_documented_correction_moves_a_record_to_the_rules_block_and_then_its_telescope(self) -> None:
@@ -781,8 +780,8 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         blocks = [dict(REAL_FAILED_BLOCKS['4253588']), pending_block]
         record = self._make_observed_record(
             '4253588',
-            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=dt_timezone.utc),
-            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=dt_timezone.utc),
+            scheduled_start=datetime(2026, 9, 7, 10, 0, tzinfo=UTC),
+            scheduled_end=datetime(2026, 9, 7, 10, 19, tzinfo=UTC),
         )
         record.parameters.update({'observed_site': 'ogg', 'observed_telescope': '2m0a', 'observed_enclosure': 'clma'})
         record.save(update_fields=['parameters'])
@@ -795,7 +794,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         ):
             FomoLCOFacility().update_observation_status('4253588')
         record.refresh_from_db()
-        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(record.scheduled_start, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
 
         # The stored telescope is not looked up again, so the sweep makes no portal call and keeps 'ogg'.
         response = MagicMock()
@@ -818,7 +817,7 @@ class TestObservedSiteLookup(_ProjectObservationCalendarTestBase):
         self.assertEqual(record.parameters['observed_site'], 'coj')
         event = CalendarEvent.objects.get(url=event_url)
         self.assertEqual(event.telescope, 'FTS')
-        self.assertEqual(event.start_time, datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc))
+        self.assertEqual(event.start_time, datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC))
 
     def test_second_sweep_issues_no_portal_call_and_reports_unchanged(self) -> None:
         self._make_observed_record('site-second')
@@ -945,8 +944,8 @@ class TestTookDataLookup(_ProjectObservationCalendarTestBase):
     """FIX-15: the sweep's one-time took-data lookup for a WINDOW_EXPIRED record holding both stored times, and
     the ``[o]`` Part observed title it leads to. ``resolve_placement_block`` is mocked; no test makes an HTTP call."""
 
-    STORED_START = datetime(2026, 7, 12, 8, 55, 50, tzinfo=dt_timezone.utc)
-    STORED_END = datetime(2026, 7, 12, 15, 0, 31, tzinfo=dt_timezone.utc)
+    STORED_START = datetime(2026, 7, 12, 8, 55, 50, tzinfo=UTC)
+    STORED_END = datetime(2026, 7, 12, 15, 0, 31, tzinfo=UTC)
 
     def _make_expired_record(
         self, observation_id: str, *, with_times: bool = True, **extra_parameters

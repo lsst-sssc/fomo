@@ -1,8 +1,7 @@
 """Management command to sync Gemini queue ObservationRecords to CalendarEvents."""
 
 import logging
-from datetime import datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.conf import settings
@@ -118,7 +117,7 @@ class Command(BaseCommand):
                 # Derive the observing window.
                 if has_explicit_window:
                     # GEM-WINDOW-01: parse explicit date + time + duration from parameters.
-                    start_dt = datetime.strptime(window_date, '%Y-%m-%d').replace(tzinfo=dt_timezone.utc)
+                    start_dt = datetime.strptime(window_date, '%Y-%m-%d').replace(tzinfo=UTC)
                     time_dt = datetime.strptime(window_time_str, '%H:%M')
                     start_time = start_dt.replace(hour=time_dt.hour, minute=time_dt.minute)
                     end_time = start_time + timedelta(hours=float(window_duration))

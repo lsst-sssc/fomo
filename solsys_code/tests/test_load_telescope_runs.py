@@ -2,8 +2,7 @@ import io
 import pathlib
 import re
 import tempfile
-from datetime import date, datetime, timedelta
-from datetime import timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
 import astropy.units as u
@@ -885,12 +884,12 @@ def _expected_boundary(token: str | None, sunset, sunrise, night, *, at_full_nig
         token = at_full_night
     upper = token.upper()
     if upper == 'BON':
-        return sunset.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        return sunset.to_datetime(timezone=UTC).replace(microsecond=0)
     if upper == 'EON':
-        return sunrise.to_datetime(timezone=dt_timezone.utc).replace(microsecond=0)
+        return sunrise.to_datetime(timezone=UTC).replace(microsecond=0)
     hh, mm = int(token[:2]), int(token[2:])
     base_date = night + timedelta(days=1) if hh < 12 else night
-    return datetime(base_date.year, base_date.month, base_date.day, hh, mm, 0, tzinfo=dt_timezone.utc)
+    return datetime(base_date.year, base_date.month, base_date.day, hh, mm, 0, tzinfo=UTC)
 
 
 class TestClassicalCalendarUnchangedByCutover(TestCase):
