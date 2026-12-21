@@ -14,7 +14,7 @@ Replaces #41 (closed), which also carried the full `.planning/` workflow history
 - **A faster test suite (Phase 39.1):** the unit suite that the `django-test` hook and CI run now finishes in about a minute instead of about ten, with the 2-minute sun-event accuracy kept.
 - **Portal timeouts (Phase 42.1):** every LCO portal request that the unattended runner makes now has a finite timeout, so a stalled portal cannot hang a tick.
 - **Gap analysis by site (Phase 42.1):** the coverage-gap analysis resolves LCO observations by site and telescope class instead of a one-entry table.
-- **The second sync with `main` (Phase 43):** the floors named above, with `main`'s deployment guide reconciled with the runbook and the full test suite green on Python 3.11 and 3.14.
+- **The second sync with `main` (Phase 43):** the floors named above, with `main`'s deployment guide reconciled with the runbook and the unit suite green on Python 3.11 and 3.14 and the functional suite on 3.11.
 
 ## Solution Description
 
