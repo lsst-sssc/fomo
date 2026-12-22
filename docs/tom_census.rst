@@ -50,8 +50,10 @@ Without a ``TOM_CENSUS`` setting, the metrics in ``tom_census/defaults.py`` are 
            *DEFAULT_METRICS,
            {'model': 'tom_jpl.ScoutDetail', 'label': 'Scout candidates'},
            {
-               'label': 'Photometry (bands)',
+               'name': 'rubin_bands',
+               'label': 'Rubin photometry',
                'model': 'tom_dataproducts.PhotometryReducedDatum',
+               'filter': {'source_name': 'Fink/LSST'},
                'group_by': 'bandpass',
            },
            {
@@ -65,8 +67,9 @@ Without a ``TOM_CENSUS`` setting, the metrics in ``tom_census/defaults.py`` are 
        'STAFF_ONLY': True,
    }
 
-The defaults already count photometry by ``source_name``. The ``Photometry (bands)`` entry adds a separate count of the same
-points by ``bandpass``, showing how many there are in each filter. The same model can be counted in several ways like
+The defaults already count photometry by ``source_name``. The ``rubin_bands`` entry adds a count of the Rubin points
+from Fink by ``bandpass``. Its ``filter`` matters: surveys share band names, so grouping all photometry by ``bandpass``
+would add, for example, ZTF's *g* points from ALeRCE to Rubin's. The same model can be counted in several ways like
 this, as long as each has a different ``group_by`` or its own ``name``.
 
 ``model``
