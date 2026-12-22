@@ -50,6 +50,11 @@ Without a ``TOM_CENSUS`` setting, the metrics in ``tom_census/defaults.py`` are 
            *DEFAULT_METRICS,
            {'model': 'tom_jpl.ScoutDetail', 'label': 'Scout candidates'},
            {
+               'label': 'Photometry (bands)',
+               'model': 'tom_dataproducts.PhotometryReducedDatum',
+               'group_by': 'bandpass',
+           },
+           {
                'name': 'comets',
                'label': 'Comets',
                'model': 'tom_targets.BaseTarget',
@@ -59,6 +64,10 @@ Without a ``TOM_CENSUS`` setting, the metrics in ``tom_census/defaults.py`` are 
        ],
        'STAFF_ONLY': True,
    }
+
+The defaults already count photometry by ``source_name``. The ``Photometry (bands)`` entry adds a separate count of the same
+points by ``bandpass``, showing how many there are in each filter. The same model can be counted in several ways like
+this, as long as each has a different ``group_by`` or its own ``name``.
 
 ``model``
    The model to count, as ``app_label.ModelName``. Required.
