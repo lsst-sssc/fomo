@@ -60,7 +60,7 @@ write_to = "src/fomo/_version.py"
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-exclude = ["solsys_code/**/migrations/*.py", ]
+exclude = ["solsys_code/**/migrations/*.py", "tom_census/migrations/*.py"]
 
 [tool.ruff.format]
 quote-style = "single"
@@ -117,5 +117,5 @@ ignore = [
 "**/tests/*" = ["D101", "D102"]
 
 [tool.coverage.run]
-source = ["solsys_code", "src/fomo", "src/templatetags"]
+source = ["solsys_code", "tom_census", "src/fomo", "src/templatetags"]
 omit = ["src/fomo/_version.py", "*/migrations/*", "*/tests/*"]
