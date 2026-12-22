@@ -16,6 +16,8 @@ import tempfile
 
 from tom_common.default_settings import *  # noqa: F401, F403
 
+from tom_census.defaults import DEFAULT_METRICS
+
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -45,6 +47,7 @@ INSTALLED_APPS = TOMTOOLKIT_INSTALLED_APPS + [  # noqa: F405
     'tom_fink',
     'tom_eso',
     'tom_jpl',
+    'tom_census',
 ]
 
 SITE_ID = 1
@@ -364,6 +367,15 @@ REST_FRAMEWORK = {
     'TEST_REQUEST_DEFAULT_FORMAT': 'json',
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.LimitOffsetPagination',
     'PAGE_SIZE': 100,
+}
+
+# Tables whose growth tom_census records and charts (see docs/tom_census.rst)
+TOM_CENSUS = {
+    'METRICS': [
+        *DEFAULT_METRICS,
+        {'model': 'tom_jpl.ScoutDetail', 'label': 'Scout candidates'},
+        {'model': 'tom_jpl.ScoutDetailHistory', 'label': 'Scout history entries'},
+    ],
 }
 
 # Default Plotly theme setting, can set to any valid theme:

@@ -1,0 +1,4 @@
+{% load census_extras %}
+{% for change in changes %}
+<td class="text-end">{% if change is None %}<span title="Not enough history yet">&ndash;</span>{% else %}{{ change|signed }}{% endif %}</td>
+{% endfor %}
