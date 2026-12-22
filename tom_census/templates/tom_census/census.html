@@ -1,0 +1,71 @@
+{% extends 'tom_common/base.html' %}
+{% load census_extras %}
+{% block title %}Census{% endblock %}
+
+{% block content %}
+<h1>Census</h1>
+{% if last_date %}
+<p class="text-muted">How many records this TOM holds, last counted on {{ last_date|date:"Y-m-d" }}.</p>
+{% if is_stale %}
+<div class="alert alert-warning" role="alert">
+  These counts are out of date. Check that <code>python manage.py take_census</code> is still running every day.
+</div>
+{% endif %}
+
+<div class="table-responsive">
+  <table class="table table-sm" style="font-variant-numeric: tabular-nums;">
+    <thead>
+      <tr>
+        <th>Records</th>
+        <th class="text-end">Count</th>
+        {% for days in change_days %}
+        <th class="text-end">{{ days }} day{{ days|pluralize }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for history in histories %}
+      {% if history.dates %}
+      <tr>
+        <td><a href="#metric-{{ forloop.counter }}">{{ history.metric.label }}</a></td>
+        <td class="text-end">{{ history.total.current|thousands }}</td>
+        {% include 'tom_census/partials/change_cells.html' with changes=history.total.changes %}
+      </tr>
+      {% for group in history.groups %}
+      <tr class="text-muted">
+        <td class="ps-4">{{ group.label }}</td>
+        <td class="text-end">{{ group.current|thousands }}</td>
+        {% include 'tom_census/partials/change_cells.html' with changes=group.changes %}
+      </tr>
+      {% endfor %}
+      {% else %}
+      <tr>
+        <td>{{ history.metric.label }}</td>
+        <td class="text-muted" colspan="4">Nothing counted yet</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% for history in histories %}
+{% if history.dates %}
+<section id="metric-{{ forloop.counter }}" class="mt-4">
+  <h2 class="h4">{{ history.metric.label }}{% if history.metric.group_by %} <small class="text-muted">by {{ history.metric.group_by }}</small>{% endif %}</h2>
+  {% with plot=history.plot %}
+  {% if plot %}{{ plot|safe }}{% else %}<p class="text-muted">The graph will appear once this has been counted on two different days.</p>{% endif %}
+  {% endwith %}
+  {% if history.has_backfill %}
+  <p class="text-muted small">
+    {% if history.first_counted %}Before {{ history.first_counted|date:"Y-m-d" }}, counts{% else %}Counts{% endif %}
+    are worked out from creation dates and leave out anything deleted since.
+  </p>
+  {% endif %}
+</section>
+{% endif %}
+{% endfor %}
+{% else %}
+<p>Nothing has been counted yet. Run <code>python manage.py take_census</code> to take the first census.</p>
+{% endif %}
+{% endblock %}
