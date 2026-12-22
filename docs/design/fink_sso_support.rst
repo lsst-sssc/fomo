@@ -656,6 +656,35 @@ migrate``, which creates the four starting filters:
 ``FINK_MAX_ALERTS`` stops the stream after that many alerts, which is useful
 for a first trial.
 
+``readstreams`` is meant to run all the time, beside the web server, but
+neither TOM Toolkit's documentation nor ``tom_alertstreams``'s says how.
+``deploy/install_readstreams_service.sh`` installs it as a systemd user
+service, ``fomo-readstreams``, from the checkout and virtualenv it is run in.
+The settings above go in ``~/.config/fomo/readstreams.env``, one
+``KEY=value`` per line without ``export``:
+
+.. code-block:: bash
+
+    deploy/install_readstreams_service.sh      # with the virtualenv active
+    systemctl --user start fomo-readstreams
+    journalctl --user -u fomo-readstreams -f
+
+* **It keeps running.**  With lingering on for the user, it starts at boot and
+  runs whether or not anyone is logged in.  It restarts a minute after it
+  stops for any reason: ``readstreams`` reads each stream in a thread of its
+  own, so a stream that gives up still leaves the process to exit with status
+  0, and restarting only on failure would leave it stopped.
+* **Restart it after a code change.**  It runs whatever is checked out where
+  it was installed, so pull, switch branches or migrate, then
+  ``systemctl --user restart fomo-readstreams``.  Stopping loses nothing,
+  since offsets are stored after each alert.
+* **It is separate from the web server.**  ``deploy/install_service.sh``
+  writes ``fomo.service``, so the two can run from different checkouts, for
+  example the web server from ``main`` and the stream from a branch.
+* **One reader per consumer group.**  Two readers in the same group divide
+  the topic's partitions between them, each storing what it reads in its own
+  database, so neither has every alert.
+
 What the stream does with each alert:
 
 * **Filters.**  It tries the enabled ``AlertFilter`` rows, and reloads them
@@ -692,8 +721,8 @@ What the stream does with each alert:
   skipped.  If the database refuses an alert, because it is locked or its
   connection has dropped, the stream tries the alert again: five attempts in
   all, ten seconds apart.  Only if every attempt fails does it stop, without
-  storing the offset, so that nothing is skipped.  Nothing restarts a stopped
-  stream; that is for whatever runs ``readstreams`` to do.
+  storing the offset, so that nothing is skipped.  Run as the service above,
+  it is restarted a minute later.
 * **Upstream failures.**  The topic carries only alerts that Rubin associated
   with a known object.  When that association fails, as it did on Fink's night
   20261217 (``dayObs`` 2026-12-16), Rubin still issues alerts but few or none
