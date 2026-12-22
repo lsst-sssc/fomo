@@ -380,6 +380,14 @@ TOM_CENSUS = {
         *DEFAULT_METRICS,
         {'model': 'tom_jpl.ScoutDetail', 'label': 'Scout candidates'},
         {'model': 'tom_jpl.ScoutDetailHistory', 'label': 'Scout history entries'},
+        {
+            'name': 'rubin_bands',
+            'label': 'Rubin photometry',
+            'model': 'tom_dataproducts.PhotometryReducedDatum',
+            # Surveys share band names, so without this ZTF points would be added to Rubin's.
+            'filter': {'source_name': 'Fink/LSST'},
+            'group_by': 'bandpass',
+        },
     ],
 }
 
