@@ -20,10 +20,17 @@ Setting it up
 
    .. code-block:: text
 
+      CRON_TZ=UTC
       52 23 * * * /path/to/venv/bin/python /path/to/fomo/manage.py take_census
 
-   Running it again on the same day updates that day's counts. Days follow the site's ``TIME_ZONE``, not the
-   host's clock. The page shows a warning if there was no census today or yesterday.
+   A day's count is whatever the tables held when the command last ran that day, so run it shortly before
+   midnight in the site's ``TIME_ZONE`` (UTC for FOMO). cron otherwise uses the host's time zone, in which 23:52
+   may be many hours from the end of the site's day. ``CRON_TZ`` applies to every line below it, so put these
+   lines at the end of the crontab. Not every cron supports it: check ``man 5 crontab``, and if yours does not,
+   convert the time to the host's time zone.
+
+   Running the command again on the same day updates that day's counts. The page shows a warning if there was no
+   census today or yesterday.
 
 ``--backfill`` also works out counts for days before the first census, for metrics that have a ``date_field``.
 Rows that have since been deleted, or that have no date, cannot be included, and the page says which counts were
