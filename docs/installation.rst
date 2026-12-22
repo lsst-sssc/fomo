@@ -14,11 +14,12 @@ Requirements
 
 * python 3.11 or later
 * astropy
-* tomtoolkit>=3.1.0
+* tomtoolkit>=3.2.2
 * tom_alertstreams>=1.3.0
 * tom_fink>=2.0.1
 * tom_eso>=0.3.1
 * tom_jpl>=0.3.0
+* confluent-kafka and fastavro (to read and decode Rubin alerts from the Fink broker)
 * numpy>1.24 (tomtoolkit currently caps this below 2.2)
 * sorcha (which has several other dependencies of which the ones below are likely to be the largest or most troublesome):
 

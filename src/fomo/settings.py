@@ -269,17 +269,19 @@ ACCOUNT_SIGNUP_REDIRECT_URL = 'home'  # redirect to this view after successful s
 ALERT_STREAMS = [
     {
         'ACTIVE': True,
-        'NAME': 'tom_fink.alertstream.FinkAlertStream',
+        # Rubin solar system alerts from Fink, selected by the AlertFilter rows staff edit in the admin
+        'NAME': 'solsys_code.fink_alertstream.FinkRubinSSOAlertStream',
         'OPTIONS': {
-            'URL': os.getenv('FINK_CREDENTIAL_URL', 'set FINK_CREDENTIAL_URL value in environment'),
-            'USERNAME': os.getenv('FINK_CREDENTIAL_USERNAME', 'set FINK_CREDENTIAL_USERNAME value in environment'),
-            'GROUP_ID': os.getenv('FINK_CREDENTIAL_GROUP_ID', 'set FINK_CREDENTIAL_GROUP_ID value in environment'),
-            'TOPIC': os.getenv('FINK_TOPIC', 'set FINK_TOPIC value in environment'),
-            'MAX_POLL_NUMBER': os.getenv('FINK_MAX_POLL_NUMBER', 1e10),
-            'TIMEOUT': os.getenv('FINK_TIMEOUT', 10),
-            'TOPIC_HANDLERS': {
-                'fink.stream': 'tom_fink.alertstream.alert_logger',
-            },
+            'URL': os.getenv('FINK_CREDENTIAL_URL', 'kafka-lsst.fink-broker.org:24499'),
+            # No default: the group is how Fink's cluster remembers where this FOMO has read up to, so each
+            # installation needs its own, and the stream refuses to start without one
+            'GROUP_ID': os.getenv('FINK_CREDENTIAL_GROUP_ID'),
+            'TOPIC': os.getenv('FINK_TOPIC', 'fink_is_solar_system_lsst'),
+            # Authentication is used only when both of these are set
+            'USERNAME': os.getenv('FINK_CREDENTIAL_USERNAME'),
+            'PASSWORD': os.getenv('FINK_CREDENTIAL_PASSWORD'),
+            # Stop after this many alerts; unset to read for ever
+            'MAX_ALERTS': os.getenv('FINK_MAX_ALERTS'),
         },
     },
 ]
@@ -309,7 +311,10 @@ DATA_SERVICES = {
 #     {'name': 'eligible', 'type': 'boolean'},
 #     {'name': 'discovery_date', 'type': 'datetime'}
 # ]
-EXTRA_FIELDS = []
+EXTRA_FIELDS = [
+    # Earth minimum orbit intersection distance in au, set on targets that come in through the alert filters
+    {'name': 'earth_moid', 'type': 'number'},
+]
 
 # Override the "General search" box behaviour for a model's HTMX filter set. The TOM
 # Toolkit default matches Target.name only; ours also matches aliases, so an NEOCP
@@ -375,6 +380,14 @@ TOM_CENSUS = {
         *DEFAULT_METRICS,
         {'model': 'tom_jpl.ScoutDetail', 'label': 'Scout candidates'},
         {'model': 'tom_jpl.ScoutDetailHistory', 'label': 'Scout history entries'},
+        {
+            'name': 'rubin_bands',
+            'label': 'Rubin photometry',
+            'model': 'tom_dataproducts.PhotometryReducedDatum',
+            # Surveys share band names, so without this ZTF points would be added to Rubin's.
+            'filter': {'source_name': 'Fink/LSST'},
+            'group_by': 'bandpass',
+        },
     ],
 }
 

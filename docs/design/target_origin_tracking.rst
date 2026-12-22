@@ -86,32 +86,69 @@ interesting happened to an object that MPC already knows about.
 Design Decision
 ---------------
 
-We record the **first ingestion source** for each target.  Ongoing provenance
-(e.g. a target later appearing in a second broker) is not tracked at this time,
-because the interesting question is why a target entered FOMO, not every
-subsequent place it was seen.
+.. note::
 
-We use a dedicated ``TargetIngestion`` model with a one-to-one relationship to
-:class:`~tom_targets.models.Target`:
+   Revised 2026-12-17, when the model was built.  The original decision was to
+   record only the first source, in a one-to-one model.  It was changed to
+   allow several origins per target, for the reason NEOexchange's single
+   ``Body.origin`` choice field shows: one object can have come from the MPC,
+   and also be matched by a Rubin alert filter.
+
+A target can have **several origins**, one ``TargetIngestion`` row for each
+source and survey it has come through.  The row that brought the target into
+FOMO is marked, so "why is this target here" still has one answer.
 
 .. code-block:: python
 
     class TargetIngestion(models.Model):
-        target = models.OneToOneField(
-            Target,
-            on_delete=models.CASCADE,
-            related_name='ingestion',
-        )
-        source = models.CharField(max_length=50)
-        # e.g. 'Scout', 'MPC', 'Fink', 'Lasair', 'SNAPS', 'Manual'
+        target = models.ForeignKey(BaseTarget, related_name='ingestions', ...)
+        source = models.CharField(choices=Source.choices)   # Scout, MPC, Fink
+        survey = models.CharField(choices=Survey.choices, blank=True)  # Rubin
+        alert_filter = models.ForeignKey(AlertFilter, null=True, ...)
+        created_target = models.BooleanField(default=False)
         ingested_at = models.DateTimeField(auto_now_add=True)
+
+* ``source`` is the service the target came through and ``survey`` the survey
+  whose data it was.  They are separate because Fink also relays ZTF, and
+  other brokers also relay Rubin.  Together they give a label such as
+  ``Rubin/Fink``.
+* ``alert_filter`` is the filter that first matched the target through that
+  source.
+* ``created_target`` is true on the row whose ingestion created the target,
+  and false where the target was already in FOMO.
+* There is at most one row per target, source and survey.
+
+**Membership of a programme is not an origin.**  That a target belongs to a
+follow-up campaign, or is a funding agency's priority, is recorded with a TOM
+target list, which a target can belong to any number of.  Each alert filter has
+a target list of its own, named ``Rubin/Fink: <filter name>``, holding every
+target it has matched.
+
+Status
+^^^^^^
+
+Only the Rubin alert filters write ``TargetIngestion`` rows so far.  The Origin
+column in the target list shows the creating row's label where there is one,
+and otherwise falls back to the inference it used before: ``Scout`` for a
+target with Scout details and ``MPC`` for any other non-sidereal target.  It
+then adds the label of each later row, in order, so a target FOMO held before
+Rubin saw it shows ``MPC, Rubin/Fink``.  The column sorts on the first label.
+The ``MPC`` fallback also covers targets created from JPL, since the JPL route
+writes no row yet.
+Writing rows from the Scout and JPL routes, and for targets added by hand, and
+backfilling existing targets, remain to be done; the touch points are listed
+under `Implementation Plan`_.
 
 Rejected alternatives:
 
 * **``TargetExtra``** — The TOM Toolkit's built-in key-value store for
-  supplementary target data.  Rejected because key-value lookups are awkward
+  supplementary target data, shown to users as "tags".  Rejected because
+  key-value lookups are awkward
   (``TargetExtra.objects.filter(key='source', value='Scout')``), untyped, and
-  not idiomatic for a property as fundamental as origin.
+  not idiomatic for a property as fundamental as origin.  Tags are also
+  editable on the target form, so an origin kept in one could be changed or
+  deleted by anyone who can edit the target, and a target can hold only one
+  value for a key.
 
 * **Field on a Target subclass** — SNEx2 takes this approach, but it requires
   subclassing :class:`~tom_targets.models.BaseTarget` across the whole project.
@@ -175,23 +212,22 @@ View implications
 * Target detail pages could display the ingestion source and timestamp as a
   read-only field.
 
-Open questions to resolve before implementation
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Questions settled when the model was built
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-* **``source`` as free text or ``choices``?**  A ``CharField`` with a
-  ``choices`` tuple makes valid values explicit and enables validation, but
-  requires a code change to add new brokers.  Free text is more flexible but
-  easier to mistype.  A ``choices`` field is recommended unless broker names are
-  expected to be highly dynamic.
+* **``source`` as free text or ``choices``?**  Choices.  Adding a broker is a
+  code change, which is acceptable because ingesting from a new broker is one
+  too.
 
-* **What happens when the same object arrives from a second source?**  The
-  current design records only the first ingestion and ignores later arrivals.
-  If cross-source provenance becomes important, the ``OneToOneField`` would need
-  to become a ``ForeignKey`` (one target, many ingestion events).  Decide
-  before creating the migration; changing this later requires a schema change.
+* **What happens when the same object arrives from a second source?**  It gains
+  a second row.  The relationship is a ``ForeignKey``, not a one-to-one.
+
+Open question
+^^^^^^^^^^^^^
 
 * **Pre-existing targets** — the database already contains targets with no
-  ``TargetIngestion`` row.  The migration could backfill a ``source='Unknown'``
-  row for each, or leave them without a row and let code handle the missing case
-  with ``hasattr(target, 'ingestion')``.  Explicit backfill is cleaner for
-  filtering.
+  ``TargetIngestion`` row.  For now they are left without one and the Origin
+  column infers their origin, as described under `Status`_.  A backfill would
+  make them filterable by origin like any other, but would have to guess: a
+  non-sidereal target without Scout details may have come from
+  ``fetch_jplsbdb_objects`` or been typed in by hand.
