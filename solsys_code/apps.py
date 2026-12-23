@@ -32,6 +32,6 @@ class SolsysCodeConfig(AppConfig):
         """
         return [
             {'class': 'tom_fink.fink.FinkDataService'},
-            {'class': 'tom_fink.fink.FinkLSSTDataService'},
+            {'class': 'solsys_code.fink_dataservice.FinkLSSTDataService'},
             {'class': 'tom_jpl.jpl.ScoutDataService'},
         ]
