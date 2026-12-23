@@ -30,4 +30,8 @@ class SolsysCodeConfig(AppConfig):
         integration point for including data services in the TOM
         This method should return a list of dictionaries containing dot separated DataService classes
         """
-        return [{'class': 'tom_fink.fink.FinkDataService'}, {'class': 'tom_jpl.jpl.ScoutDataService'}]
+        return [
+            {'class': 'tom_fink.fink.FinkDataService'},
+            {'class': 'tom_fink.fink.FinkLSSTDataService'},
+            {'class': 'tom_jpl.jpl.ScoutDataService'},
+        ]
