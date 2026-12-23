@@ -65,9 +65,7 @@ class FinkLSSTDataService(DataService):
         if not parameters:
             return []
 
-        parameters['output-format'] = 'json'
-        parameters['columns'] = SSO_COLUMNS
-
-        response = requests.post(self.base_url, json=parameters, timeout=10, **kwargs)
+        payload = {**parameters, 'output-format': 'json', 'columns': SSO_COLUMNS}
+        response = requests.post(self.base_url, json=payload, timeout=60)
         response.raise_for_status()
         return response.json()
