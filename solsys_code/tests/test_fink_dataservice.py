@@ -6,9 +6,12 @@ No test reaches Fink.
 from unittest import mock
 
 import requests
+from django.contrib.auth.models import User
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from tom_dataproducts.models import PhotometryReducedDatum
+from tom_dataservices.dataservices import QueryServiceError
 from tom_targets.models import Target, TargetName
 
 from solsys_code.fink_dataservice import FinkLSSTDataService
@@ -166,3 +169,118 @@ class CheckForNewDataTest(TestCase):
         result = call_command('updatereduceddata', target_id=self.target.pk)
 
         self.assertIn('Update completed with errors', result)
+
+
+def mpc_answer(name, designation, permid=None):
+    """What the MPC's designation service says of one object, cut down to what is read."""
+    return {
+        'found': 1,
+        'name': name,
+        'permid': permid,
+        'unpacked_primary_provisional_designation': designation,
+        'disambiguation_list': None,
+    }
+
+
+# The results page caches what it shows, so keep it out of the cache the running site uses
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class QueryFormTest(TestCase):
+    """The Fink/LSST page in TOM's Data Services menu."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('observer'))
+        self.mpc = self.replace('solsys_code.fink_dataservice.requests.get')
+        self.fink = self.replace('solsys_code.fink_dataservice.requests.post')
+
+    def replace(self, path):
+        patcher = mock.patch(path)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def build(self, entered, answer):
+        self.mpc.return_value.json.return_value = {entered.strip(): answer}
+        return FinkLSSTDataService().build_query_parameters({'objectId': entered, 'query_save': False})
+
+    def submit(self, entered):
+        return self.client.post(
+            reverse('dataservices:create'), {'data_service': SOURCE_NAME, 'objectId': entered}, follow=True
+        )
+
+    def test_number_or_name_becomes_the_provisional_designation(self):
+        for entered in ('3200', '(3200)', ' Phaethon '):
+            with self.subTest(entered=entered):
+                parameters = self.build(entered, mpc_answer('Phaethon', '1983 TB', '3200'))
+                self.assertEqual(parameters, {'n_or_d': '1983 TB'})
+                self.assertEqual(self.mpc.call_args.kwargs['json'], {'ids': [entered.strip()]})
+
+    def test_object_with_an_old_style_designation_is_asked_for_by_name(self):
+        """Fink refuses a designation such as A898 PA."""
+        self.assertEqual(self.build('433', mpc_answer('Eros', 'A898 PA', '433')), {'n_or_d': 'Eros'})
+
+    def test_name_of_several_objects_is_refused_with_the_choices(self):
+        answer = {
+            'found': 3,
+            'disambiguation_list': [
+                {'name': 'Halley', 'permid': '1P', 'unpacked_primary_provisional_designation': 'P/1682 Q1'},
+                {'name': 'Halley', 'permid': '2688', 'unpacked_primary_provisional_designation': '1982 HG1'},
+                {'name': 'Halley', 'permid': None, 'unpacked_primary_provisional_designation': 'C/2099 A1'},
+            ],
+        }
+        with self.assertRaisesMessage(QueryServiceError, '1P (P/1682 Q1), 2688 (1982 HG1), C/2099 A1.'):
+            self.build('Halley', answer)
+
+    def test_unknown_object_is_refused(self):
+        with self.assertRaisesMessage(QueryServiceError, 'nonsense1'):
+            self.build('nonsense1', {'found': 0, 'disambiguation_list': None})
+
+    def test_nothing_entered_is_refused(self):
+        with self.assertRaises(QueryServiceError):
+            FinkLSSTDataService().build_query_parameters({'objectId': ' '})
+        self.mpc.assert_not_called()
+
+    def test_designation_still_works_when_the_mpc_does_not_answer(self):
+        self.mpc.side_effect = requests.Timeout('timed out')
+
+        parameters = FinkLSSTDataService().build_query_parameters({'objectId': '1996 HW1'})
+
+        self.assertEqual(parameters, {'n_or_d': '1996 HW1'})
+        for number in ('8567', '(8567)'):
+            with self.subTest(number=number), self.assertRaisesMessage(QueryServiceError, 'designation'):
+                FinkLSSTDataService().build_query_parameters({'objectId': number})
+
+    def test_results_page_summarises_the_detections(self):
+        self.mpc.return_value.json.return_value = {'8567': mpc_answer(None, '1996 HW1', '8567')}
+        earlier = {**ARCHIVE_ROW, 'r:diaSourceId': 171374333777150062, 'r:midpointMjdTai': 61390.25, 'r:band': 'g'}
+        self.fink.return_value.json.return_value = [ARCHIVE_ROW, earlier]
+
+        response = self.submit('8567')
+
+        self.assertEqual(self.fink.call_args.kwargs['json']['n_or_d'], '1996 HW1')
+        self.assertEqual(
+            response.context['results'],
+            [
+                {
+                    'id': 0,
+                    'name': '1996 HW1',
+                    'detections': 2,
+                    'bands': 'g, z',
+                    'first_detection': '2026-12-16 05:59',
+                    'last_detection': '2026-12-22 07:15',
+                }
+            ],
+        )
+
+    def test_what_was_entered_is_escaped_in_the_error_shown(self):
+        """The results page shows a QueryServiceError as HTML."""
+        entered = '<script>alert(1)</script>'
+        self.mpc.return_value.json.return_value = {entered: {'found': 0, 'disambiguation_list': None}}
+
+        response = self.submit(entered)
+
+        self.assertContains(response, '&lt;script&gt;alert(1)')
+        self.assertNotContains(response, entered)
+
+    def test_object_rubin_has_not_seen_gives_no_results(self):
+        self.fink.return_value.json.return_value = []
+
+        self.assertEqual(FinkLSSTDataService().query_targets({'n_or_d': '2010 JO69'}), [])

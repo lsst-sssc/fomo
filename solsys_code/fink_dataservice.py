@@ -1,15 +1,25 @@
+import datetime
+import logging
+import re
+import textwrap
+
 import markdown as md
 import requests
+from astropy.time import Time
 from crispy_forms.layout import HTML, Layout
 from django import forms
+from django.utils.html import escape
 from tom_dataproducts.models import PhotometryReducedDatum
-from tom_dataservices.dataservices import DataService
+from tom_dataservices.dataservices import DataService, QueryServiceError
 from tom_dataservices.forms import BaseQueryForm
 
 from solsys_code.fink_ingest import SOURCE_NAME, store_photometry
 
+logger = logging.getLogger(__name__)
+
 FINK_URL = 'https://fink-broker.org/'
 FINK_API_URL = 'https://api.lsst.fink-portal.org'
+MPC_IDENTIFIER_URL = 'https://data.minorplanetcenter.net/api/query-identifier'
 SSO_COLUMNS = ','.join(
     [
         'r:diaSourceId',
@@ -34,32 +44,24 @@ SSO_COLUMNS = ','.join(
 class FinkLSSTServiceForm(BaseQueryForm):
     """Class to organise the Query Form for Fink.
 
-    It currently contains forms for
-        * ObjectId search
-
+    It asks for one solar system object, by number, name or designation.
     """
 
-    help_ssosearch = f"""
-    The list of arguments for retrieving SSO data can be found at {FINK_API_URL}/api/v1/sso.
-    The numbers or designations are taken from the MPC archive.
-    When searching for a particular asteroid or comet, it is best to use the provisional designation, such
-    as in 1996 HW1 for asteroid (8567). You can also try for numbered comet (e.g. 10P),
-    or interstellar object (e.g. 3I).
-    Here are some examples of valid queries:
+    help_ssosearch = """
+    Enter an asteroid or comet by number, name or designation. The Minor Planet Center is asked for its
+    provisional designation, which is what Fink's archive is searched by. For example:
 
-    * Asteroids by designation (with a space)
-      * 2010 JO69, 2017 AD19, 2012 XK111
-    * Comets by number (default)
-      * 10P, 249P, 124P
-    * Comets by designation (if number does no exist yet)
-      * C/2020 V2, C/2020 R2
+    * By number: 8567 or (8567)
+    * By name: Didymos
+    * By designation: 1996 HW1
 
+    A name shared by several objects is refused, with a list to choose from. Fink cannot look up many comets yet.
     """
     objectId = forms.CharField(
         required=False,
-        label='Solar System Object designation or number',
-        widget=forms.TextInput(attrs={'placeholder': 'enter a valid object designation or number'}),
-        help_text=md.markdown(help_ssosearch, extensions=['extra', 'smarty']),
+        label='Solar System Object number, name or designation',
+        widget=forms.TextInput(attrs={'placeholder': 'e.g. 8567, Didymos or 1996 HW1'}),
+        help_text=md.markdown(textwrap.dedent(help_ssosearch), extensions=['extra', 'smarty']),
     )
 
     def get_layout(self):  # noqa: D102
@@ -79,6 +81,57 @@ class FinkLSSTServiceForm(BaseQueryForm):
         return ['objectId']
 
 
+def fink_name(entered):
+    """Return a name Fink's archive can be searched by, for an object entered by number, name or designation.
+
+    Fink does not take numbers, so the Minor Planet Center is asked for the provisional designation.
+
+    Raises
+    ------
+    QueryServiceError
+        If the MPC does not know the object or knows several by that name, or if it does not answer and what was
+        entered is a number. The results page shows the message as HTML, so everything put into it is escaped.
+    """
+    try:
+        response = requests.get(MPC_IDENTIFIER_URL, json={'ids': [entered]}, timeout=30)
+        response.raise_for_status()
+        found = response.json()[entered]
+    except (requests.RequestException, KeyError) as e:
+        logger.warning('The MPC could not be asked for the designation of %s: %s', entered, e)
+        if entered.strip('()').isdigit():
+            raise QueryServiceError(
+                f'The Minor Planet Center could not be asked for the designation of {escape(entered)}. '
+                'Enter its provisional designation instead, or try again later.'
+            ) from e
+        return entered
+
+    if not found['found']:
+        raise QueryServiceError(f'The Minor Planet Center does not know of "{escape(entered)}".')
+    if found['disambiguation_list']:
+        choices = [
+            f'{number} ({designation})' if number and designation else number or designation
+            for number, designation in (
+                (choice['permid'], choice['unpacked_primary_provisional_designation'])
+                for choice in found['disambiguation_list'][:10]
+            )
+        ]
+        more = ' and others' if len(found['disambiguation_list']) > len(choices) else ''
+        raise QueryServiceError(
+            f'"{escape(entered)}" is the name of several objects. Enter the number or designation of one of them: '
+            f'{escape(", ".join(choices))}{more}.'
+        )
+    designation = found['unpacked_primary_provisional_designation']
+    # Fink refuses the designations given to objects found before 1925, such as A898 PA for Eros
+    if not designation or re.match(r'A\d', designation):
+        return found['name'] or designation or entered
+    return designation
+
+
+def _utc_minute(mjd_tai):
+    """Format an MJD on the TAI scale as a UTC date and time, to the minute."""
+    return Time(mjd_tai, format='mjd', scale='tai').utc.to_datetime(timezone=datetime.UTC).strftime('%Y-%m-%d %H:%M')
+
+
 class FinkLSSTDataService(DataService):
     """A service for querying the Fink archive for Rubin photometry."""
 
@@ -93,6 +146,18 @@ class FinkLSSTDataService(DataService):
         Points to the form class.
         """
         return FinkLSSTServiceForm
+
+    def build_query_parameters(self, parameters, **kwargs):
+        """Build query parameters from what was entered in the form.
+
+        Args:
+            parameters (dict): The form's cleaned data.
+            **kwargs: Additional keyword arguments, which are not used.
+        """
+        entered = parameters['objectId'].strip()
+        if not entered:
+            raise QueryServiceError('Enter the number, name or designation of an object.')
+        return {'n_or_d': fink_name(entered)}
 
     def build_query_parameters_from_target(self, target):
         """Build query parameters for a given target.
@@ -189,3 +254,33 @@ class FinkLSSTDataService(DataService):
         """
 
         return self.query_service(query_parameters, **kwargs)
+
+    def query_targets(self, query_parameters, **kwargs):
+        """
+        Summarise an object's detections for the results page, where each key is a column.
+
+        Parameters
+        ----------
+        query_parameters : dict
+            The query parameters to use for the query.
+        **kwargs: dict
+            Additional keyword arguments for the query.
+
+        Returns
+        -------
+        List
+            One dict for the object, or none if the archive has no detections of it.
+        """
+        rows = self.query_service(query_parameters, **kwargs)
+        if not rows:
+            return []
+        times = [row['r:midpointMjdTai'] for row in rows]
+        return [
+            {
+                'name': rows[0]['f:sso_name'],
+                'detections': len(rows),
+                'bands': ', '.join(sorted({row['r:band'] for row in rows}, key='ugrizy'.index)),
+                'first_detection': _utc_minute(min(times)),
+                'last_detection': _utc_minute(max(times)),
+            }
+        ]
