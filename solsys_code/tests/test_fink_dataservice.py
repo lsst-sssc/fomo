@@ -5,6 +5,8 @@ No test reaches Fink.
 
 from unittest import mock
 
+import requests
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 from tom_dataproducts.models import PhotometryReducedDatum
 from tom_targets.models import Target, TargetName
@@ -114,3 +116,53 @@ class StoreArchivePhotometryTest(TestCase):
         self.service.to_reduced_datums(self.target, {'photometry': [ARCHIVE_ROW]})
 
         self.assertEqual(PhotometryReducedDatum.objects.count(), 1)
+
+    def test_detection_without_positive_flux_is_left_out(self):
+        """It has no magnitude, so store_photometry stores nothing for it."""
+        row = {**ARCHIVE_ROW, 'r:diaSourceId': 171374333777150062, 'r:psfFlux': -120.0}
+
+        datums = self.service.to_reduced_datums(self.target, {'photometry': [row, ARCHIVE_ROW]})
+
+        self.assertEqual(datums, [PhotometryReducedDatum.objects.get()])
+
+
+class CheckForNewDataTest(TestCase):
+    """TOM's "Check for new data" button runs updatereduceddata for the target."""
+
+    def setUp(self):
+        self.target = Target.objects.create(name='8567', type=Target.NON_SIDEREAL)
+        TargetName.objects.create(target=self.target, name='1996 HW1')
+        # The button only asks a service about targets that already have photometry from it
+        FinkLSSTDataService().to_reduced_datums(self.target, {'photometry': [ARCHIVE_ROW]})
+        patcher = mock.patch('solsys_code.fink_dataservice.requests.post')
+        self.post = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_earlier_detections_are_fetched_from_fink(self):
+        earlier = {**ARCHIVE_ROW, 'r:diaSourceId': 171347953033674811, 'r:midpointMjdTai': 61390.25}
+        self.post.return_value.json.return_value = [ARCHIVE_ROW, earlier]
+
+        result = call_command('updatereduceddata', target_id=self.target.pk)
+
+        self.assertEqual(result, 'Update completed successfully')
+        self.post.assert_called_once()
+        self.assertEqual(self.post.call_args.kwargs['json']['n_or_d'], '1996 HW1')
+        stored = PhotometryReducedDatum.objects.filter(target=self.target, source_name=SOURCE_NAME)
+        self.assertCountEqual(
+            stored.values_list('source_location', flat=True), ['171374333777150061', '171347953033674811']
+        )
+
+    def test_error_from_fink_is_reported_and_keeps_what_is_stored(self):
+        self.post.return_value.raise_for_status.side_effect = requests.HTTPError('500 Server Error')
+
+        result = call_command('updatereduceddata', target_id=self.target.pk)
+
+        self.assertIn('Update completed with errors', result)
+        self.assertEqual(PhotometryReducedDatum.objects.count(), 1)
+
+    def test_fink_not_answering_is_reported_like_any_other_error(self):
+        self.post.side_effect = requests.Timeout('timed out')
+
+        result = call_command('updatereduceddata', target_id=self.target.pk)
+
+        self.assertIn('Update completed with errors', result)
