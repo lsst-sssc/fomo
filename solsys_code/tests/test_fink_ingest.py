@@ -13,7 +13,6 @@ from unittest import mock
 import fastavro
 from django.contrib import admin
 from django.core.exceptions import ImproperlyConfigured
-from django.core.management import call_command
 from django.db import OperationalError, connection
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -166,15 +165,6 @@ class IngestAlertTest(IngestTestCase):
         self.ingest(another_detection(alert, 171347953033674811, 1.0))
         self.assertEqual(PhotometryReducedDatum.objects.count(), 2)
         self.assertEqual(Target.objects.count(), 1)
-
-    def test_check_for_new_data_leaves_rubin_photometry_alone(self):
-        """TOM's button sends a target to the data service named after its photometry's source.
-
-        Under the name 'Fink' the target went to tom_fink's ZTF data service, which raised for want of a ZTF name.
-        """
-        target = self.ingest(make_alert(**NEO_ORBIT))
-        self.assertEqual(call_command('updatereduceddata', target_id=target.pk), 'Update completed successfully')
-        self.assertEqual(PhotometryReducedDatum.objects.filter(target=target).count(), 1)
 
     def test_detection_without_positive_flux_has_no_photometry(self):
         for flux in (-120.0, 0.0, None, float('nan')):

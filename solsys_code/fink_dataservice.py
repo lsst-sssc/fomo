@@ -5,7 +5,6 @@ from django import forms
 from tom_dataproducts.models import PhotometryReducedDatum
 from tom_dataservices.dataservices import DataService
 from tom_dataservices.forms import BaseQueryForm
-from tom_targets.models import TargetName
 
 from solsys_code.fink_ingest import SOURCE_NAME, store_photometry
 
@@ -43,24 +42,18 @@ class FinkLSSTServiceForm(BaseQueryForm):
     help_ssosearch = f"""
     The list of arguments for retrieving SSO data can be found at {FINK_API_URL}/api/v1/sso.
     The numbers or designations are taken from the MPC archive.
-    When searching for a particular asteroid or comet, it is best to use the IAU number,
-    as in 4209 for asteroid "4209 Briggs". You can also try for numbered comet (e.g. 10P),
-    or interstellar object (none so far...). If the number does not yet exist, you can search for designation.
+    When searching for a particular asteroid or comet, it is best to use the provisional designation, such
+    as in 1996 HW1 for asteroid (8567). You can also try for numbered comet (e.g. 10P),
+    or interstellar object (e.g. 3I).
     Here are some examples of valid queries:
 
-    * Asteroids by number (default)
-      * Asteroids (Main Belt): 4209, 1922
-      * Asteroids (Hungarians): 18582, 77799
-      * Asteroids (Jupiter Trojans): 4501, 1583
-      * Asteroids (Mars Crossers): 302530
-    * Asteroids by designation (if number does not exist yet)
-      * 2010JO69, 2017AD19, 2012XK111
+    * Asteroids by designation (with a space)
+      * 2010 JO69, 2017 AD19, 2012 XK111
     * Comets by number (default)
       * 10P, 249P, 124P
     * Comets by designation (if number does no exist yet)
-      * C/2020V2, C/2020R2
+      * C/2020 V2, C/2020 R2
 
-    Note for designation, you can also use space (2010 JO69 or C/2020 V2).
     """
     objectId = forms.CharField(
         required=False,
@@ -138,8 +131,7 @@ class FinkLSSTDataService(DataService):
             response.raise_for_status()
             return response.json()
         except (requests.ConnectionError, requests.Timeout) as e:
-            print(f'Error querying Fink service: {e}')
-            return []
+            raise requests.HTTPError(f'Error connecting to Fink service: {e}') from e
 
     def create_reduced_datums_from_query(self, target, data, data_type='photometry', **kwargs):
         """
@@ -195,9 +187,5 @@ class FinkLSSTDataService(DataService):
         **kwargs: dict
             Additional keyword arguments for the query.
         """
-        created_datums = []
-        data = self.query_service(query_parameters, **kwargs)
-        if data:
-            target = TargetName.objects.get(name=query_parameters['n_or_d']).target
-            created_datums = self.create_reduced_datums_from_query(target, data, **kwargs)
-        return created_datums
+
+        return self.query_service(query_parameters, **kwargs)
