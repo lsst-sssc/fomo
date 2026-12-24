@@ -127,7 +127,7 @@ def store_photometry(target, alert):
         return
     solar_system = alert.get('ssSource') or {}
     error = 2.5 / math.log(10) * flux_err / flux if flux_err is not None and math.isfinite(flux_err) else None
-    PhotometryReducedDatum.objects.get_or_create(
+    phot_datum, created = PhotometryReducedDatum.objects.get_or_create(
         target=target,
         source_name=SOURCE_NAME,
         source_location=str(alert['diaSourceId']),
@@ -156,6 +156,7 @@ def store_photometry(target, alert):
             ),
         },
     )
+    return phot_datum
 
 
 def ingest_alert(alert, alert_filters):

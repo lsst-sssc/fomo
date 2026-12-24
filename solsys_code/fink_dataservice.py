@@ -1,7 +1,8 @@
 import requests
+from tom_dataproducts.models import PhotometryReducedDatum
 from tom_dataservices.dataservices import DataService
 
-from solsys_code.fink_ingest import SOURCE_NAME
+from solsys_code.fink_ingest import SOURCE_NAME, store_photometry
 
 FINK_URL = 'https://fink-broker.org/'
 FINK_API_URL = 'https://api.lsst.fink-portal.org'
@@ -69,3 +70,44 @@ class FinkLSSTDataService(DataService):
         response = requests.post(self.base_url, json=payload, timeout=60)
         response.raise_for_status()
         return response.json()
+
+    def create_reduced_datums_from_query(self, target, data, data_type='photometry', **kwargs):
+        """
+        Create PhotometryReducedDatums from each row of the `data` for `target`
+
+        Parameters
+        ----------
+        target : BaseTarget
+            Target to create the reduced datums for
+        data : list of dict's
+            data returned from the query_service method, each dict is a row of data
+        data_type : str | None, optional
+            type of datum to create, by default "photometry"
+        **kwargs: dict
+            Additional keyword arguments for the query.
+
+        Returns
+        -------
+        List
+            A list of PhotometryReducedDatum objects created for the target from the data
+            returned by the query_service method.
+        """
+        reduced_datums = []
+        for row in data:
+            # Repack the row into an alert-like structure so that store_photometry can be used to
+            # create the reduced datum
+            alert = {'diaSource': {}, 'diaSourceId': None, 'ssSource': {}}
+            for k, v in row.items():
+                new_key = k[2:]
+                if new_key == 'diaSourceId':
+                    alert[new_key] = v
+                elif new_key in ['phaseAngle', 'topoRange', 'helioRange', 'ephOffset']:
+                    alert['ssSource'][new_key] = v
+                else:
+                    alert['diaSource'][new_key] = v
+            # Test if we already have a reduced datum with the same diaSourceId for this target
+            if not PhotometryReducedDatum.objects.filter(
+                target=target, source_name=SOURCE_NAME, source_location=str(alert['diaSourceId'])
+            ).exists():
+                reduced_datums.append(store_photometry(target, alert))
+        return reduced_datums
